@@ -28,3 +28,6 @@ Die erste befüllte Kopfzeile ist die standardmäßige Template-Quelle; Prozessr
 
 ## Explizite Prozessauswahl v0.5
 Importvorschläge werden nicht automatisch übernommen. Checkbox und Rolle sind synchronisiert; nur explizit gewählte Schritte werden in `steps` überführt und deren Status normalisiert. Nicht gewählte Spalten bleiben Stammdaten. Mehrfachauswahl respektiert ID, Anzeigename und Ignorieren. Datenmodell v1 unverändert.
+
+## Typisierte Werte und bedingte Regeln v0.6
+Projektmodell v1 mit optionalen step.kind und step.gates; fehlender Typ bedeutet status. Zellwerte bleiben Strings; Datum wird bei typisiertem Import als ISO-Datum normalisiert, einfache Excel-1900-Seriennummern unterstützt. Status bei Wertschritten wird abgeleitet. Gate-Quelle kann jedes andere Feld sein. Regelbedingungen sind lokal berechnete Kalendertage, keine Hintergrundjobs. Alte Projekte und JSON-Backups bleiben lesbar. XLSX enthält Werte, JSON zusätzlich Typen und Regeln.

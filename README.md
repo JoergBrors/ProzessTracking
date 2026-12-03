@@ -1,5 +1,5 @@
 # ProzessTracking – NE4 Browser-PoC
-Version 0.5 · 03.12.2026
+Version 0.6 · 03.12.2026
 
 ## Sofort testen – kein Deployment
 - [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/fix/excel-column-mapping/index.html)
@@ -39,3 +39,6 @@ Standardmäßig definiert die erste befüllte Excel-Zeile die Prozessschritte, a
 
 ## Neu in v0.5 – Prozessspalten gezielt auswählen
 Nach Auswahl des Blatts und der Kopfzeile sind standardmäßig keine Prozessspalten markiert. Setze pro Spalte die Checkbox Als Prozessschritt; die Rolle wird synchronisiert. Die Schaltflächen wählen Vorschläge, alle verfügbaren Stammdaten oder heben die Auswahl auf. ID, Anzeigename und ignorierte Spalten bleiben geschützt. Nicht ausgewählte Spalten bleiben als Stammdaten mit unveränderten Werten erhalten. Die Vorschau zeigt gewählte Schritte in Excel-Reihenfolge; mindestens einer ist erforderlich. [ADR-0007](docs/adr/0007-explicit-process-selection.md).
+
+## Neu in v0.6 – echte Werte und bedingte Regeln
+Prozessspalten können Status, Text/Kennung, Zahl, Datum, Ja/Nein oder Freigabe (nur Ja erfüllt) enthalten. Eingabetyp beim Import oder im Regeltemplate wählen. Wertschritte gelten bei gültigem Wert als erledigt (Freigabe nur bei Ja), ohne zusätzlichen manuellen Status. Das XLSX enthält die echten Werte; das JSON enthält auch Regeln und Typen. Vorgänger und Wertregeln (gefüllt, entspricht, erledigt, positive Zahl, Datumsreihenfolge) sind unabhängig. Wertregeln können immer oder ab N Kalendertagen vor einem Datum gelten, einschließlich überfälliger Termine. Fehlendes Bedingungsdatum aktiviert die Fristregel nicht. Ein bereits eingetragener Termin wird bei späterem Eintritt der Bedingung als Konflikt erkannt. Keine Hintergrundbenachrichtigung; Prüfung beim Rendern/Ändern. Mobile Regelkarten statt Mehrfachauswahl. Altprojekte bleiben kompatibel, jedoch können vorher als Status normalisierte Werte (z.B. 1) nicht automatisch rekonstruiert werden. [ADR-0008](docs/adr/0008-typed-values-and-conditional-gates.md).

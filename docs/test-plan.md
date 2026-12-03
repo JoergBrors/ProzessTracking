@@ -47,3 +47,11 @@ Browser-Entwicklertools öffnen und `console.table(await prozessTrackingSelfTest
 - Alle / Vorschläge / Auswahl aufheben prüfen; ID, Anzeigename und Ignorieren werden nicht überschrieben.
 - Ohne Prozessauswahl ist Übernahme gesperrt; Datenmodell weist leere Auswahl ebenfalls ab.
 - Browser- und Excel-Integrationstest noch offen.
+
+## Regression v0.6
+- Team-Kennung 001 unverändert importieren/ändern/exportieren; Montagetermin als Datum, Freigabe Ja/Nein, Status als Status.
+- Termin >2 Tage ohne Team erlaubt, Termin <=2 Tage ohne Team gesperrt, mit Team erlaubt.
+- Montage nur mit Team und Freigabe Ja; bereits eingetragener Termin wird bei Fristablauf zum Konflikt.
+- Datumsreihenfolge, positive Zahl, Pflichtfelder, ungültige Daten und optionale Schritte prüfen.
+- Typänderung eines bestehenden Schritts und altes JSON-Backup prüfen. Vorher verlorene Werte ggf. aus Original-XLSX neu importieren.
+- Mobil: Regelkarten, Checkbox-Vorgänger, mehrere Wertregeln und Werteingabe auf Safari/Chrome testen. Browser-/Excel-Roundtrip noch nicht bestätigt.
