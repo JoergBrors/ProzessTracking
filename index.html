@@ -2,15 +2,17 @@
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ProzessTracking | NE4</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#152637;font:15px system-ui,sans-serif}header{background:#102b3c;color:white;padding:22px max(20px,calc((100vw - 1300px)/2));display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:23px;margin:0}h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:12px 0}small,.muted{color:#617486}header small{color:#a7c7d7}main{max-width:1340px;margin:auto;padding:20px}section{background:white;border:1px solid #dce5eb;border-radius:12px;padding:18px;margin:14px 0}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}button,select,input{font:inherit;border:1px solid #b8c8d3;border-radius:7px;padding:8px 10px;background:white;color:inherit}button{cursor:pointer;font-weight:600}button.primary{background:#087e83;color:white;border-color:#087e83}button:hover{filter:brightness(.95)}button:disabled{opacity:.5;cursor:not-allowed}input[type=checkbox]{accent-color:#087e83}label{display:inline-flex;align-items:center;gap:6px}input[type=text]{min-width:160px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e4ecf1;vertical-align:middle}th{background:#f4f8fa;color:#4b6172;position:sticky;top:0}td select{max-width:190px}.scroll{overflow:auto;max-height:520px}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.kpi{background:white;border:1px solid #dce5eb;border-radius:10px;padding:16px}.kpi strong{display:block;font-size:30px;margin-top:5px}.pill{display:inline-block;padding:4px 8px;border-radius:6px;background:#eef2f5;color:#456}.done{background:#def4e8;color:#16603d}.blocked{background:#fee4df;color:#a52c1e}.active{background:#fff0d0;color:#855600}.notice{padding:10px 12px;border-radius:8px;background:#e6f4f5;margin:10px 0;white-space:pre-wrap}.error{background:#ffe5df;color:#9e291c}.hidden{display:none!important}.split{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px}.split section{min-width:0;margin:0}.bar{height:7px;background:#e4ecf1;border-radius:5px;overflow:hidden}.bar span{display:block;background:#087e83;height:100%}tr.selected td{background:#e8f6f7}details summary{cursor:pointer;font-weight:600}select[multiple]{min-height:84px;min-width:180px}footer{padding:12px;color:#617486;font-size:12px}@media(max-width:850px){.split{grid-template-columns:1fr}main{padding:10px}}
-.rulecard,.stepcard{border:1px solid #dce5eb;border-radius:10px;padding:12px;margin:10px 0;min-width:0}.rulecard h3,.stepcard h3{margin:0 0 10px;overflow-wrap:anywhere}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.field{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0}.field input,.field select{min-width:0;width:100%;max-width:100%}.gate-row{background:#f4f8fa;border-radius:8px;padding:10px;margin:8px 0}.dep-list{display:grid;gap:7px;margin:10px 0;max-height:230px;overflow:auto}.dep-list label{align-items:flex-start;overflow-wrap:anywhere}.gate-row button{margin-top:8px}.stepcard .notice{font-size:13px}.rulecard select,.stepcard select{max-width:100%}.rulecard details{margin-top:10px}.rulecard summary{white-space:normal}.rulecard .toolbar{margin-top:8px}.mapping-kind{min-width:140px}.value-input{width:100%;min-width:0!important}.stepcard .pill{margin-bottom:8px}#rules{display:block}#rules .field{font-size:14px}#ruleMessage{margin-top:8px}@media(max-width:600px){.fields{grid-template-columns:1fr}.rulecard,.stepcard{padding:10px}#detail{min-width:0}.rulecard input,.rulecard select,.stepcard input,.stepcard select{font-size:16px}.gate-row{padding:8px}}</style></head><body>
-<header><div><h1>ProzessTracking <small> / NE4</small></h1><small>Excel → Workflow · Proof of Concept 0.6</small></div><div id="storage" aria-live="polite">Lokaler Speicher</div></header>
+.rulecard,.stepcard{border:1px solid #dce5eb;border-radius:10px;padding:12px;margin:10px 0;min-width:0}.rulecard h3,.stepcard h3{margin:0 0 10px;overflow-wrap:anywhere}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.field{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0}.field input,.field select{min-width:0;width:100%;max-width:100%}.gate-row{background:#f4f8fa;border-radius:8px;padding:10px;margin:8px 0}.dep-list{display:grid;gap:7px;margin:10px 0;max-height:230px;overflow:auto}.dep-list label{align-items:flex-start;overflow-wrap:anywhere}.gate-row button{margin-top:8px}.stepcard .notice{font-size:13px}.rulecard select,.stepcard select{max-width:100%}.rulecard details{margin-top:10px}.rulecard summary{white-space:normal}.rulecard .toolbar{margin-top:8px}.mapping-kind{min-width:140px}.value-input{width:100%;min-width:0!important}.stepcard .pill{margin-bottom:8px}#rules{display:block}#rules .field{font-size:14px}#ruleMessage{margin-top:8px}@media(max-width:600px){.fields{grid-template-columns:1fr}.rulecard,.stepcard{padding:10px}#detail{min-width:0}.rulecard input,.rulecard select,.stepcard input,.stepcard select{font-size:16px}.gate-row{padding:8px}}
+body{background:#f5f7fb;color:#14243b}header{background:#132842}main{max-width:1480px}section,.kpi{border-color:#e0e6ef;border-radius:16px;box-shadow:0 2px 8px #172a4010}button,select,input{border-radius:9px;min-height:42px}button.primary{background:#146b72;border-color:#146b72}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #53aab7;outline-offset:2px}.split{grid-template-columns:minmax(260px,.75fr) minmax(0,1.65fr);align-items:start}.split>section:first-child{position:sticky;top:12px}.detail-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}.detail-heading h3{font-size:22px;margin:0;overflow-wrap:anywhere}.detail-progress{margin:0 0 18px}.entry-group{border:1px solid #e0e6ef;border-radius:12px;margin:12px 0;background:#fff;overflow:hidden}.entry-group>summary{padding:14px 16px;background:#f7f9fc}.entry-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:16px}.entry-item{min-width:0;display:flex;flex-direction:column;gap:6px}.entry-item.wide{grid-column:1/-1}.entry-item .field>span{font-weight:650;font-size:14px;overflow-wrap:anywhere}.entry-item input,.entry-item select{min-width:0;width:100%;font-size:16px}.entry-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}.entry-item .notice{font-size:12px;margin:0}.layout-list{display:grid;gap:8px;margin:12px 0}.layout-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(110px,1fr) minmax(100px,.7fr) auto;align-items:end;gap:10px;padding:10px;border:1px solid #e0e6ef;border-radius:10px}.layout-row .field{font-size:13px}.layout-row strong{display:block;overflow-wrap:anywhere}.layout-row small{display:block}.layout-actions{display:flex;gap:4px}.layout-actions button{min-width:42px}.source-col{display:block;font-size:12px;color:#617486;font-weight:400}.entry-item input:disabled{background:#f3f5f8}#detail .notice.error{overflow-wrap:anywhere}#dataStart{width:100px;min-width:0}.mapping-title{min-width:180px;font-weight:600}.layout-row input{min-width:0}@media(max-width:850px){.split{grid-template-columns:1fr}.split>section:first-child{position:static}.layout-row{grid-template-columns:1fr 1fr}.layout-row>div:first-child{grid-column:1/-1}}@media(max-width:600px){.entry-grid{grid-template-columns:1fr;padding:12px;gap:14px}.layout-row{grid-template-columns:1fr}.layout-row>div:first-child{grid-column:auto}.detail-heading h3{font-size:19px}.toolbar input,.toolbar select{max-width:100%}}
+</style></head><body>
+<header><div><h1>ProzessTracking <small> / NE4</small></h1><small>Excel → Workflow · Proof of Concept 0.7</small></div><div id="storage" aria-live="polite">Lokaler Speicher</div></header>
 <main><div class="notice" id="privacy">PoC · Nur fiktive Testdaten verwenden. Keine Datenübertragung durch die Anwendung. Externe Vorschau-Dienste sind nicht für vertrauliche Daten geeignet.</div>
 <section><h2>Projekt & Daten</h2><div class="toolbar"><button class="primary" id="import">Excel importieren</button><button id="demo">NE4-Demo laden</button><button id="sample">Excel-Muster</button><button id="export">Excel exportieren</button><button id="backup">JSON-Backup</button><button id="restore">Backup laden</button><button id="reset">Zurücksetzen</button><input type="file" id="file" accept=".xlsx" hidden><input type="file" id="json" accept=".json" hidden></div><div id="msg" aria-live="polite"></div></section>
-<section id="mapping" class="hidden"><h2>1 · Prozessschritte aus Excel auswählen</h2><p class="muted" id="importInfo"></p><div class="toolbar"><label>Tabellenblatt <select id="sheetChoice"></select></label><label>Prozesszeile <select id="headerChoice"></select></label><label>Unterprozesszeile (optional) <select id="subheaderChoice"><option value="0">Keine</option></select></label></div><p class="muted">Die erste befüllte Excel-Zeile liefert die Spaltennamen. Jede folgende Zeile ist ein Objekt. Markiere gezielt die Spalten, die als Prozessschritte erscheinen sollen. Nicht markierte Spalten bleiben Stammdaten, sofern du sie nicht als ID, Anzeigename oder Ignorieren zuordnest. Optional kannst du eine zweite Überschriftenzeile wählen.</p><div id="mappingWarning" aria-live="polite"></div><p class="muted" id="stepPreview" aria-live="polite"></p><p><label><input id="generateId" type="checkbox"> Automatische Objekt-ID erzeugen (wenn keine ID-Spalte vorhanden ist)</label></p><div class="toolbar"><button id="selectSuggested">Vorgeschlagene Schritte auswählen</button><button id="selectAllSteps">Alle Stammdaten als Schritte auswählen</button><button id="clearSteps">Prozessauswahl aufheben</button></div><div class="scroll"><table><thead><tr><th>Als Prozessschritt</th><th>Excel-Spalte</th><th>Prozess / Originalüberschrift</th><th>Neuer Name</th><th>Rolle</th><th>Eingabetyp</th><th>Beispielwerte</th></tr></thead><tbody id="columns"></tbody></table></div><p class="muted">Eine vorhandene eindeutige ID-Spalte auswählen oder ohne ID-Zuordnung automatisch IDs erzeugen lassen. Anzeigename optional. Mindestens ein Prozessschritt ist erforderlich.</p><p><button class="primary" id="apply">Template & Objekte übernehmen</button> <button id="cancel">Abbrechen</button></p></section>
+<section id="mapping" class="hidden"><h2>1 · Prozessschritte aus Excel auswählen</h2><p class="muted" id="importInfo"></p><div class="toolbar"><label>Tabellenblatt <select id="sheetChoice"></select></label><label>Prozesszeile <select id="headerChoice"></select></label><label>Unterprozesszeile (optional) <select id="subheaderChoice"><option value="0">Keine</option></select></label><label>Erste Datenzeile <input id="dataStart" type="number" min="1" max="1048576" step="1" value="2"></label></div><p class="muted">Wähle die Zeile mit den fachlichen Spaltennamen und separat die erste Excel-Zeile mit Objektwerten. Zeilen vor dem Datenbeginn werden nicht als Objekte importiert. Markiere gezielt die Spalten, die als Prozessschritte erscheinen sollen. Nicht markierte Spalten bleiben Stammdaten, sofern du sie nicht als ID, Anzeigename oder Ignorieren zuordnest. Optional kannst du eine zweite Überschriftenzeile wählen.</p><div id="mappingWarning" aria-live="polite"></div><p class="muted" id="stepPreview" aria-live="polite"></p><p><label><input id="generateId" type="checkbox"> Automatische Objekt-ID erzeugen (wenn keine ID-Spalte vorhanden ist)</label></p><div class="toolbar"><button id="selectSuggested">Vorgeschlagene Schritte auswählen</button><button id="selectAllSteps">Alle Stammdaten als Schritte auswählen</button><button id="clearSteps">Prozessauswahl aufheben</button></div><div class="scroll"><table><thead><tr><th>Als Prozessschritt</th><th>Fachliche Bezeichnung <small>(Excel-Position)</small></th><th>Anzeigename (optional ändern)</th><th>Rolle</th><th>Eingabetyp</th><th>Beispielwerte</th></tr></thead><tbody id="columns"></tbody></table></div><p class="muted">Eine vorhandene eindeutige ID-Spalte auswählen oder ohne ID-Zuordnung automatisch IDs erzeugen lassen. Anzeigename optional. Mindestens ein Prozessschritt ist erforderlich.</p><p><button class="primary" id="apply">Template & Objekte übernehmen</button> <button id="cancel">Abbrechen</button></p></section>
 <div id="workspace">
 <div class="kpis" id="kpis"></div>
 <section><details id="schema"><summary>Eigene Spalten im Template ergänzen</summary><p class="muted">Die importierten Spalten bilden dein Template. Ergänze weitere Stammdaten oder Prozessschritte für alle bestehenden und zukünftigen Objekte. Neue Stammdaten sind leer, neue Schritte starten als Offen. Vor dem Ergänzen eventuell geänderte Prozessregeln speichern.</p><div class="scroll"><table><thead><tr><th>Spaltenname</th><th>Funktion</th></tr></thead><tbody id="schemaColumns"></tbody></table></div><div class="toolbar"><input id="newColumn" type="text" placeholder="Eigener Spaltenname" aria-label="Eigener Spaltenname"><select id="newColumnRole" aria-label="Spaltenfunktion"><option value="data">Stammdatum</option><option value="step">Prozessschritt</option></select><button id="addColumn" class="primary">+ Spalte ergänzen</button></div></details></section><section><details id="config"><summary>2 · Prozesstemplate & Regeln konfigurieren</summary><p class="muted">Jeder Schritt kann einen Status oder einen echten Wert (z. B. Team, Datum, Freigabe) enthalten. Pflicht bestimmt den Objektabschluss. Vorgänger und Wertregeln sind getrennt. Bedingungen mit Frist werden täglich nach lokalen Kalendertagen ausgewertet; auch überfällige Termine zählen.</p><div id="rules"></div><p><button class="primary" id="saveRules">Regeln speichern</button></p><div id="ruleMessage" aria-live="polite"></div></details></section>
-<div class="split"><section><h2>3 · Objektübersicht</h2><div class="toolbar"><input type="text" id="search" placeholder="Objekt suchen" aria-label="Objekt suchen"><select id="filter" aria-label="Statusfilter"><option value="">Alle Status</option><option>Abgeschlossen</option><option>In Bearbeitung</option><option>Blockiert</option><option>Offen</option></select><button id="add">+ Objekt</button></div><p class="muted" id="count"></p><div class="scroll"><table><thead><tr><th>Objekt</th><th>Fortschritt</th><th>Status</th></tr></thead><tbody id="objects"></tbody></table></div></section>
+<section><details id="layoutConfig"><summary>Eingabemaske gestalten · Reihenfolge, Gruppen & Feldbreite</summary><p class="muted">Nur die Darstellung wird geändert. Excel-Spalten, Werte und Prozessregeln bleiben unverändert. Änderungen werden sofort lokal gespeichert. Felder mit gleichem Gruppennamen erscheinen zusammen. Die erste Position einer Gruppe bestimmt ihre Reihenfolge.</p><div class="toolbar"><button id="resetLayout">Standardlayout wiederherstellen</button></div><div id="layoutFields" class="layout-list"></div></details></section><div class="split"><section><h2>3 · Objektübersicht</h2><div class="toolbar"><input type="text" id="search" placeholder="Objekt suchen" aria-label="Objekt suchen"><select id="filter" aria-label="Statusfilter"><option value="">Alle Status</option><option>Abgeschlossen</option><option>In Bearbeitung</option><option>Blockiert</option><option>Offen</option></select><button id="add">+ Objekt</button></div><p class="muted" id="count"></p><div class="scroll"><table><thead><tr><th>Objekt</th><th>Fortschritt</th><th>Status</th></tr></thead><tbody id="objects"></tbody></table></div></section>
 <section><h2>4 · Objektdetails</h2><div id="detail"></div></section></div></div><footer>ProzessTracking · Browser-PoC · XLSX: Blatt, Kopfzeile und Spalten frei zuordnen · Keine Serverdatenbank</footer></main>
 <script>
 'use strict';
@@ -51,6 +53,8 @@ function validate(s){
  if(!s||s.version!==1||!Array.isArray(s.headers)||!Array.isArray(s.steps)||!Array.isArray(s.rows))throw Error('Ungültiges Projektformat');
  if(!s.headers.length||s.headers.some(h=>typeof h!=='string'||!h.trim())||new Set(s.headers).size!==s.headers.length)throw Error('Spaltennamen müssen eindeutig und nicht leer sein.');
  const n=s.headers.length,valid=i=>Number.isInteger(i)&&i>=0&&i<n;
+ if(s.excelColumns!==undefined&&(!Array.isArray(s.excelColumns)||s.excelColumns.length!==n||s.excelColumns.some(c=>!c||!Number.isInteger(c.index)||c.index<0||c.index>=250||typeof c.header!=='string')||new Set(s.excelColumns.map(c=>c.index)).size!==n))throw Error('Ungültige Excel-Spaltenzuordnung.');
+ if(s.layout!==undefined&&(!Array.isArray(s.layout)||s.layout.some(x=>!x||!valid(x.col)||typeof x.group!=='string'||x.group.length>80||!['half','wide'].includes(x.width))||new Set(s.layout.map(x=>x.col)).size!==s.layout.length))throw Error('Ungültiges Eingabelayout.');
  if(!valid(s.id)||!valid(s.label)||!s.steps.length||new Set(s.steps.map(t=>t.col)).size!==s.steps.length||s.steps.some(t=>!valid(t.col)||t.col===s.id||t.col===s.label||typeof t.required!=='boolean'||!Array.isArray(t.deps)))throw Error('Ungültige Spaltenzuordnung.');
  const map=new Map(s.steps.map(t=>[t.col,t]));const visiting=new Set(),done=new Set();
  for(const t of s.steps){
@@ -109,7 +113,7 @@ function badge(t){return el('span',t,'pill '+(t==='Abgeschlossen'||t==='Erledigt
 function demoData(){return {version:1,headers:['Objekt-ID','Gebäude','Ort','Freigabe','Begehung','Planung','Montage','Abnahme','Fotodoku'],id:0,label:1,steps:[{col:3,required:true,deps:[]},{col:4,required:true,deps:[3]},{col:5,required:true,deps:[4]},{col:6,required:true,deps:[5]},{col:7,required:true,deps:[6,8]},{col:8,required:true,deps:[6]}],rows:[['NE4-001','Musterweg 1','Musterstadt','Erledigt','Erledigt','In Bearbeitung','Offen','Offen','Offen'],['NE4-002','Musterweg 2','Musterstadt','Offen','Offen','Offen','Offen','Offen','Offen'],['NE4-003','Musterweg 3','Musterstadt','Erledigt','Erledigt','Erledigt','Erledigt','Erledigt','Erledigt'],['NE4-004','Musterweg 4','Musterstadt','Erledigt','Erledigt','Erledigt','In Bearbeitung','Offen','Offen']]}}
 function render(){
  $('workspace').classList.toggle('hidden',!state);for(const id of ['export','backup','reset'])$(id).disabled=!state;if(!state)return;
- const m=state.rows.map(r=>metrics(state,r));const total=m.length;const k=clear($('kpis'));for(const [label,v] of [['Objekte',total],['Abgeschlossen',m.filter(x=>x.status==='Abgeschlossen').length],['Blockiert / Gate offen',m.filter(x=>x.status==='Blockiert').length],['Ø Pflichtfortschritt', (total?Math.round(m.reduce((a,x)=>a+x.progress,0)/total):0)+' %'],['Regelverletzungen',state.rows.reduce((a,r)=>a+violations(state,r).length,0)]]){const d=el('div',undefined,'kpi');d.append(el('small',label),el('strong',v));k.append(d)}renderSchema();renderRules();renderObjects();renderDetail();
+ const m=state.rows.map(r=>metrics(state,r));const total=m.length;const k=clear($('kpis'));for(const [label,v] of [['Objekte',total],['Abgeschlossen',m.filter(x=>x.status==='Abgeschlossen').length],['Blockiert / Gate offen',m.filter(x=>x.status==='Blockiert').length],['Ø Pflichtfortschritt', (total?Math.round(m.reduce((a,x)=>a+x.progress,0)/total):0)+' %'],['Regelverletzungen',state.rows.reduce((a,r)=>a+violations(state,r).length,0)]]){const d=el('div',undefined,'kpi');d.append(el('small',label),el('strong',v));k.append(d)}renderSchema();renderRules();renderLayout();renderObjects();renderDetail();
 }
 function addTemplateColumn(s,name,role){
  const n=String(name).trim();if(!n)throw Error('Bitte einen Spaltennamen eingeben.');
@@ -119,6 +123,7 @@ function addTemplateColumn(s,name,role){
  const next=JSON.parse(JSON.stringify(s)),col=next.headers.length;next.headers.push(n);
  for(const row of next.rows)row.push(role==='step'?'Offen':'');
  if(role==='step')next.steps.push({col,required:true,deps:[]});
+ if(next.excelColumns){const index=Math.max(-1,...next.excelColumns.map(c=>c.index))+1;if(index>=250)throw Error('Keine freie Excel-Spalte innerhalb des PoC-Limits.');next.excelColumns.push({index,header:n})}
  return validate(next);
 }
 function renderSchema(){const root=clear($('schemaColumns'));state.headers.forEach((h,i)=>{const tr=el('tr');tr.append(el('td',h),el('td',i===state.id?(i===state.label?'Objekt-ID / Anzeigename':'Objekt-ID'):i===state.label?'Anzeigename':state.steps.some(t=>t.col===i)?'Prozessschritt':'Stammdatum'));root.append(tr)})}
@@ -163,29 +168,65 @@ function detailInput(kind,value){
  else input.value=kind==='date'?dateKey(value)||'':value;
  return input;
 }
+function defaultGroup(s,col){
+ const h=s.headers[col].toLowerCase();
+ if(col===s.id||col===s.label||/standort|straße|strasse|staße|haus.?nummer|haus-\s*nummer|anschrift|adresse|postleitzahl|gebäude|^ort$/.test(h))return 'Objekt & Standort';
+ if(/team/.test(h))return 'Team & Einsatzplanung';
+ if(/auskund|begehung/.test(h))return 'Auskundung';
+ if(/gee|bewohner|anmeldung/.test(h))return 'Genehmigungen & Bewohner';
+ if(/rechnung|end.?abnahme|freigabe ksk/.test(h))return 'Abnahme & Abschluss';
+ if(/montage/.test(h))return 'Montage';
+ return s.steps.some(t=>t.col===col)?'Prozessschritte':'Weitere Stammdaten';
+}
+function layoutFields(s){
+ const custom=s.layout||[],used=new Set(custom.map(x=>x.col));
+ return [...custom.map(x=>({...x})),...s.headers.flatMap((h,col)=>used.has(col)?[]:[{col,group:defaultGroup(s,col),width:h.length>42?'wide':'half'}])];
+}
+function excelPosition(s,col){return colName(s.excelColumns?.[col]?.index??col)}
+function renderLayout(){
+ const root=clear($('layoutFields')),items=layoutFields(state);
+ function update(items,rebuild=true){state.layout=items;save();if(rebuild)renderLayout();renderDetail()}
+ items.forEach((item,index)=>{
+  const row=el('div',undefined,'layout-row'),title=el('div');
+  title.append(el('strong',state.headers[item.col]),el('small','Excel '+excelPosition(state,item.col)+' · '+(state.steps.some(t=>t.col===item.col)?'Prozessschritt':'Stammdatum')));
+  const group=el('input');group.type='text';group.maxLength=80;group.value=item.group;group.setAttribute('aria-label','Gruppe für '+state.headers[item.col]);
+  group.onchange=()=>{item.group=group.value.trim()||'Weitere Felder';group.value=item.group;update(items,false)};
+  const width=selectOf([['half','Halbe Breite'],['wide','Ganze Breite']],item.width);width.onchange=()=>{item.width=width.value;update(items,false)};
+  const actions=el('div',undefined,'layout-actions');
+  for(const [delta,label,description] of [[-1,'↑','Nach oben'],[1,'↓','Nach unten']]){
+   const b=el('button',label);b.type='button';b.disabled=index+delta<0||index+delta>=items.length;b.setAttribute('aria-label',state.headers[item.col]+' '+description);b.title=description;
+   b.onclick=()=>{const next=items.slice();[next[index],next[index+delta]]=[next[index+delta],next[index]];update(next)};actions.append(b);
+  }
+  row.append(title,field('Anzeigegruppe',group),field('Feldbreite',width),actions);root.append(row);
+ });
+}
+$('resetLayout').onclick=()=>{if(!state||!confirm('Individuelles Eingabelayout zurücksetzen? Excel-Daten bleiben unverändert.'))return;delete state.layout;save();renderLayout();renderDetail()};
 function renderDetail(){
  const root=clear($('detail')),r=state.rows.find(x=>x[state.id]===selected);if(!r){root.append(el('p','Objekt auswählen oder anlegen.','muted'));return}
  const feedback=el('div');feedback.setAttribute('aria-live','polite');
- const m=metrics(state,r);root.append(el('h3',r[state.label]||r[state.id]),badge(m.status),feedback);
+ const m=metrics(state,r),heading=el('div',undefined,'detail-heading'),title=el('div');
+ title.append(el('h3',r[state.label]||r[state.id]),el('small','Objekt-ID: '+r[state.id]));
+ heading.append(title,badge(m.status));root.append(heading);
+ const progress=el('div',undefined,'detail-progress'),bar=el('div',undefined,'bar'),fill=el('span');fill.style.width=m.progress+'%';bar.append(fill);progress.append(el('small',m.progress+' % Pflichtfortschritt'),bar);root.append(progress,feedback);
  const change=(col,value,control)=>{
-  if(!canChange(state,r,col,value)){const next=r.slice();next[col]=value;const issues=state.steps.flatMap(t=>missingReasons(state,next,t).map(x=>state.headers[t.col]+': '+x));feedback.className='notice error';feedback.textContent='Änderung nicht zulässig. '+(issues.slice(0,5).join(' · ')||'Wert oder Pflichtregel prüfen.');control.value=kindOf(state.steps.find(t=>t.col===col))==='date'?dateKey(r[col])||'':r[col];return}
-  r[col]=value;save();render();
+  if(!canChange(state,r,col,value)){const next=r.slice();next[col]=value;const issues=state.steps.flatMap(t=>missingReasons(state,next,t).map(x=>state.headers[t.col]+': '+x));feedback.className='notice error';feedback.textContent='Änderung nicht zulässig. '+(issues.slice(0,5).join(' · ')||'Wert oder Pflichtregel prüfen.');const oldKind=kindOf(state.steps.find(t=>t.col===col));control.value=oldKind==='date'?dateKey(r[col])||'':oldKind==='number'?(Number.isFinite(numberValue(r[col]))?String(numberValue(r[col])):''):r[col];return}
+  r[col]=value;save();
+  const nextMetrics=metrics(state,r);heading.lastChild.replaceWith(badge(nextMetrics.status));progress.firstChild.textContent=nextMetrics.progress+' % Pflichtfortschritt';fill.style.width=nextMetrics.progress+'%';renderObjects();
+  for(const [c,view] of views){const t=state.steps.find(t=>t.col===c);if(!t)continue;view.meta.replaceChildren(badge(stepStatus(t,r[c])),el('span',t.required?'Pflichtfeld':'Optional','muted'));const missing=missingReasons(state,r,t);view.reason.textContent=missing.join(' · ');view.reason.classList.toggle('hidden',!missing.length);if(kindOf(t)==='status')for(const o of view.input.options)o.disabled=o.value!==r[c]&&!canChange(state,r,c,o.value);view.invalid.textContent=kindOf(t)!=='status'&&r[c]&&!validValue(kindOf(t),r[c])?'Importierter Wert: '+r[c]+' – bitte korrigieren.':'';view.invalid.classList.toggle('hidden',!view.invalid.textContent)}
+  const errors=violations(state,r).length;feedback.className=errors?'notice error':'';feedback.textContent=errors?'Regelkonflikte: '+errors+'. Bitte Werte oder Voraussetzungen korrigieren.':'';
  };
- const stam=el('details');stam.open=true;stam.append(el('summary','Stammdaten'));
- const sg=el('div',undefined,'fields');
- for(let i=0;i<state.headers.length;i++){if(state.steps.some(t=>t.col===i))continue;const input=el('input');input.value=r[i];input.disabled=i===state.id;input.onchange=()=>change(i,input.value,input);sg.append(field(state.headers[i],input))}
- stam.append(sg);root.append(stam);
- for(const t of state.steps){
-  const kind=kindOf(t),value=r[t.col],status=stepStatus(t,value),card=el('div',undefined,'stepcard');card.append(el('h3',state.headers[t.col]+(t.required?' *':'')),badge(status));
-  const input=detailInput(kind,value);input.setAttribute('aria-label',state.headers[t.col]);
-  if(kind==='status')for(const o of input.options)o.disabled=o.value!==value&&!canChange(state,r,t.col,o.value);
-  if(kind!=='status'&&value&&!validValue(kind,value))card.append(el('p','Importierter Wert: '+value+' – bitte korrigieren.','notice'));
-  input.onchange=()=>change(t.col,canonical(kind,input.value),input);
-  card.append(field(kind==='status'?'Status':kind==='date'?'Termin / Datum':'Wert',input));
-  const missing=missingReasons(state,r,t);if(missing.length)card.append(el('div',missing.join(' · '),'notice error'));
-  root.append(card);
+ const views=new Map(),groups=new Map();
+ for(const item of layoutFields(state)){
+  const group=item.group||'Weitere Felder';if(!groups.has(group)){const wrap=el('details',undefined,'entry-group'),summary=el('summary',group),grid=el('div',undefined,'entry-grid');wrap.open=true;wrap.append(summary,grid);root.append(wrap);groups.set(group,grid)}
+  const c=item.col,t=state.steps.find(t=>t.col===c),kind=t?kindOf(t):'text',value=r[c],card=el('div',undefined,'entry-item'+(item.width==='wide'?' wide':''));
+  const input=detailInput(kind,value);input.setAttribute('aria-label',state.headers[c]);input.disabled=c===state.id;
+  if(t&&kind==='status')for(const o of input.options)o.disabled=o.value!==value&&!canChange(state,r,c,o.value);
+  input.onchange=()=>change(c,t?canonical(kind,input.value):input.value,input);
+  card.append(field(state.headers[c],input));
+  if(t){const meta=el('div',undefined,'entry-meta');meta.append(badge(stepStatus(t,value)),el('span',t.required?'Pflichtfeld':'Optional','muted'));const missing=missingReasons(state,r,t),reason=el('div',missing.join(' · '),'notice error'+(missing.length?'':' hidden'));const invalidText=kind!=='status'&&value&&!validValue(kind,value)?'Importierter Wert: '+value+' – bitte korrigieren.':'',invalid=el('div',invalidText,'notice'+(invalidText?'':' hidden'));card.append(meta,invalid,reason);views.set(c,{meta,reason,invalid,input})}
+  groups.get(group).append(card);
  }
- if(violations(state,r).length)root.append(el('p','Regelkonflikte: '+violations(state,r).length+'. Bitte Werte oder Voraussetzungen korrigieren.','notice error'));
+ if(violations(state,r).length){feedback.className='notice error';feedback.textContent='Regelkonflikte: '+violations(state,r).length+'. Bitte Werte oder Voraussetzungen korrigieren.'}
 }
 $('saveRules').onclick=()=>{
  const local=$('ruleMessage');try{
@@ -252,13 +293,14 @@ function uniqueHeaders(raw,indices){
  const used=new Set();
  return raw.map((v,i)=>{const base=String(v??'').trim()||'Spalte '+colName(indices[i]);let name=base,n=2;while(used.has(name.toLocaleLowerCase('de-DE')))name=base+' ('+n+++')';used.add(name.toLocaleLowerCase('de-DE'));return name});
 }
-function prepareSheet(sheet,headerRow,subheaderRow=0){
+function prepareSheet(sheet,headerRow,subheaderRow=0,dataStart=Math.max(headerRow,subheaderRow)+1){
  const header=headerRow===0?[]:sheet.records.find(r=>r.number===headerRow)?.values;
  if(!header)throw Error('Prozesszeile nicht gefunden.');
  if(subheaderRow&&(headerRow===0||subheaderRow<=headerRow))throw Error('Unterprozesszeile muss nach der Prozesszeile liegen.');
  const sub=subheaderRow?sheet.records.find(r=>r.number===subheaderRow)?.values:[];
  if(!sub)throw Error('Unterprozesszeile nicht gefunden.');
- const data=sheet.records.filter(r=>r.number>Math.max(headerRow,subheaderRow));
+ if(!Number.isInteger(dataStart)||dataStart<=Math.max(headerRow,subheaderRow)||dataStart>1048576)throw Error('Erste Datenzeile muss nach den Kopfzeilen liegen (max. 1.048.576).');
+ const data=sheet.records.filter(r=>r.number>=dataStart);
  if(data.length>10000)throw Error('Maximal 10.000 Objekte nach der Kopfzeile.');
  const n=Math.max(header.length,sub.length,...data.map(r=>r.values.length));
  const indices=Array.from({length:n},(_,i)=>i).filter(i=>String(header[i]??'').trim()||String(sub[i]??'').trim()||data.some(r=>String(r.values[i]??'').trim()));
@@ -270,14 +312,14 @@ function prepareSheet(sheet,headerRow,subheaderRow=0){
   return subheaderRow&&bottom?(group&&group.toLowerCase()!==bottom.toLowerCase()?group+' / '+bottom:bottom):top;
  });
  const originals=indices.map(i=>names[i]),headers=uniqueHeaders(originals,indices);
- return {headers,originals,indices,rows:data.map(r=>indices.map(i=>String(r.values[i]??''))),rowNumbers:data.map(r=>r.number),name:sheet.name,headerRow,subheaderRow};
+ return {headers,originals,indices,rows:data.map(r=>indices.map(i=>String(r.values[i]??''))),rowNumbers:data.map(r=>r.number),name:sheet.name,headerRow,subheaderRow,dataStart};
 }
 function suggestRoles(p){
  const id=p.headers.findIndex(h=>/^(objekt[- _]?id|kunden[- _]?(id|nummer|nr\.?)|gebäude[- _]?id|id|adress[- _]?id|tracking[- _]?id)$/i.test(h));
- const label=p.headers.findIndex((h,i)=>i!==id&&/^(gebäude|adresse|kunde|kundenname|name|anschrift|objekt)$/i.test(h));
+ const label=p.headers.findIndex((h,i)=>i!==id&&/^(gebäude|adresse|kunde|kundenname|name|anschrift|objekt|standort)$/i.test(h));
  const roles=p.headers.map((h,i)=>{
   if(i===id)return 'id';if(i===label)return 'label';
-  if(/^(ort|plz|postleitzahl|stadt|straße|strasse|hausnummer|telefon|e-mail|email|kontaktperson|vorname|nachname|kundennummer|bemerkung|notiz)$/i.test(h))return 'data';
+  if(/^(ort|plz|postleitzahl|stadt|straße|strasse|staße|haus[\s-]*nummer(?:[\s-]*zusatz)?|telefon|e-mail|email|kontaktperson|vorname|nachname|kundennummer|bemerkung|notiz)$/i.test(h))return 'data';
   if(p.headerRow===0){const vals=p.rows.map(r=>r[i]).filter(v=>v.trim()).slice(0,30);return vals.length&&vals.every(v=>STATUS.includes(norm(v)))?'step':'data'}
   return 'step';
  });
@@ -302,13 +344,21 @@ function projectFromMapping(p,definitions,generateId=false){
   if(seen.has(rawId))throw Error('Excel-Zeile '+line+': doppelte Objekt-ID '+rawId+'. Bitte eindeutige ID-Spalte wählen.');seen.add(rawId);
   return keep.map(d=>d.source===-1?rawId:d.role==='step'?canonical(d.kind||'status',r[d.source]):r[d.source]);
  });
- return validate({version:1,headers:keep.map(d=>d.name),id,label:labelIndex<0?id:labelIndex,steps,rows});
+ const maxIndex=Math.max(-1,...p.indices);
+ const excelColumns=keep.map(d=>d.source===-1?{index:maxIndex+1,header:d.name}:{index:p.indices[d.source],header:p.headerRow===0?d.name:p.originals[d.source]});
+ return validate({version:1,headers:keep.map(d=>d.name),id,label:labelIndex<0?id:labelIndex,steps,rows,excelColumns});
 }
 const crcTable=Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0});
 function crc(a){let c=0xffffffff;for(const b of a)c=crcTable[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0}
 function zip(files){const chunks=[],central=[];let offset=0,cs=0;const block=n=>{const a=new Uint8Array(n);return [a,new DataView(a.buffer)]};for(const [name,text] of Object.entries(files)){const n=encoder.encode(name),data=encoder.encode(text),check=crc(data),[h,v]=block(30),[c,w]=block(46);v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x800,true);v.setUint32(14,check,true);v.setUint32(18,data.length,true);v.setUint32(22,data.length,true);v.setUint16(26,n.length,true);w.setUint32(0,0x02014b50,true);w.setUint16(4,20,true);w.setUint16(6,20,true);w.setUint16(8,0x800,true);w.setUint32(16,check,true);w.setUint32(20,data.length,true);w.setUint32(24,data.length,true);w.setUint16(28,n.length,true);w.setUint32(42,offset,true);chunks.push(h,n,data);central.push(c,n);offset+=h.length+n.length+data.length;cs+=c.length+n.length}const [e,v]=block(22);v.setUint32(0,0x06054b50,true);v.setUint16(8,Object.keys(files).length,true);v.setUint16(10,Object.keys(files).length,true);v.setUint32(12,cs,true);v.setUint32(16,offset,true);return new Blob([...chunks,...central,e],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
 function xlsx(rows){const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/package/2006/relationships',office='http://schemas.openxmlformats.org/officeDocument/2006/relationships';const data=rows.map((r,i)=>'<row r="'+(i+1)+'">'+r.map((v,j)=>'<c r="'+colName(j)+(i+1)+'" t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>').join('')+'</row>').join('');return zip({'[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>','_rels/.rels':'<Relationships xmlns="'+rel+'"><Relationship Id="rId1" Type="'+office+'/officeDocument" Target="xl/workbook.xml"/></Relationships>','xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="'+office+'"><sheets><sheet name="ProzessTracking" sheetId="1" r:id="rId1"/></sheets></workbook>','xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+rel+'"><Relationship Id="rId1" Type="'+office+'/worksheet" Target="worksheets/sheet1.xml"/></Relationships>','xl/worksheets/sheet1.xml':'<worksheet xmlns="'+ns+'"><sheetData>'+data+'</sheetData></worksheet>'})}
-function exportExcel(s,name){download(xlsx([s.headers,...s.rows]),name,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
+function excelRows(s){
+ if(!s.excelColumns)return [s.headers,...s.rows];
+ const n=Math.max(...s.excelColumns.map(c=>c.index))+1;
+ const projectRow=(row,header=false)=>{const out=Array(n).fill('');s.excelColumns.forEach((c,i)=>out[c.index]=header?c.header:row[i]);return out};
+ return [projectRow(s.headers,true),...s.rows.map(r=>projectRow(r))];
+}
+function exportExcel(s,name){download(xlsx(excelRows(s)),name,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
 $('sample').onclick=()=>exportExcel(demoData(),'NE4-Muster.xlsx');$('export').onclick=()=>exportExcel(state,'ProzessTracking.xlsx');
 function initialRoles(p){
  const suggested=suggestRoles(p);
@@ -320,9 +370,9 @@ function roleFromSelection(role,checked){
 }
 function renderMapping(){
  try{
-  pending=prepareSheet(importBook.current,Number($('headerChoice').value),Number($('subheaderChoice').value));
+  pending=prepareSheet(importBook.current,Number($('headerChoice').value),Number($('subheaderChoice').value),$('dataStart').valueAsNumber);
   const {headers,originals,indices,rows,name}=pending;
-  $('importInfo').textContent=importFilename+' · '+name+' · '+rows.length+' Datenzeilen · '+headers.length+' Spalten';
+  $('importInfo').textContent=importFilename+' · '+name+' · '+rows.length+' Datenzeilen ab Zeile '+pending.dataStart+' · '+headers.length+' Spalten';
   const root=clear($('columns')),warn=clear($('mappingWarning'));
   const changed=headers.filter((h,i)=>h!==originals[i]).length;
   if(changed)warn.append(el('div',changed+' leere oder doppelte Spaltenüberschrift(en) automatisch benannt. Bitte prüfen.','notice'));
@@ -335,13 +385,13 @@ function renderMapping(){
    role.value=initial.roles[i];tr.dataset.index=String(i);
    nameInput.className='column-name';
    const check=el('input');check.type='checkbox';check.className='process-check';check.setAttribute('aria-label',h+' als Prozessschritt auswählen');
-   const kind=selectOf(KINDS,/termin|datum|date/i.test(h)?'date':/team|nummer|kennung/i.test(h)?'text':'status');kind.className='mapping-kind';kind.setAttribute('aria-label','Eingabetyp '+h);
+   const compact=h.replace(/[\s.-]/g,'');const kind=selectOf(KINDS,/termin|datum|date/i.test(h)?'date':/team|nummer|kennung/i.test(h)?'text':/freigabe|geeliegtvor/i.test(compact)?'approval':'status');kind.className='mapping-kind';kind.setAttribute('aria-label','Eingabetyp '+h);
    const tdCheck=el('td'),tdName=el('td'),tdRole=el('td'),tdKind=el('td');tdCheck.append(check);tdName.append(nameInput);tdRole.append(role);tdKind.append(kind);
    const sync=()=>{check.checked=role.value==='step';check.disabled=['id','label','ignore'].includes(role.value);nameInput.disabled=role.value==='ignore';kind.disabled=role.value!=='step'};
    role.onchange=()=>{sync();if(role.value==='id')$('generateId').checked=false;updateStepPreview()};
    check.onchange=()=>{role.value=roleFromSelection(role.value,check.checked);sync();updateStepPreview()};
    nameInput.oninput=updateStepPreview;sync();
-   tr.append(tdCheck,el('td',colName(indices[i])),el('td',originals[i]||'(leer)'),tdName,tdRole,tdKind,el('td',[...new Set(values)].slice(0,3).join(' · ')||'—'));
+   const source=el('td',h,'mapping-title');source.append(el('small','Excel '+colName(indices[i]),'source-col'));tr.append(tdCheck,source,tdName,tdRole,tdKind,el('td',[...new Set(values)].slice(0,3).join(' · ')||'—'));
    root.append(tr);
   });
   updateStepPreview();
@@ -374,7 +424,7 @@ function refreshSubheaders(){
   const preview=r.values.filter(v=>String(v??'').trim()).slice(0,3).join(' | ');
   select.append(opt(r.number,'Zeile '+r.number+' – '+preview.slice(0,90)));
  }
- select.value='0';select.disabled=!header;renderMapping();
+ select.value='0';select.disabled=!header;resetDataStart();
 }
 function chooseSheet(){
  try{
@@ -388,14 +438,28 @@ function chooseSheet(){
   select.value=String(first);refreshSubheaders();if(pending)message('Excel gelesen. Prozesszeile und Ausnahmen (ID/Stammdaten) prüfen.');
  }catch(e){pending=null;clear($('columns'));clear($('headerChoice'));clear($('subheaderChoice'));$('stepPreview').textContent='';$('apply').disabled=true;message(e.message,true)}
 }
-$('sheetChoice').onchange=chooseSheet;$('headerChoice').onchange=refreshSubheaders;$('subheaderChoice').onchange=renderMapping;
+function resetDataStart(){const first=Math.max(Number($('headerChoice').value),Number($('subheaderChoice').value))+1;$('dataStart').min=String(first);$('dataStart').value=String(first);renderMapping()}
+$('sheetChoice').onchange=chooseSheet;$('headerChoice').onchange=refreshSubheaders;$('subheaderChoice').onchange=resetDataStart;$('dataStart').onchange=renderMapping;
 $('import').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;importBook=await openWorkbook(f);importFilename=f.name;$('mapping').classList.remove('hidden');const select=clear($('sheetChoice'));importBook.sheets.forEach((s,i)=>select.append(opt(i,s.name)));chooseSheet()}catch(e){pending=null;importBook=null;$('mapping').classList.add('hidden');message('Import fehlgeschlagen: '+e.message,true)}finally{e.target.value=''}};
 
 $('cancel').onclick=()=>{pending=null;importBook=null;$('mapping').classList.add('hidden')};
-$('apply').onclick=()=>{try{if(!pending)return;const definitions=[...$('columns').children].map(tr=>({name:tr.querySelector('.column-name').value,role:tr.querySelector('select').value,kind:tr.querySelector('.mapping-kind').value}));const s=projectFromMapping(pending,definitions,$('generateId').checked);if(!confirmReplace())return;setProject(s);pending=null;importBook=null;$('mapping').classList.add('hidden');$('config').open=true;message('Import erfolgreich. Bitte Prozessregeln und Pflichtschritte konfigurieren.')}catch(e){message(e.message,true)}};
+$('apply').onclick=()=>{try{if(!pending)return;if($('dataStart').valueAsNumber!==pending.dataStart)throw Error('Bitte die Datenzeile bestätigen und Spaltenzuordnung prüfen.');const definitions=[...$('columns').children].map(tr=>({name:tr.querySelector('.column-name').value,role:tr.querySelector('select').value,kind:tr.querySelector('.mapping-kind').value}));const s=projectFromMapping(pending,definitions,$('generateId').checked);if(!confirmReplace())return;setProject(s);pending=null;importBook=null;$('mapping').classList.add('hidden');$('config').open=true;message('Import erfolgreich. Bitte Prozessregeln und Pflichtschritte konfigurieren.')}catch(e){message(e.message,true)}};
 async function selfTest(){const s=demoData(),r=s.rows[0];validate(s);const results=[];const test=(name,ok)=>results.push({name,ok:!!ok});test('Montage vor Planung gesperrt',!canChange(s,r,6,'Erledigt'));test('Planung abschließbar',canChange(s,r,5,'Erledigt'));test('Vorgänger-Rücknahme gesperrt',!canChange(s,r,3,'Offen'));test('Pflicht nicht überspringbar',!canChange(s,r,5,'Nicht erforderlich'));test('Alle Pflichtschritte abgeschlossen',metrics(s,s.rows[2]).status==='Abgeschlossen');const c=JSON.parse(JSON.stringify(s));c.steps[0].deps=[7];let cycle=false;try{validate(c)}catch(e){cycle=true}test('Zyklen abgewiesen',cycle);const d=JSON.parse(JSON.stringify(s));d.rows.push(d.rows[0]);let duplicate=false;try{validate(d)}catch(e){duplicate=true}test('Doppelte IDs abgewiesen',duplicate);const sheet={name:'Test',records:[{number:2,values:['Titel']},{number:5,values:['ID','','Status','Status']},{number:6,values:['001','Musterweg','Offen','Erledigt']}]};const p=prepareSheet(sheet,5);test('Kopfzeile 5 und doppelte/leere Namen',JSON.stringify(p.headers)===JSON.stringify(['ID','Spalte B','Status','Status (2)']));const mapped=projectFromMapping(p,[{name:'ID',role:'id'},{name:'Adresse',role:'label'},{name:'Entfällt',role:'ignore'},{name:'Montage',role:'step'}]);test('Spaltenrollen/ignorieren/remap',mapped.steps[0].col===2&&mapped.rows[0][2]==='Erledigt'&&mapped.headers.length===3&&mapped.rows[0][0]==='001');test('Keine Kopfzeile',prepareSheet(sheet,0).rows.length===3);const generated=projectFromMapping(p,[{name:'Externe Nummer',role:'data'},{name:'Adresse',role:'label'},{name:'Eigener Schritt',role:'step'},{name:'Sonstiges',role:'data'}],true);test('Automatische ID und eigene Spalten',generated.headers[0]==='Tracking-ID'&&generated.rows[0][0]==='PT-000006'&&generated.steps[0].col===3);const extended=addTemplateColumn(addTemplateColumn(generated,'Auftragsnotiz','data'),'Freie Zusatzprüfung','step');test('Eigene Spalten ergänzen',extended.rows[0].slice(-2).join('|')==='|Offen'&&extended.steps.at(-1).col===extended.headers.length-1);const firstRow=prepareSheet({name:'Freie Schritte',records:[{number:1,values:['Kunden-ID','Adresse','Eigener Schritt','Noch leer','Spezialprüfung']},{number:2,values:['K-1','Musterweg','unbekannter Status','','Erledigt']}]},1);const defaults=suggestRoles(firstRow);test('Erste Zeile definiert Schritte unabhängig von Werten',defaults.roles.join('|')==='id|label|step|step|step');const firstProject=projectFromMapping(firstRow,firstRow.headers.map((name,i)=>({name,role:defaults.roles[i]})),defaults.generateId);test('Erste Zeile wird nicht als Objekt importiert',firstProject.rows.length===1&&firstProject.steps.length===3&&firstProject.rows[0][3]==='Offen'&&firstProject.rows[0][2]==='unbekannter Status');const hierarchy=prepareSheet({name:'Gruppen',records:[{number:1,values:['ID','Planung','','Montage','']},{number:2,values:['','Prüfung','Freigabe','Start','Abnahme']},{number:3,values:['A1','Offen','Offen','Erledigt','Offen']}]},1,2);test('Optionale Unterprozesszeile',hierarchy.headers.join('|')==='ID|Planung / Prüfung|Planung / Freigabe|Montage / Start|Montage / Abnahme'&&hierarchy.rows.length===1);const manual=initialRoles(firstRow);test('Keine Prozessspalte automatisch ausgewählt',manual.roles.join('|')==='id|label|data|data|data');const selectedRoles=manual.roles.map((role,i)=>roleFromSelection(role,i===2||i===4));const manualProject=projectFromMapping(firstRow,firstRow.headers.map((name,i)=>({name,role:selectedRoles[i]})),manual.generateId);test('Nur markierte Spalten werden Schritte',manualProject.steps.map(s=>s.col).join(',')==='2,4'&&manualProject.rows[0][3]==='');test('Abwahl macht Prozess wieder zum Stammdatum',roleFromSelection('step',false)==='data');test('ID und Anzeigename geschützt',roleFromSelection('id',true)==='id'&&roleFromSelection('label',true)==='label'&&roleFromSelection('ignore',true)==='ignore');const typed={version:1,headers:['ID','Team-Nr.','Montagetermin','Montage','GEE'],id:0,label:0,steps:[{col:1,kind:'text',required:false,deps:[]},{col:2,kind:'date',required:true,deps:[],gates:[{source:1,op:'filled',whenDate:2,days:2}]},{col:3,kind:'status',required:true,deps:[],gates:[{source:1,op:'filled',whenDate:null},{source:4,op:'equals',expected:'Ja',whenDate:null}]},{col:4,kind:'approval',required:true,deps:[]}],rows:[['A','','','Offen','Nein']]};validate(typed);const rr=typed.rows[0],today='2026-12-03';test('Termin ohne Team bei mehr als zwei Tagen',canChange(typed,rr,2,'2026-12-06',today));test('Kurzfristiger Termin ohne Team gesperrt',!canChange(typed,rr,2,'2026-12-05',today));test('Kurzfristiger Termin mit Team möglich',canChange(typed,['A','Team 07','','Offen','Nein'],2,'2026-12-05',today));test('Montage ohne Team oder Freigabe gesperrt',!canChange(typed,['A','','2026-12-10','Offen','Ja'],3,'In Bearbeitung',today)&&!canChange(typed,['A','Team 07','2026-12-10','Offen','Nein'],3,'Erledigt',today));test('Montage mit Team und Freigabe möglich',canChange(typed,['A','Team 07','2026-12-10','Offen','Ja'],3,'In Bearbeitung',today));test('Zeitablauf erkennt neue Konflikte',violations(typed,['A','','2026-12-06','Offen','Nein'],'2026-12-04').includes('2:gate:0'));test('Echte Teamnummer bleibt Text',canonical('text','001')==='001');test('Datum und Freigabe korrekt interpretiert',dateKey('05.12.2026')==='2026-12-05'&&dateKey('31.02.2026')===null&&stepStatus({kind:'approval'},'Nein')==='Offen'&&stepStatus({kind:'approval'},'Ja')==='Erledigt');try{const round=await readXlsx(xlsx([s.headers,...s.rows]));test('XLSX Roundtrip',JSON.stringify(round.rows)===JSON.stringify(s.rows)&&JSON.stringify(round.headers)===JSON.stringify(s.headers))}catch(e){test('XLSX Roundtrip: '+e.message,false)}return results}
-window.prozessTrackingSelfTest=selfTest;
+function layoutSelfTest(){
+ const p=prepareSheet({name:'Test',records:[{number:1,values:['Standort','Straße','','Montagetermin']},{number:3,values:['Hinweis']},{number:5,values:['Ort','Weg','','2026-12-07']}]},1,0,5);
+ const s=projectFromMapping(p,[{name:'Ort',role:'label'},{name:'Straße',role:'data'},{name:'Termin',role:'step',kind:'date'}],true);
+ const before=JSON.stringify(excelRows(s)),first=layoutFields(s);s.layout=first.reverse().map(x=>({...x,group:'Eigene Gruppe',width:'wide'}));validate(s);
+ const extended=addTemplateColumn(s,'Notiz','data');
+ return [
+  {name:'Datenbeginn überspringt Hinweiszeile',ok:p.rows.length===1&&p.rowNumbers[0]===5},
+  {name:'Originalspalten, Lücke und Header bleiben erhalten',ok:excelRows(s)[0].join('|')==='Standort|Straße||Montagetermin|Tracking-ID'},
+  {name:'Eingabelayout verändert Excel nicht',ok:before===JSON.stringify(excelRows(s))},
+  {name:'Neue Felder werden am Ende exportiert',ok:excelRows(extended)[0].at(-1)==='Notiz'},
+  {name:'Alte Projekte erhalten Standardlayout',ok:layoutFields(demoData()).length===demoData().headers.length}
+ ];
+}
+window.prozessTrackingSelfTest=async()=>[...await selfTest(),...layoutSelfTest()];
 try{const stored=localStorage.getItem(KEY);if(stored){state=validate(JSON.parse(stored));selected=state.rows[0]?.[state.id]??null;$('storage').textContent='✓ Lokales Projekt geladen'}}catch(e){message('Lokale Daten nicht lesbar: '+e.message,true)}render();
 if(!state){state=demoData();selected=state.rows[0][state.id];render();$('storage').textContent='Demo · noch nicht gespeichert'}
 </script></body></html>
