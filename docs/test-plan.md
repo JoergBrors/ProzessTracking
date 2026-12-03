@@ -33,3 +33,9 @@ Browser-Entwicklertools öffnen und `console.table(await prozessTrackingSelfTest
 - Vorhandene Tracking-ID als Stammdatum behalten; neue ID erhält kollisionsfreien Namen.
 - Neue Stammdaten- und Prozessspalten ergänzen; bestehende Zeilen/Regeln bleiben unverändert, Export enthält neue Spalten.
 - Doppelte neue Spaltennamen ablehnen. Automatische ID und gleichzeitig zugeordnete ID ablehnen.
+
+## Regression v0.4
+- Erste Zeile mit frei gewählten Prozessnamen, auch leerer Statusspalte und unbekanntem Status: alle als Schritte vorgeschlagen; erste Zeile nicht als Objekt.
+- ID, Adresse und Ort als Stammdaten-Ausnahmen prüfen; Rollen manuell ändern.
+- Optionale Unterprozesszeile wählen, z.B. Planung / Prüfung, Planung / Freigabe; keine Kopfzeile als Objekt importieren.
+- Ungültige Kopfzeilenreihenfolge ablehnen. Excel-Export enthält flache Schrittüberschriften. Browserintegration noch zu prüfen.

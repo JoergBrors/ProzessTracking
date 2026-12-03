@@ -22,3 +22,6 @@ Arbeitsmappe wird lokal geöffnet, ein Blatt ausgewählt und eine beliebige bef�
 
 ## Dynamisches Schema v0.3
 Keine NE4-Pflichtspalten; alle Spaltennamen werden aus der Arbeitsmappe oder dem Anwender übernommen. Eine synthetische eindeutige ID kann optional ergänzt werden; diese wird mitexportiert. Spalten können im Projekt ergänzt werden; nur Append-Operationen, bestehende Indizes und Abhängigkeiten bleiben stabil. Projektmodell v1 unverändert.
+
+## Prozesszeile v0.4
+Die erste befüllte Kopfzeile ist die standardmäßige Template-Quelle; Prozessrollen werden unabhängig von Zellinhalten vorgeschlagen, außer erkennbaren Stammdaten und ID-Feldern. Optional werden zwei Kopfzeilen in eindeutige flache Schrittbezeichnungen überführt. Gruppen dienen der Benennung, nicht einer separaten Hierarchie-Engine. Das Projektmodell v1 bleibt unverändert.

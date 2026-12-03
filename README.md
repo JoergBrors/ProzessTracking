@@ -1,5 +1,5 @@
 # ProzessTracking – NE4 Browser-PoC
-Version 0.3 · 03.12.2026
+Version 0.4 · 03.12.2026
 
 ## Sofort testen – kein Deployment
 - [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/fix/excel-column-mapping/index.html)
@@ -33,3 +33,6 @@ Wähle Blatt und Kopfzeile, prüfe die automatisch vorgeschlagenen Namen und Rol
 
 ## Neu in v0.3 – vollständig eigene Spalten
 Excel definiert das Template, keine vorgegebenen NE4-Spalten. Beliebige Überschriften, auch zunächst leere benannte Spalten, werden übernommen, sofern nicht ignoriert. Ohne ID-Spalte erzeugt der Assistent eine eindeutige Tracking-ID anhand der Excel-Zeilennummer; eine vorhandene Spalte bleibt erhalten, bei Namenskollision wird die neue ID eindeutig benannt. Die erzeugte ID wird exportiert. Im Abschnitt Eigene Spalten im Template ergänzen können nach dem Import Stammdaten und Prozessschritte hinzugefügt werden; neue Schritte starten Offen und sind zunächst Pflicht. Neue Spalten sind bei allen Objekten und im XLSX-/JSON-Export verfügbar. Statuswerte bleiben im PoC standardisiert; freie Textinformationen als Stammdaten zuordnen. [ADR-0005](docs/adr/0005-dynamic-schema.md).
+
+## Neu in v0.4 – Prozesszeile als Vorlage
+Standardmäßig definiert die erste befüllte Excel-Zeile die Prozessschritte, auch wenn ihre Statuswerte leer oder unbekannt sind. Jede folgende Zeile entspricht einem Objekt. Erkennbare ID-/Namens-/Stammdatenfelder werden als Ausnahmen vorgeschlagen; alle Rollen bleiben editierbar. Optional zweite Kopfzeile für Unterprozesse wählen: übergeordnete Bezeichnungen werden bei leeren Folgezellen nach rechts fortgeführt und mit Unterprozessnamen als `Gruppe / Schritt` verbunden. Die zweite Kopfzeile wird nicht als Objekt übernommen. Die Reihenfolge der Schritte entspricht der Excel-Spaltenreihenfolge; Abhängigkeiten werden manuell konfiguriert. Export verwendet eine flache Kopfzeile. [ADR-0006](docs/adr/0006-process-header-rows.md).
