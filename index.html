@@ -210,7 +210,7 @@ function renderDetail(){
  const progress=el('div',undefined,'detail-progress'),bar=el('div',undefined,'bar'),fill=el('span');fill.style.width=m.progress+'%';bar.append(fill);progress.append(el('small',m.progress+' % Pflichtfortschritt'),bar);root.append(progress,feedback);
  const change=(col,value,control)=>{
   if(!canChange(state,r,col,value)){const next=r.slice();next[col]=value;const issues=state.steps.flatMap(t=>missingReasons(state,next,t).map(x=>state.headers[t.col]+': '+x));feedback.className='notice error';feedback.textContent='Änderung nicht zulässig. '+(issues.slice(0,5).join(' · ')||'Wert oder Pflichtregel prüfen.');const oldKind=kindOf(state.steps.find(t=>t.col===col));control.value=oldKind==='date'?dateKey(r[col])||'':oldKind==='number'?(Number.isFinite(numberValue(r[col]))?String(numberValue(r[col])):''):r[col];return}
-  r[col]=value;save();
+  r[col]=value;save();title.firstChild.textContent=r[state.label]||r[state.id];
   const nextMetrics=metrics(state,r);heading.lastChild.replaceWith(badge(nextMetrics.status));progress.firstChild.textContent=nextMetrics.progress+' % Pflichtfortschritt';fill.style.width=nextMetrics.progress+'%';renderObjects();
   for(const [c,view] of views){const t=state.steps.find(t=>t.col===c);if(!t)continue;view.meta.replaceChildren(badge(stepStatus(t,r[c])),el('span',t.required?'Pflichtfeld':'Optional','muted'));const missing=missingReasons(state,r,t);view.reason.textContent=missing.join(' · ');view.reason.classList.toggle('hidden',!missing.length);if(kindOf(t)==='status')for(const o of view.input.options)o.disabled=o.value!==r[c]&&!canChange(state,r,c,o.value);view.invalid.textContent=kindOf(t)!=='status'&&r[c]&&!validValue(kindOf(t),r[c])?'Importierter Wert: '+r[c]+' – bitte korrigieren.':'';view.invalid.classList.toggle('hidden',!view.invalid.textContent)}
   const errors=violations(state,r).length;feedback.className=errors?'notice error':'';feedback.textContent=errors?'Regelkonflikte: '+errors+'. Bitte Werte oder Voraussetzungen korrigieren.':'';
@@ -439,7 +439,13 @@ function chooseSheet(){
  }catch(e){pending=null;clear($('columns'));clear($('headerChoice'));clear($('subheaderChoice'));$('stepPreview').textContent='';$('apply').disabled=true;message(e.message,true)}
 }
 function resetDataStart(){const first=Math.max(Number($('headerChoice').value),Number($('subheaderChoice').value))+1;$('dataStart').min=String(first);$('dataStart').value=String(first);renderMapping()}
-$('sheetChoice').onchange=chooseSheet;$('headerChoice').onchange=refreshSubheaders;$('subheaderChoice').onchange=resetDataStart;$('dataStart').onchange=renderMapping;
+$('sheetChoice').onchange=chooseSheet;$('headerChoice').onchange=refreshSubheaders;$('subheaderChoice').onchange=resetDataStart;$('dataStart').onchange=()=>{
+ const old=pending,definitions=new Map(),generated=$('generateId').checked;
+ if(old)for(const tr of $('columns').children){const i=old.indices[Number(tr.dataset.index)];definitions.set(i,{name:tr.querySelector('.column-name').value,role:tr.querySelector('select').value,kind:tr.querySelector('.mapping-kind').value})}
+ renderMapping();if(!pending||!old)return;
+ for(const tr of $('columns').children){const d=definitions.get(pending.indices[Number(tr.dataset.index)]);if(!d)continue;tr.querySelector('.column-name').value=d.name;const role=tr.querySelector('select');role.value=d.role;tr.querySelector('.mapping-kind').value=d.kind;role.onchange()}
+ $('generateId').checked=generated;updateStepPreview();
+};
 $('import').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;importBook=await openWorkbook(f);importFilename=f.name;$('mapping').classList.remove('hidden');const select=clear($('sheetChoice'));importBook.sheets.forEach((s,i)=>select.append(opt(i,s.name)));chooseSheet()}catch(e){pending=null;importBook=null;$('mapping').classList.add('hidden');message('Import fehlgeschlagen: '+e.message,true)}finally{e.target.value=''}};
 
