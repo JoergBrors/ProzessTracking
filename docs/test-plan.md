@@ -26,3 +26,10 @@ Browser-Entwicklertools öffnen und `console.table(await prozessTrackingSelfTest
 - Rollen setzen und Spalte ignorieren: korrekte Indexzuordnung, ignorierte Spalte fehlt im Export.
 - Fehlende/doppelte ID: Fehler mit originaler Excel-Zeilennummer; keine Daten überschreiben.
 - Alte JSON-Backups weiterhin kompatibel.
+
+## Regression v0.3
+- Fremdes Schema ohne NE4-Bezeichnungen importieren, alle Werte prüfen.
+- Keine vorhandene eindeutige ID: automatische ID einschalten; auch bei doppelten Fremdschlüsseln eindeutige Tracking-IDs erhalten.
+- Vorhandene Tracking-ID als Stammdatum behalten; neue ID erhält kollisionsfreien Namen.
+- Neue Stammdaten- und Prozessspalten ergänzen; bestehende Zeilen/Regeln bleiben unverändert, Export enthält neue Spalten.
+- Doppelte neue Spaltennamen ablehnen. Automatische ID und gleichzeitig zugeordnete ID ablehnen.

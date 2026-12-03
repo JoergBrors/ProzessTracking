@@ -1,9 +1,9 @@
 # ProzessTracking – NE4 Browser-PoC
-Version 0.2 · 03.12.2026
+Version 0.3 · 03.12.2026
 
 ## Sofort testen – kein Deployment
-- [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/poc/browser-workflow/index.html)
-- [HTML-Datei auf GitHub](https://github.com/JoergBrors/ProzessTracking/blob/poc/browser-workflow/index.html): über Download raw file herunterladen und lokal in aktuellem Chrome/Edge öffnen. Kein Build, npm, Server, CDN oder Backend.
+- [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/fix/excel-column-mapping/index.html)
+- [HTML-Datei auf GitHub](https://github.com/JoergBrors/ProzessTracking/blob/fix/excel-column-mapping/index.html): über Download raw file herunterladen und lokal in aktuellem Chrome/Edge öffnen. Kein Build, npm, Server, CDN oder Backend.
 - Bei blockierter Dateispeicherung alternativ lokal im Repository `python -m http.server 8000` ausführen und http://localhost:8000 öffnen. Kein Deployment.
 - Der externe Vorschau-Dienst kann ausfallen und teilt ggf. einen Origin mit fremden Vorschauen. Keine echten Kundendaten in der Vorschau; lokale Testdaten ebenfalls nur gemäß Datenschutzvorgaben. Keine echten Daten ins öffentliche Repository committen.
 
@@ -29,4 +29,7 @@ Excel-Datei (.xlsx, beliebiges ausgewähltes Blatt) einlesen, Objekt-ID/Name/Pro
 PoC, keine Produktionsfreigabe. Ein Projekt je Browser-Origin; lokale Speicherung begrenzt, kein Mehrbenutzerbetrieb, keine zentrale Sicherung. XLSX: auswählbares Tabellenblatt und Kopfzeile (auch ohne Kopfzeile), leere/doppelte Header werden automatisch benannt; ignorierte Spalten werden nicht exportiert; keine XLS/XLSM-Unterstützung, keine Formeln/Formatierung/Datumsformatierung/anderen Blätter im Export. Zahlen und Datumsserien werden als Rohwerte in Text gespeichert. Excel-Import normalisiert bekannte Statuswerte, unbekannte bleiben als Text erhalten; nur die definierten Status werden regeltechnisch bewertet. ID muss eindeutig sein. Maximal 10.000 Zeilen, 250 Spalten, 20 MB Eingabe; Browser-Speichergrenze kann früher erreicht sein. Für den PoC ist kein automatisiertes Deployment eingerichtet.
 
 ## Neu in v0.2 – flexible Excel-Spaltendefinition
-Wähle Blatt und Kopfzeile, prüfe die automatisch vorgeschlagenen Namen und Rollen anhand der Beispielwerte. Genau eine eindeutige Objekt-ID, optional Anzeigename, mindestens ein Prozessschritt. Ohne Anzeigename wird die ID angezeigt. Kopfbereich und ignorierte Spalten werden nicht exportiert. Bei Fehlern mit IDs nennt der Assistent die tatsächliche Excel-Zeile. [ADR-0004](docs/adr/0004-flexible-import.md).
+Wähle Blatt und Kopfzeile, prüfe die automatisch vorgeschlagenen Namen und Rollen anhand der Beispielwerte. Eine vorhandene eindeutige Objekt-ID zuordnen oder automatische IDs erzeugen, optional Anzeigename, mindestens ein Prozessschritt. Ohne Anzeigename wird die ID angezeigt. Kopfbereich und ignorierte Spalten werden nicht exportiert. Bei Fehlern mit IDs nennt der Assistent die tatsächliche Excel-Zeile. [ADR-0004](docs/adr/0004-flexible-import.md).
+
+## Neu in v0.3 – vollständig eigene Spalten
+Excel definiert das Template, keine vorgegebenen NE4-Spalten. Beliebige Überschriften, auch zunächst leere benannte Spalten, werden übernommen, sofern nicht ignoriert. Ohne ID-Spalte erzeugt der Assistent eine eindeutige Tracking-ID anhand der Excel-Zeilennummer; eine vorhandene Spalte bleibt erhalten, bei Namenskollision wird die neue ID eindeutig benannt. Die erzeugte ID wird exportiert. Im Abschnitt Eigene Spalten im Template ergänzen können nach dem Import Stammdaten und Prozessschritte hinzugefügt werden; neue Schritte starten Offen und sind zunächst Pflicht. Neue Spalten sind bei allen Objekten und im XLSX-/JSON-Export verfügbar. Statuswerte bleiben im PoC standardisiert; freie Textinformationen als Stammdaten zuordnen. [ADR-0005](docs/adr/0005-dynamic-schema.md).

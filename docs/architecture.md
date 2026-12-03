@@ -19,3 +19,6 @@ localStorage ist nicht verschlüsselt und kann gelöscht werden oder voll sein; 
 
 ## Import-Assistent v0.2
 Arbeitsmappe wird lokal geöffnet, ein Blatt ausgewählt und eine beliebige befüllte Kopfzeile oder keine Kopfzeile definiert. Nur befüllte Spalten ab dieser Zeile werden angeboten, Namen sind editierbar, leere/doppelte Namen werden eindeutig vorgeschlagen. Rollen werden auf kompakte Modellindizes abgebildet; ignorierte Spalten entfallen. Unverändertes Projektmodell v1.
+
+## Dynamisches Schema v0.3
+Keine NE4-Pflichtspalten; alle Spaltennamen werden aus der Arbeitsmappe oder dem Anwender übernommen. Eine synthetische eindeutige ID kann optional ergänzt werden; diese wird mitexportiert. Spalten können im Projekt ergänzt werden; nur Append-Operationen, bestehende Indizes und Abhängigkeiten bleiben stabil. Projektmodell v1 unverändert.
