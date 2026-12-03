@@ -1,5 +1,5 @@
 # ProzessTracking – NE4 Browser-PoC
-Version 0.1 · 03.12.2026
+Version 0.2 · 03.12.2026
 
 ## Sofort testen – kein Deployment
 - [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/poc/browser-workflow/index.html)
@@ -8,7 +8,7 @@ Version 0.1 · 03.12.2026
 - Der externe Vorschau-Dienst kann ausfallen und teilt ggf. einen Origin mit fremden Vorschauen. Keine echten Kundendaten in der Vorschau; lokale Testdaten ebenfalls nur gemäß Datenschutzvorgaben. Keine echten Daten ins öffentliche Repository committen.
 
 ## Umfang
-Excel-Datei (.xlsx, erstes Blatt) einlesen, Objekt-ID/Name/Prozessspalten zuordnen, Pflichtschritte und mehrere Vorgänger definieren, Meilenstein-Gates modellieren, Objekte anlegen und Status bearbeiten, Dashboard und Filter, Browser-Speicherung, Excel-Export sowie JSON-Backup inkl. Regeln. Eine fiktive NE4-Demo und eine herunterladbare Muster-XLSX sind integriert.
+Excel-Datei (.xlsx, beliebiges ausgewähltes Blatt) einlesen, Objekt-ID/Name/Prozessspalten zuordnen, Pflichtschritte und mehrere Vorgänger definieren, Meilenstein-Gates modellieren, Objekte anlegen und Status bearbeiten, Dashboard und Filter, Browser-Speicherung, Excel-Export sowie JSON-Backup inkl. Regeln. Eine fiktive NE4-Demo und eine herunterladbare Muster-XLSX sind integriert.
 
 ## Schnellstart
 1. Demo öffnen; Montage vor Planung ist gesperrt.
@@ -26,4 +26,7 @@ Excel-Datei (.xlsx, erstes Blatt) einlesen, Objekt-ID/Name/Prozessspalten zuordn
 - [Testplan](docs/test-plan.md)
 
 ## Grenzen
-PoC, keine Produktionsfreigabe. Ein Projekt je Browser-Origin; lokale Speicherung begrenzt, kein Mehrbenutzerbetrieb, keine zentrale Sicherung. XLSX nur erstes Arbeitsblatt, erste befüllte Zeile als Header; keine XLS/XLSM-Unterstützung, keine Formeln/Formatierung/Datumsformatierung/anderen Blätter im Export. Zahlen und Datumsserien werden als Rohwerte in Text gespeichert. Excel-Import normalisiert bekannte Statuswerte, unbekannte bleiben als Text erhalten; nur die definierten Status werden regeltechnisch bewertet. ID muss eindeutig sein. Maximal 10.000 Zeilen, 250 Spalten, 20 MB Eingabe; Browser-Speichergrenze kann früher erreicht sein. Für den PoC ist kein automatisiertes Deployment eingerichtet.
+PoC, keine Produktionsfreigabe. Ein Projekt je Browser-Origin; lokale Speicherung begrenzt, kein Mehrbenutzerbetrieb, keine zentrale Sicherung. XLSX: auswählbares Tabellenblatt und Kopfzeile (auch ohne Kopfzeile), leere/doppelte Header werden automatisch benannt; ignorierte Spalten werden nicht exportiert; keine XLS/XLSM-Unterstützung, keine Formeln/Formatierung/Datumsformatierung/anderen Blätter im Export. Zahlen und Datumsserien werden als Rohwerte in Text gespeichert. Excel-Import normalisiert bekannte Statuswerte, unbekannte bleiben als Text erhalten; nur die definierten Status werden regeltechnisch bewertet. ID muss eindeutig sein. Maximal 10.000 Zeilen, 250 Spalten, 20 MB Eingabe; Browser-Speichergrenze kann früher erreicht sein. Für den PoC ist kein automatisiertes Deployment eingerichtet.
+
+## Neu in v0.2 – flexible Excel-Spaltendefinition
+Wähle Blatt und Kopfzeile, prüfe die automatisch vorgeschlagenen Namen und Rollen anhand der Beispielwerte. Genau eine eindeutige Objekt-ID, optional Anzeigename, mindestens ein Prozessschritt. Ohne Anzeigename wird die ID angezeigt. Kopfbereich und ignorierte Spalten werden nicht exportiert. Bei Fehlern mit IDs nennt der Assistent die tatsächliche Excel-Zeile. [ADR-0004](docs/adr/0004-flexible-import.md).

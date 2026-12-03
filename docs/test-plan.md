@@ -17,3 +17,12 @@ Browser-Entwicklertools öffnen und `console.table(await prozessTrackingSelfTest
 | Unbekannter Status | Rohstatus sichtbar, nicht als erledigt gewertet |
 | Speicher voll / deaktiviert | Warnung, JSON-Backup möglich |
 | Externe Vorschau | Nur fiktive Daten, keine Verfügbarkeit garantiert |
+
+## Regression v0.2
+- Titel in Zeile 1, Überschriften in Zeile 5: Kopfzeile wählen, nur folgende Zeilen importieren.
+- Leere und doppelte Header: eindeutige Vorschläge; manuelle Umbenennung; absichtlich doppelte Namen ablehnen.
+- Mehrere Tabellenblätter: zweites Blatt auswählen.
+- Ohne Kopfzeile: erste Datenzeile erhalten.
+- Rollen setzen und Spalte ignorieren: korrekte Indexzuordnung, ignorierte Spalte fehlt im Export.
+- Fehlende/doppelte ID: Fehler mit originaler Excel-Zeilennummer; keine Daten überschreiben.
+- Alte JSON-Backups weiterhin kompatibel.
