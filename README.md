@@ -1,14 +1,14 @@
 # ProzessTracking – NE4 Browser-PoC
-Version 0.1 · 03.12.2026
+Version 0.6 · 03.12.2026
 
 ## Sofort testen – kein Deployment
-- [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/poc/browser-workflow/index.html)
-- [HTML-Datei auf GitHub](https://github.com/JoergBrors/ProzessTracking/blob/poc/browser-workflow/index.html): über Download raw file herunterladen und lokal in aktuellem Chrome/Edge öffnen. Kein Build, npm, Server, CDN oder Backend.
+- [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/fix/excel-column-mapping/index.html)
+- [HTML-Datei auf GitHub](https://github.com/JoergBrors/ProzessTracking/blob/fix/excel-column-mapping/index.html): über Download raw file herunterladen und lokal in aktuellem Chrome/Edge öffnen. Kein Build, npm, Server, CDN oder Backend.
 - Bei blockierter Dateispeicherung alternativ lokal im Repository `python -m http.server 8000` ausführen und http://localhost:8000 öffnen. Kein Deployment.
 - Der externe Vorschau-Dienst kann ausfallen und teilt ggf. einen Origin mit fremden Vorschauen. Keine echten Kundendaten in der Vorschau; lokale Testdaten ebenfalls nur gemäß Datenschutzvorgaben. Keine echten Daten ins öffentliche Repository committen.
 
 ## Umfang
-Excel-Datei (.xlsx, erstes Blatt) einlesen, Objekt-ID/Name/Prozessspalten zuordnen, Pflichtschritte und mehrere Vorgänger definieren, Meilenstein-Gates modellieren, Objekte anlegen und Status bearbeiten, Dashboard und Filter, Browser-Speicherung, Excel-Export sowie JSON-Backup inkl. Regeln. Eine fiktive NE4-Demo und eine herunterladbare Muster-XLSX sind integriert.
+Excel-Datei (.xlsx, beliebiges ausgewähltes Blatt) einlesen, Objekt-ID/Name/Prozessspalten zuordnen, Pflichtschritte und mehrere Vorgänger definieren, Meilenstein-Gates modellieren, Objekte anlegen und Status bearbeiten, Dashboard und Filter, Browser-Speicherung, Excel-Export sowie JSON-Backup inkl. Regeln. Eine fiktive NE4-Demo und eine herunterladbare Muster-XLSX sind integriert.
 
 ## Schnellstart
 1. Demo öffnen; Montage vor Planung ist gesperrt.
@@ -26,4 +26,19 @@ Excel-Datei (.xlsx, erstes Blatt) einlesen, Objekt-ID/Name/Prozessspalten zuordn
 - [Testplan](docs/test-plan.md)
 
 ## Grenzen
-PoC, keine Produktionsfreigabe. Ein Projekt je Browser-Origin; lokale Speicherung begrenzt, kein Mehrbenutzerbetrieb, keine zentrale Sicherung. XLSX nur erstes Arbeitsblatt, erste befüllte Zeile als Header; keine XLS/XLSM-Unterstützung, keine Formeln/Formatierung/Datumsformatierung/anderen Blätter im Export. Zahlen und Datumsserien werden als Rohwerte in Text gespeichert. Excel-Import normalisiert bekannte Statuswerte, unbekannte bleiben als Text erhalten; nur die definierten Status werden regeltechnisch bewertet. ID muss eindeutig sein. Maximal 10.000 Zeilen, 250 Spalten, 20 MB Eingabe; Browser-Speichergrenze kann früher erreicht sein. Für den PoC ist kein automatisiertes Deployment eingerichtet.
+PoC, keine Produktionsfreigabe. Ein Projekt je Browser-Origin; lokale Speicherung begrenzt, kein Mehrbenutzerbetrieb, keine zentrale Sicherung. XLSX: auswählbares Tabellenblatt und Kopfzeile (auch ohne Kopfzeile), leere/doppelte Header werden automatisch benannt; ignorierte Spalten werden nicht exportiert; keine XLS/XLSM-Unterstützung, keine Formeln/Formatierung/Datumsformatierung/anderen Blätter im Export. Zahlen und Datumsserien werden als Rohwerte in Text gespeichert. Excel-Import normalisiert bekannte Statuswerte, unbekannte bleiben als Text erhalten; nur die definierten Status werden regeltechnisch bewertet. ID muss eindeutig sein. Maximal 10.000 Zeilen, 250 Spalten, 20 MB Eingabe; Browser-Speichergrenze kann früher erreicht sein. Für den PoC ist kein automatisiertes Deployment eingerichtet.
+
+## Neu in v0.2 – flexible Excel-Spaltendefinition
+Wähle Blatt und Kopfzeile, prüfe die automatisch vorgeschlagenen Namen und Rollen anhand der Beispielwerte. Eine vorhandene eindeutige Objekt-ID zuordnen oder automatische IDs erzeugen, optional Anzeigename, mindestens ein Prozessschritt. Ohne Anzeigename wird die ID angezeigt. Kopfbereich und ignorierte Spalten werden nicht exportiert. Bei Fehlern mit IDs nennt der Assistent die tatsächliche Excel-Zeile. [ADR-0004](docs/adr/0004-flexible-import.md).
+
+## Neu in v0.3 – vollständig eigene Spalten
+Excel definiert das Template, keine vorgegebenen NE4-Spalten. Beliebige Überschriften, auch zunächst leere benannte Spalten, werden übernommen, sofern nicht ignoriert. Ohne ID-Spalte erzeugt der Assistent eine eindeutige Tracking-ID anhand der Excel-Zeilennummer; eine vorhandene Spalte bleibt erhalten, bei Namenskollision wird die neue ID eindeutig benannt. Die erzeugte ID wird exportiert. Im Abschnitt Eigene Spalten im Template ergänzen können nach dem Import Stammdaten und Prozessschritte hinzugefügt werden; neue Schritte starten Offen und sind zunächst Pflicht. Neue Spalten sind bei allen Objekten und im XLSX-/JSON-Export verfügbar. Statuswerte bleiben im PoC standardisiert; freie Textinformationen als Stammdaten zuordnen. [ADR-0005](docs/adr/0005-dynamic-schema.md).
+
+## Neu in v0.4 – Prozesszeile als Vorlage
+Standardmäßig definiert die erste befüllte Excel-Zeile die Prozessschritte, auch wenn ihre Statuswerte leer oder unbekannt sind. Jede folgende Zeile entspricht einem Objekt. Erkennbare ID-/Namens-/Stammdatenfelder werden als Ausnahmen vorgeschlagen; alle Rollen bleiben editierbar. Optional zweite Kopfzeile für Unterprozesse wählen: übergeordnete Bezeichnungen werden bei leeren Folgezellen nach rechts fortgeführt und mit Unterprozessnamen als `Gruppe / Schritt` verbunden. Die zweite Kopfzeile wird nicht als Objekt übernommen. Die Reihenfolge der Schritte entspricht der Excel-Spaltenreihenfolge; Abhängigkeiten werden manuell konfiguriert. Export verwendet eine flache Kopfzeile. [ADR-0006](docs/adr/0006-process-header-rows.md).
+
+## Neu in v0.5 – Prozessspalten gezielt auswählen
+Nach Auswahl des Blatts und der Kopfzeile sind standardmäßig keine Prozessspalten markiert. Setze pro Spalte die Checkbox Als Prozessschritt; die Rolle wird synchronisiert. Die Schaltflächen wählen Vorschläge, alle verfügbaren Stammdaten oder heben die Auswahl auf. ID, Anzeigename und ignorierte Spalten bleiben geschützt. Nicht ausgewählte Spalten bleiben als Stammdaten mit unveränderten Werten erhalten. Die Vorschau zeigt gewählte Schritte in Excel-Reihenfolge; mindestens einer ist erforderlich. [ADR-0007](docs/adr/0007-explicit-process-selection.md).
+
+## Neu in v0.6 – echte Werte und bedingte Regeln
+Prozessspalten können Status, Text/Kennung, Zahl, Datum, Ja/Nein oder Freigabe (nur Ja erfüllt) enthalten. Eingabetyp beim Import oder im Regeltemplate wählen. Wertschritte gelten bei gültigem Wert als erledigt (Freigabe nur bei Ja), ohne zusätzlichen manuellen Status. Das XLSX enthält die echten Werte; das JSON enthält auch Regeln und Typen. Vorgänger und Wertregeln (gefüllt, entspricht, erledigt, positive Zahl, Datumsreihenfolge) sind unabhängig. Wertregeln können immer oder ab N Kalendertagen vor einem Datum gelten, einschließlich überfälliger Termine. Fehlendes Bedingungsdatum aktiviert die Fristregel nicht. Ein bereits eingetragener Termin wird bei späterem Eintritt der Bedingung als Konflikt erkannt. Keine Hintergrundbenachrichtigung; Prüfung beim Rendern/Ändern. Mobile Regelkarten statt Mehrfachauswahl. Altprojekte bleiben kompatibel, jedoch können vorher als Status normalisierte Werte (z.B. 1) nicht automatisch rekonstruiert werden. [ADR-0008](docs/adr/0008-typed-values-and-conditional-gates.md).
