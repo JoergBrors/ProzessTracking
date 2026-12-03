@@ -39,3 +39,11 @@ Browser-Entwicklertools öffnen und `console.table(await prozessTrackingSelfTest
 - ID, Adresse und Ort als Stammdaten-Ausnahmen prüfen; Rollen manuell ändern.
 - Optionale Unterprozesszeile wählen, z.B. Planung / Prüfung, Planung / Freigabe; keine Kopfzeile als Objekt importieren.
 - Ungültige Kopfzeilenreihenfolge ablehnen. Excel-Export enthält flache Schrittüberschriften. Browserintegration noch zu prüfen.
+
+## Regression v0.5
+- Eigene Excel-Datei importieren: alle Prozesscheckboxen zunächst leer; ID/Anzeigename bleiben gesondert.
+- Zwei beliebige nicht benachbarte Spalten auswählen; Vorschau und Template enthalten genau diese Schritte in Excel-Reihenfolge.
+- Auswahl über Rolle und Checkbox synchron, Abwahl stellt Stammdatum wieder her; Originalwerte bleiben erhalten.
+- Alle / Vorschläge / Auswahl aufheben prüfen; ID, Anzeigename und Ignorieren werden nicht überschrieben.
+- Ohne Prozessauswahl ist Übernahme gesperrt; Datenmodell weist leere Auswahl ebenfalls ab.
+- Browser- und Excel-Integrationstest noch offen.

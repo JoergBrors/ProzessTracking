@@ -25,3 +25,6 @@ Keine NE4-Pflichtspalten; alle Spaltennamen werden aus der Arbeitsmappe oder dem
 
 ## Prozesszeile v0.4
 Die erste befüllte Kopfzeile ist die standardmäßige Template-Quelle; Prozessrollen werden unabhängig von Zellinhalten vorgeschlagen, außer erkennbaren Stammdaten und ID-Feldern. Optional werden zwei Kopfzeilen in eindeutige flache Schrittbezeichnungen überführt. Gruppen dienen der Benennung, nicht einer separaten Hierarchie-Engine. Das Projektmodell v1 bleibt unverändert.
+
+## Explizite Prozessauswahl v0.5
+Importvorschläge werden nicht automatisch übernommen. Checkbox und Rolle sind synchronisiert; nur explizit gewählte Schritte werden in `steps` überführt und deren Status normalisiert. Nicht gewählte Spalten bleiben Stammdaten. Mehrfachauswahl respektiert ID, Anzeigename und Ignorieren. Datenmodell v1 unverändert.

@@ -1,5 +1,5 @@
 # ProzessTracking – NE4 Browser-PoC
-Version 0.4 · 03.12.2026
+Version 0.5 · 03.12.2026
 
 ## Sofort testen – kein Deployment
 - [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/fix/excel-column-mapping/index.html)
@@ -36,3 +36,6 @@ Excel definiert das Template, keine vorgegebenen NE4-Spalten. Beliebige Übersch
 
 ## Neu in v0.4 – Prozesszeile als Vorlage
 Standardmäßig definiert die erste befüllte Excel-Zeile die Prozessschritte, auch wenn ihre Statuswerte leer oder unbekannt sind. Jede folgende Zeile entspricht einem Objekt. Erkennbare ID-/Namens-/Stammdatenfelder werden als Ausnahmen vorgeschlagen; alle Rollen bleiben editierbar. Optional zweite Kopfzeile für Unterprozesse wählen: übergeordnete Bezeichnungen werden bei leeren Folgezellen nach rechts fortgeführt und mit Unterprozessnamen als `Gruppe / Schritt` verbunden. Die zweite Kopfzeile wird nicht als Objekt übernommen. Die Reihenfolge der Schritte entspricht der Excel-Spaltenreihenfolge; Abhängigkeiten werden manuell konfiguriert. Export verwendet eine flache Kopfzeile. [ADR-0006](docs/adr/0006-process-header-rows.md).
+
+## Neu in v0.5 – Prozessspalten gezielt auswählen
+Nach Auswahl des Blatts und der Kopfzeile sind standardmäßig keine Prozessspalten markiert. Setze pro Spalte die Checkbox Als Prozessschritt; die Rolle wird synchronisiert. Die Schaltflächen wählen Vorschläge, alle verfügbaren Stammdaten oder heben die Auswahl auf. ID, Anzeigename und ignorierte Spalten bleiben geschützt. Nicht ausgewählte Spalten bleiben als Stammdaten mit unveränderten Werten erhalten. Die Vorschau zeigt gewählte Schritte in Excel-Reihenfolge; mindestens einer ist erforderlich. [ADR-0007](docs/adr/0007-explicit-process-selection.md).
