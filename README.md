@@ -1,9 +1,9 @@
 # ProzessTracking – NE4 Browser-PoC
-Version 0.6 · 03.12.2026
+Version 0.7 · 03.12.2026
 
 ## Sofort testen – kein Deployment
-- [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/fix/excel-column-mapping/index.html)
-- [HTML-Datei auf GitHub](https://github.com/JoergBrors/ProzessTracking/blob/fix/excel-column-mapping/index.html): über Download raw file herunterladen und lokal in aktuellem Chrome/Edge öffnen. Kein Build, npm, Server, CDN oder Backend.
+- [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/main/index.html)
+- [HTML-Datei auf GitHub](https://github.com/JoergBrors/ProzessTracking/blob/main/index.html): über Download raw file herunterladen und lokal in aktuellem Chrome/Edge öffnen. Kein Build, npm, Server, CDN oder Backend.
 - Bei blockierter Dateispeicherung alternativ lokal im Repository `python -m http.server 8000` ausführen und http://localhost:8000 öffnen. Kein Deployment.
 - Der externe Vorschau-Dienst kann ausfallen und teilt ggf. einen Origin mit fremden Vorschauen. Keine echten Kundendaten in der Vorschau; lokale Testdaten ebenfalls nur gemäß Datenschutzvorgaben. Keine echten Daten ins öffentliche Repository committen.
 
@@ -42,3 +42,6 @@ Nach Auswahl des Blatts und der Kopfzeile sind standardmäßig keine Prozessspal
 
 ## Neu in v0.6 – echte Werte und bedingte Regeln
 Prozessspalten können Status, Text/Kennung, Zahl, Datum, Ja/Nein oder Freigabe (nur Ja erfüllt) enthalten. Eingabetyp beim Import oder im Regeltemplate wählen. Wertschritte gelten bei gültigem Wert als erledigt (Freigabe nur bei Ja), ohne zusätzlichen manuellen Status. Das XLSX enthält die echten Werte; das JSON enthält auch Regeln und Typen. Vorgänger und Wertregeln (gefüllt, entspricht, erledigt, positive Zahl, Datumsreihenfolge) sind unabhängig. Wertregeln können immer oder ab N Kalendertagen vor einem Datum gelten, einschließlich überfälliger Termine. Fehlendes Bedingungsdatum aktiviert die Fristregel nicht. Ein bereits eingetragener Termin wird bei späterem Eintritt der Bedingung als Konflikt erkannt. Keine Hintergrundbenachrichtigung; Prüfung beim Rendern/Ändern. Mobile Regelkarten statt Mehrfachauswahl. Altprojekte bleiben kompatibel, jedoch können vorher als Status normalisierte Werte (z.B. 1) nicht automatisch rekonstruiert werden. [ADR-0008](docs/adr/0008-typed-values-and-conditional-gates.md).
+
+## Neu in v0.7 – Eingabemaske gestalten und Datenbeginn wählen
+Beim Import sind die fachlichen Überschriften primär, Excel-Buchstaben sekundär sichtbar. Kopfzeile, optionale Unterkopfzeile und erste Datenzeile separat angeben (z.B. Kopfzeile 1, Datenbeginn 5). Unter **Eingabemaske gestalten** Felder per Auf-/Ab-Schaltflächen verschieben, Anzeigegruppen frei benennen und halbe/ganze Feldbreite wählen. Auf kleinen Displays wird einspaltig dargestellt. Layoutänderungen werden lokal und im JSON-Backup gespeichert und ändern keine Excel-Spalten oder Prozessregeln. Für neu importierte Projekte speichert die Anwendung ursprüngliche Spaltenposition und Überschrift separat vom Anzeigenamen; ergänzte Felder und erzeugte IDs stehen rechts im Export. Ignorierte Felder bleiben ausgeschlossen; Export weiterhin flach ab Zeile 1, ohne Formatierung. Alte Projekte behalten ihr bisheriges Exportschema. [ADR-0009](docs/adr/0009-independent-entry-layout.md).
