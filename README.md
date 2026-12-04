@@ -1,5 +1,5 @@
 # ProzessTracking – NE4 Browser-PoC
-Version 0.7 · 03.12.2026
+Version 0.8 · 04.12.2026
 
 ## Sofort testen – kein Deployment
 - [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/main/index.html)
@@ -45,3 +45,6 @@ Prozessspalten können Status, Text/Kennung, Zahl, Datum, Ja/Nein oder Freigabe 
 
 ## Neu in v0.7 – Eingabemaske gestalten und Datenbeginn wählen
 Beim Import sind die fachlichen Überschriften primär, Excel-Buchstaben sekundär sichtbar. Kopfzeile, optionale Unterkopfzeile und erste Datenzeile separat angeben (z.B. Kopfzeile 1, Datenbeginn 5). Unter **Eingabemaske gestalten** Felder per Auf-/Ab-Schaltflächen verschieben, Anzeigegruppen frei benennen und halbe/ganze Feldbreite wählen. Auf kleinen Displays wird einspaltig dargestellt. Layoutänderungen werden lokal und im JSON-Backup gespeichert und ändern keine Excel-Spalten oder Prozessregeln. Für neu importierte Projekte speichert die Anwendung ursprüngliche Spaltenposition und Überschrift separat vom Anzeigenamen; ergänzte Felder und erzeugte IDs stehen rechts im Export. Ignorierte Felder bleiben ausgeschlossen; Export weiterhin flach ab Zeile 1, ohne Formatierung. Alte Projekte behalten ihr bisheriges Exportschema. [ADR-0009](docs/adr/0009-independent-entry-layout.md).
+
+## Neu in v0.8 – Fachliche Feldnamen nachträglich ändern
+Direkt in der Prozesskonfiguration am jeweiligen Schritt **Umbenennen** wählen oder im Template **Feldnamen bearbeiten** öffnen. Alle Feldnamen lassen sich ohne Neuimport korrigieren, z. B. „Spalte B“ zu „Straße“. Namen werden in Eingabemaske, Regeln, Vorgängerlisten, Auswahlfeldern und Fehlermeldungen verwendet. Bestehende Werte, Prozessabhängigkeiten, individuell gespeichertes Layout sowie bisherige Excel-Exportüberschriften und -positionen bleiben unverändert. Auch noch nicht gespeicherte Regeländerungen bleiben beim Umbenennen im Formular bestehen. Bei Altprojekten wird das bisherige Exportschema eingefroren; unbekannte historische Quellpositionen sind nicht rekonstruierbar. [ADR-0010](docs/adr/0010-editable-field-names.md).
