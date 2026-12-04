@@ -4,16 +4,18 @@
 *{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#152637;font:15px system-ui,sans-serif}header{background:#102b3c;color:white;padding:22px max(20px,calc((100vw - 1300px)/2));display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:23px;margin:0}h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:12px 0}small,.muted{color:#617486}header small{color:#a7c7d7}main{max-width:1340px;margin:auto;padding:20px}section{background:white;border:1px solid #dce5eb;border-radius:12px;padding:18px;margin:14px 0}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}button,select,input{font:inherit;border:1px solid #b8c8d3;border-radius:7px;padding:8px 10px;background:white;color:inherit}button{cursor:pointer;font-weight:600}button.primary{background:#087e83;color:white;border-color:#087e83}button:hover{filter:brightness(.95)}button:disabled{opacity:.5;cursor:not-allowed}input[type=checkbox]{accent-color:#087e83}label{display:inline-flex;align-items:center;gap:6px}input[type=text]{min-width:160px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e4ecf1;vertical-align:middle}th{background:#f4f8fa;color:#4b6172;position:sticky;top:0}td select{max-width:190px}.scroll{overflow:auto;max-height:520px}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.kpi{background:white;border:1px solid #dce5eb;border-radius:10px;padding:16px}.kpi strong{display:block;font-size:30px;margin-top:5px}.pill{display:inline-block;padding:4px 8px;border-radius:6px;background:#eef2f5;color:#456}.done{background:#def4e8;color:#16603d}.blocked{background:#fee4df;color:#a52c1e}.active{background:#fff0d0;color:#855600}.notice{padding:10px 12px;border-radius:8px;background:#e6f4f5;margin:10px 0;white-space:pre-wrap}.error{background:#ffe5df;color:#9e291c}.hidden{display:none!important}.split{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px}.split section{min-width:0;margin:0}.bar{height:7px;background:#e4ecf1;border-radius:5px;overflow:hidden}.bar span{display:block;background:#087e83;height:100%}tr.selected td{background:#e8f6f7}details summary{cursor:pointer;font-weight:600}select[multiple]{min-height:84px;min-width:180px}footer{padding:12px;color:#617486;font-size:12px}@media(max-width:850px){.split{grid-template-columns:1fr}main{padding:10px}}
 .rulecard,.stepcard{border:1px solid #dce5eb;border-radius:10px;padding:12px;margin:10px 0;min-width:0}.rulecard h3,.stepcard h3{margin:0 0 10px;overflow-wrap:anywhere}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.field{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0}.field input,.field select{min-width:0;width:100%;max-width:100%}.gate-row{background:#f4f8fa;border-radius:8px;padding:10px;margin:8px 0}.dep-list{display:grid;gap:7px;margin:10px 0;max-height:230px;overflow:auto}.dep-list label{align-items:flex-start;overflow-wrap:anywhere}.gate-row button{margin-top:8px}.stepcard .notice{font-size:13px}.rulecard select,.stepcard select{max-width:100%}.rulecard details{margin-top:10px}.rulecard summary{white-space:normal}.rulecard .toolbar{margin-top:8px}.mapping-kind{min-width:140px}.value-input{width:100%;min-width:0!important}.stepcard .pill{margin-bottom:8px}#rules{display:block}#rules .field{font-size:14px}#ruleMessage{margin-top:8px}@media(max-width:600px){.fields{grid-template-columns:1fr}.rulecard,.stepcard{padding:10px}#detail{min-width:0}.rulecard input,.rulecard select,.stepcard input,.stepcard select{font-size:16px}.gate-row{padding:8px}}
 body{background:#f5f7fb;color:#14243b}header{background:#132842}main{max-width:1480px}section,.kpi{border-color:#e0e6ef;border-radius:16px;box-shadow:0 2px 8px #172a4010}button,select,input{border-radius:9px;min-height:42px}button.primary{background:#146b72;border-color:#146b72}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #53aab7;outline-offset:2px}.split{grid-template-columns:minmax(260px,.75fr) minmax(0,1.65fr);align-items:start}.split>section:first-child{position:sticky;top:12px}.detail-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}.detail-heading h3{font-size:22px;margin:0;overflow-wrap:anywhere}.detail-progress{margin:0 0 18px}.entry-group{border:1px solid #e0e6ef;border-radius:12px;margin:12px 0;background:#fff;overflow:hidden}.entry-group>summary{padding:14px 16px;background:#f7f9fc}.entry-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:16px}.entry-item{min-width:0;display:flex;flex-direction:column;gap:6px}.entry-item.wide{grid-column:1/-1}.entry-item .field>span{font-weight:650;font-size:14px;overflow-wrap:anywhere}.entry-item input,.entry-item select{min-width:0;width:100%;font-size:16px}.entry-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}.entry-item .notice{font-size:12px;margin:0}.layout-list{display:grid;gap:8px;margin:12px 0}.layout-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(110px,1fr) minmax(100px,.7fr) auto;align-items:end;gap:10px;padding:10px;border:1px solid #e0e6ef;border-radius:10px}.layout-row .field{font-size:13px}.layout-row strong{display:block;overflow-wrap:anywhere}.layout-row small{display:block}.layout-actions{display:flex;gap:4px}.layout-actions button{min-width:42px}.source-col{display:block;font-size:12px;color:#617486;font-weight:400}.entry-item input:disabled{background:#f3f5f8}#detail .notice.error{overflow-wrap:anywhere}#dataStart{width:100px;min-width:0}.mapping-title{min-width:180px;font-weight:600}.layout-row input{min-width:0}@media(max-width:850px){.split{grid-template-columns:1fr}.split>section:first-child{position:static}.layout-row{grid-template-columns:1fr 1fr}.layout-row>div:first-child{grid-column:1/-1}}@media(max-width:600px){.entry-grid{grid-template-columns:1fr;padding:12px;gap:14px}.layout-row{grid-template-columns:1fr}.layout-row>div:first-child{grid-column:auto}.detail-heading h3{font-size:19px}.toolbar input,.toolbar select{max-width:100%}}
+
+.rule-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}.rule-title h3{margin:0;font-size:16px;overflow-wrap:anywhere}.rule-title button{font-size:13px;flex-shrink:0}.field-name-dialog{width:min(760px,calc(100% - 24px));max-height:90vh;max-height:90dvh;padding:0;border:1px solid #dce5eb;border-radius:16px;color:#14243b;box-shadow:0 12px 50px #13284240}.field-name-dialog::backdrop{background:#13284270}.field-name-dialog form{display:flex;flex-direction:column;max-height:88vh;max-height:88dvh}.rename-head,.rename-foot{padding:18px 20px;flex-shrink:0}.rename-head{border-bottom:1px solid #e0e6ef}.rename-head h2{margin-bottom:5px}.rename-head p{margin:5px 0}.rename-scroll{overflow:auto;min-height:0;padding:8px 20px}.rename-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid #e0e6ef}.rename-row input{min-width:0;width:100%;font-size:16px}.rename-row strong,.rename-row small{display:block;overflow-wrap:anywhere}.rename-foot{border-top:1px solid #e0e6ef;background:#f7f9fc}.rename-foot .toolbar{justify-content:flex-end}.rename-foot #renameMessage:empty{display:none}.schema-name{overflow-wrap:anywhere}.schema-name small{display:block}.generic-name{color:#855600}.rule-title>div{min-width:0}.rule-title small{display:block;margin-top:3px}@media(max-width:600px){.rename-row{grid-template-columns:1fr;gap:4px}.rename-head,.rename-foot{padding:12px}.rename-scroll{padding:8px 12px}.rule-title{flex-wrap:wrap}}
 </style></head><body>
-<header><div><h1>ProzessTracking <small> / NE4</small></h1><small>Excel → Workflow · Proof of Concept 0.7</small></div><div id="storage" aria-live="polite">Lokaler Speicher</div></header>
+<header><div><h1>ProzessTracking <small> / NE4</small></h1><small>Excel → Workflow · Proof of Concept 0.8</small></div><div id="storage" aria-live="polite">Lokaler Speicher</div></header>
 <main><div class="notice" id="privacy">PoC · Nur fiktive Testdaten verwenden. Keine Datenübertragung durch die Anwendung. Externe Vorschau-Dienste sind nicht für vertrauliche Daten geeignet.</div>
 <section><h2>Projekt & Daten</h2><div class="toolbar"><button class="primary" id="import">Excel importieren</button><button id="demo">NE4-Demo laden</button><button id="sample">Excel-Muster</button><button id="export">Excel exportieren</button><button id="backup">JSON-Backup</button><button id="restore">Backup laden</button><button id="reset">Zurücksetzen</button><input type="file" id="file" accept=".xlsx" hidden><input type="file" id="json" accept=".json" hidden></div><div id="msg" aria-live="polite"></div></section>
 <section id="mapping" class="hidden"><h2>1 · Prozessschritte aus Excel auswählen</h2><p class="muted" id="importInfo"></p><div class="toolbar"><label>Tabellenblatt <select id="sheetChoice"></select></label><label>Prozesszeile <select id="headerChoice"></select></label><label>Unterprozesszeile (optional) <select id="subheaderChoice"><option value="0">Keine</option></select></label><label>Erste Datenzeile <input id="dataStart" type="number" min="1" max="1048576" step="1" value="2"></label></div><p class="muted">Wähle die Zeile mit den fachlichen Spaltennamen und separat die erste Excel-Zeile mit Objektwerten. Zeilen vor dem Datenbeginn werden nicht als Objekte importiert. Markiere gezielt die Spalten, die als Prozessschritte erscheinen sollen. Nicht markierte Spalten bleiben Stammdaten, sofern du sie nicht als ID, Anzeigename oder Ignorieren zuordnest. Optional kannst du eine zweite Überschriftenzeile wählen.</p><div id="mappingWarning" aria-live="polite"></div><p class="muted" id="stepPreview" aria-live="polite"></p><p><label><input id="generateId" type="checkbox"> Automatische Objekt-ID erzeugen (wenn keine ID-Spalte vorhanden ist)</label></p><div class="toolbar"><button id="selectSuggested">Vorgeschlagene Schritte auswählen</button><button id="selectAllSteps">Alle Stammdaten als Schritte auswählen</button><button id="clearSteps">Prozessauswahl aufheben</button></div><div class="scroll"><table><thead><tr><th>Als Prozessschritt</th><th>Fachliche Bezeichnung <small>(Excel-Position)</small></th><th>Anzeigename (optional ändern)</th><th>Rolle</th><th>Eingabetyp</th><th>Beispielwerte</th></tr></thead><tbody id="columns"></tbody></table></div><p class="muted">Eine vorhandene eindeutige ID-Spalte auswählen oder ohne ID-Zuordnung automatisch IDs erzeugen lassen. Anzeigename optional. Mindestens ein Prozessschritt ist erforderlich.</p><p><button class="primary" id="apply">Template & Objekte übernehmen</button> <button id="cancel">Abbrechen</button></p></section>
 <div id="workspace">
 <div class="kpis" id="kpis"></div>
-<section><details id="schema"><summary>Eigene Spalten im Template ergänzen</summary><p class="muted">Die importierten Spalten bilden dein Template. Ergänze weitere Stammdaten oder Prozessschritte für alle bestehenden und zukünftigen Objekte. Neue Stammdaten sind leer, neue Schritte starten als Offen. Vor dem Ergänzen eventuell geänderte Prozessregeln speichern.</p><div class="scroll"><table><thead><tr><th>Spaltenname</th><th>Funktion</th></tr></thead><tbody id="schemaColumns"></tbody></table></div><div class="toolbar"><input id="newColumn" type="text" placeholder="Eigener Spaltenname" aria-label="Eigener Spaltenname"><select id="newColumnRole" aria-label="Spaltenfunktion"><option value="data">Stammdatum</option><option value="step">Prozessschritt</option></select><button id="addColumn" class="primary">+ Spalte ergänzen</button></div></details></section><section><details id="config"><summary>2 · Prozesstemplate & Regeln konfigurieren</summary><p class="muted">Jeder Schritt kann einen Status oder einen echten Wert (z. B. Team, Datum, Freigabe) enthalten. Pflicht bestimmt den Objektabschluss. Vorgänger und Wertregeln sind getrennt. Bedingungen mit Frist werden täglich nach lokalen Kalendertagen ausgewertet; auch überfällige Termine zählen.</p><div id="rules"></div><p><button class="primary" id="saveRules">Regeln speichern</button></p><div id="ruleMessage" aria-live="polite"></div></details></section>
+<section><details id="schema"><summary>Feldnamen bearbeiten & eigene Spalten ergänzen</summary><p class="muted">Die importierten Spalten bilden dein Template. Ergänze weitere Stammdaten oder Prozessschritte für alle bestehenden und zukünftigen Objekte. Neue Stammdaten sind leer, neue Schritte starten als Offen. Vor dem Ergänzen eventuell geänderte Prozessregeln speichern. Anzeigenamen können jederzeit ohne erneuten Import geändert werden.</p><div class="toolbar"><button id="renameFields" class="primary">Feldnamen bearbeiten</button></div><div class="scroll"><table><thead><tr><th>Fachlicher Feldname</th><th>Funktion</th><th>Bearbeiten</th></tr></thead><tbody id="schemaColumns"></tbody></table></div><div class="toolbar"><input id="newColumn" type="text" placeholder="Eigener Spaltenname" aria-label="Eigener Spaltenname"><select id="newColumnRole" aria-label="Spaltenfunktion"><option value="data">Stammdatum</option><option value="step">Prozessschritt</option></select><button id="addColumn" class="primary">+ Spalte ergänzen</button></div></details></section><section><details id="config"><summary>2 · Prozesstemplate & Regeln konfigurieren</summary><p class="muted">Jeder Schritt kann einen Status oder einen echten Wert (z. B. Team, Datum, Freigabe) enthalten. Pflicht bestimmt den Objektabschluss. Vorgänger und Wertregeln sind getrennt. Bedingungen mit Frist werden täglich nach lokalen Kalendertagen ausgewertet; auch überfällige Termine zählen.</p><div class="toolbar"><button id="renameFromRules">Alle Feldnamen bearbeiten</button></div><p class="muted">Direkt am jeweiligen Schritt „Umbenennen“ wählen. Werte, Regeln und Excel-Export bleiben unverändert.</p><div id="rules"></div><p><button class="primary" id="saveRules">Regeln speichern</button></p><div id="ruleMessage" aria-live="polite"></div></details></section>
 <section><details id="layoutConfig"><summary>Eingabemaske gestalten · Reihenfolge, Gruppen & Feldbreite</summary><p class="muted">Nur die Darstellung wird geändert. Excel-Spalten, Werte und Prozessregeln bleiben unverändert. Änderungen werden sofort lokal gespeichert. Felder mit gleichem Gruppennamen erscheinen zusammen. Die erste Position einer Gruppe bestimmt ihre Reihenfolge.</p><div class="toolbar"><button id="resetLayout">Standardlayout wiederherstellen</button></div><div id="layoutFields" class="layout-list"></div></details></section><div class="split"><section><h2>3 · Objektübersicht</h2><div class="toolbar"><input type="text" id="search" placeholder="Objekt suchen" aria-label="Objekt suchen"><select id="filter" aria-label="Statusfilter"><option value="">Alle Status</option><option>Abgeschlossen</option><option>In Bearbeitung</option><option>Blockiert</option><option>Offen</option></select><button id="add">+ Objekt</button></div><p class="muted" id="count"></p><div class="scroll"><table><thead><tr><th>Objekt</th><th>Fortschritt</th><th>Status</th></tr></thead><tbody id="objects"></tbody></table></div></section>
-<section><h2>4 · Objektdetails</h2><div id="detail"></div></section></div></div><footer>ProzessTracking · Browser-PoC · XLSX: Blatt, Kopfzeile und Spalten frei zuordnen · Keine Serverdatenbank</footer></main>
+<section><h2>4 · Objektdetails</h2><div id="detail"></div></section></div></div><footer>ProzessTracking · Browser-PoC · XLSX: Blatt, Kopfzeile und Spalten frei zuordnen · Keine Serverdatenbank</footer></main><dialog id="renameDialog" class="field-name-dialog" aria-labelledby="renameTitle"><form id="renameForm"><div class="rename-head"><h2 id="renameTitle">Feldnamen bearbeiten</h2><p class="muted">Fachliche Namen ersetzen technische Bezeichnungen wie „Spalte B“. Die Werte, Prozessregeln und Excel-Ausgabe bleiben unverändert. Spaltenpositionen werden nicht geändert.</p></div><div id="renameList" class="rename-scroll"></div><div class="rename-foot"><div id="renameMessage" aria-live="polite"></div><div class="toolbar"><button type="button" id="cancelRename">Abbrechen</button><button type="submit" class="primary">Namen speichern</button></div></div></form></dialog>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), KEY='joergbrors.prozesstracking.poc.v1';
@@ -126,7 +128,64 @@ function addTemplateColumn(s,name,role){
  if(next.excelColumns){const index=Math.max(-1,...next.excelColumns.map(c=>c.index))+1;if(index>=250)throw Error('Keine freie Excel-Spalte innerhalb des PoC-Limits.');next.excelColumns.push({index,header:n})}
  return validate(next);
 }
-function renderSchema(){const root=clear($('schemaColumns'));state.headers.forEach((h,i)=>{const tr=el('tr');tr.append(el('td',h),el('td',i===state.id?(i===state.label?'Objekt-ID / Anzeigename':'Objekt-ID'):i===state.label?'Anzeigename':state.steps.some(t=>t.col===i)?'Prozessschritt':'Stammdatum'));root.append(tr)})}
+function fieldRole(s,i){return i===s.id?(i===s.label?'Objekt-ID / Anzeigename':'Objekt-ID'):i===s.label?'Anzeigename':s.steps.some(t=>t.col===i)?'Prozessschritt':'Stammdatum'}
+function isGenericName(h){return /^Spalte [A-Z]+(?: \(\d+\))?$/i.test(h)}
+function renameProject(s,names){
+ if(!Array.isArray(names)||names.length!==s.headers.length||names.some(n=>typeof n!=='string'))throw Error('Ungültige Feldnamen.');
+ const headers=names.map(n=>n.trim());
+ if(headers.some(n=>!n))throw Error('Jedes Feld braucht eine Bezeichnung.');
+ const keys=headers.map(n=>n.toLocaleLowerCase('de-DE'));
+ if(new Set(keys).size!==keys.length)throw Error('Feldnamen müssen eindeutig sein. Bitte doppelte Bezeichnungen korrigieren.');
+ if(headers.every((h,i)=>h===s.headers[i]))return s;
+ // Freeze legacy export before renaming display headers. New projects already have source metadata.
+ const next={...s,headers,excelColumns:s.excelColumns||s.headers.map((header,index)=>({index,header}))};
+ return validate(next);
+}
+function renameButton(col){const b=el('button','Umbenennen');b.type='button';b.setAttribute('aria-label',state.headers[col]+' umbenennen');b.onclick=()=>openRename(col);return b}
+function renderSchema(){
+ const root=clear($('schemaColumns'));
+ state.headers.forEach((h,i)=>{
+  const tr=el('tr'),name=el('td',undefined,'schema-name'),action=el('td');
+  name.append(el('strong',h,isGenericName(h)?'generic-name':''),el('small','Excel-Ausgabe '+excelPosition(state,i)));
+  action.append(renameButton(i));tr.append(name,el('td',fieldRole(state,i)),action);root.append(tr)
+ });
+}
+function openRename(focusCol=null){
+ if(!state)return;
+ const root=clear($('renameList')),info=$('renameMessage');info.className='';info.textContent='';
+ state.headers.forEach((h,i)=>{
+  const row=el('div',undefined,'rename-row'),meta=el('div'),input=el('input');input.type='text';input.value=h;input.required=true;input.dataset.col=i;input.className='rename-input';input.setAttribute('aria-label','Fachlicher Name für '+h);
+  const original=state.excelColumns?.[i]?.header??h;
+  meta.append(el('strong',h,isGenericName(h)?'generic-name':''),el('small','Excel-Ausgabe '+excelPosition(state,i)+' · '+fieldRole(state,i)),el('small','Exportüberschrift: '+(original||'(leer)')));
+  row.append(meta,field('Fachlicher Feldname',input));root.append(row)
+ });
+ $('renameDialog').showModal();
+ const inputs=[...root.querySelectorAll('.rename-input')];const first=focusCol==null?(inputs.find(x=>isGenericName(x.value))||inputs[0]):inputs.find(x=>Number(x.dataset.col)===focusCol);
+ if(first){first.focus();first.select()}
+}
+function refreshRuleNames(){
+ // Relabel existing controls, preserving all unsaved rule changes and expanded sections.
+ for(const card of $('rules').children){
+  const c=Number(card.dataset.col),h=state.headers[c];card.querySelector('.rule-name').textContent=h;
+  card.querySelector('.rule-rename').setAttribute('aria-label',h+' umbenennen');
+  for(const check of card.querySelectorAll('.rule-dep'))check.nextElementSibling.textContent=state.headers[Number(check.value)];
+  for(const select of card.querySelectorAll('.gate-source,.gate-compare,.gate-when')){
+   for(const option of select.options)if(option.value!=='')option.textContent=state.headers[Number(option.value)];
+  }
+ }
+}
+$('renameFields').onclick=()=>openRename();
+$('renameFromRules').onclick=()=>openRename();
+$('cancelRename').onclick=()=>$('renameDialog').close();
+$('renameForm').onsubmit=e=>{
+ e.preventDefault();const info=$('renameMessage');
+ try{
+  const names=[...$('renameList').querySelectorAll('.rename-input')].map(x=>x.value);
+  const next=renameProject(state,names);state=next;save();
+  renderSchema();refreshRuleNames();renderLayout();renderObjects();renderDetail();
+  $('renameDialog').close();message('Feldnamen gespeichert. Werte, Regeln und Excel-Ausgabe sind unverändert.');
+ }catch(e){info.className='notice error';info.textContent=e.message}
+};
 $('addColumn').onclick=()=>{try{state=addTemplateColumn(state,$('newColumn').value,$('newColumnRole').value);$('newColumn').value='';save();render();message('Spalte ergänzt. Sie ist für alle Objekte und im Excel-Export verfügbar.')}catch(e){message(e.message,true)}};
 function selectOf(items,value){const s=el('select');for(const [v,l] of items)s.append(opt(v,l));s.value=String(value??'');return s}
 function field(name,input){const label=el('label',undefined,'field');label.append(el('span',name),input);return label}
@@ -147,7 +206,9 @@ function gateEditor(t,g={}){
 function renderRules(){
  const root=clear($('rules'));
  for(const t of state.steps){
-  const card=el('div',undefined,'rulecard');card.dataset.col=t.col;card.append(el('h3',state.headers[t.col]));
+  const card=el('div',undefined,'rulecard');card.dataset.col=t.col;
+  const title=el('div',undefined,'rule-title'),heading=el('div'),rename=renameButton(t.col);rename.className='rule-rename';
+  heading.append(el('h3',state.headers[t.col],'rule-name'),el('small','Excel-Ausgabe '+excelPosition(state,t.col)));title.append(heading,rename);card.append(title);
   const grid=el('div',undefined,'fields'),req=el('input');req.type='checkbox';req.checked=t.required;req.className='rule-required';
   const reqLabel=el('label','Pflicht für Objektabschluss ');reqLabel.append(req);
   const kind=selectOf(KINDS,kindOf(t));kind.className='rule-kind';grid.append(field('Eingabetyp',kind),reqLabel);card.append(grid);
@@ -375,7 +436,7 @@ function renderMapping(){
   $('importInfo').textContent=importFilename+' · '+name+' · '+rows.length+' Datenzeilen ab Zeile '+pending.dataStart+' · '+headers.length+' Spalten';
   const root=clear($('columns')),warn=clear($('mappingWarning'));
   const changed=headers.filter((h,i)=>h!==originals[i]).length;
-  if(changed)warn.append(el('div',changed+' leere oder doppelte Spaltenüberschrift(en) automatisch benannt. Bitte prüfen.','notice'));
+  if(changed)warn.append(el('div',changed+' leere oder doppelte Spaltenüberschrift(en) automatisch benannt. Bitte richtige Kopfzeile wählen oder fachliche Namen unten eingeben. Später auch ohne Neuimport änderbar.','notice'));
   const roles=[['data','Stammdatum'],['id','Objekt-ID'],['label','Anzeigename'],['step','Prozessschritt'],['ignore','Ignorieren']];
   const initial=initialRoles(pending);$('generateId').checked=initial.generateId;
   headers.forEach((h,i)=>{
@@ -465,7 +526,30 @@ function layoutSelfTest(){
   {name:'Alte Projekte erhalten Standardlayout',ok:layoutFields(demoData()).length===demoData().headers.length}
  ];
 }
-window.prozessTrackingSelfTest=async()=>[...await selfTest(),...layoutSelfTest()];
+function renameSelfTest(){
+ const old=demoData();old.steps[0].gates=[{source:2,op:'filled',whenDate:null}];old.layout=layoutFields(old);
+ const before=JSON.stringify(excelRows(old)),rules=JSON.stringify(old.steps),values=JSON.stringify(old.rows),layout=JSON.stringify(old.layout);
+ const renamed=renameProject(old,old.headers.map((h,i)=>i===1?'Straße':i===3?'Auskundung Freigabe GWG':h));
+ const p=prepareSheet({name:'Test',records:[{number:1,values:['ID','Straße','','Termin']},{number:2,values:['A1','Weg','','2026-12-07']}]},1);
+ const fresh=projectFromMapping(p,[{name:'ID',role:'id'},{name:'Straße',role:'data'},{name:'Termin',role:'step',kind:'date'}]);
+ const newNames=renameProject(fresh,['ID','Anschrift','Montagetermin']);
+ const generic=prepareSheet({name:'Ohne Kopf',records:[{number:1,values:['Weg','12','Offen']}]},0);
+ const genericProject=projectFromMapping(generic,generic.headers.map((name,i)=>({name,role:i===2?'step':'data'})),true);
+ const fixed=renameProject(genericProject,['Tracking-ID','Straße','Hausnummer','Montage']);
+ let duplicate=false,blank=false;try{renameProject(old,old.headers.map((h,i)=>i===1?' objekt-id ':h))}catch(e){duplicate=true}try{renameProject(old,old.headers.map((h,i)=>i===1?' ':h))}catch(e){blank=true}
+ return [
+ {name:'Altprojekt: fachlicher Name ohne Neuimport',ok:renamed.headers[1]==='Straße'&&old.headers[1]!=='Straße'},
+ {name:'Altprojekt: Excel-Ausgabe unverändert',ok:before===JSON.stringify(excelRows(renamed))},
+ {name:'Objektwerte, Regeln und Layout unverändert',ok:values===JSON.stringify(renamed.rows)&&rules===JSON.stringify(renamed.steps)&&layout===JSON.stringify(renamed.layout)&&renamed.id===old.id&&renamed.label===old.label},
+ {name:'Neue Importe: Excel-Originalnamen und physische Positionen erhalten',ok:JSON.stringify(excelRows(fresh))===JSON.stringify(excelRows(newNames))},
+ {name:'Generische Spaltennamen frei umbenennbar',ok:fixed.headers.join('|')==='Tracking-ID|Straße|Hausnummer|Montage'&&JSON.stringify(fixed.rows)===JSON.stringify(genericProject.rows)},
+ {name:'Leere und doppelte Namen abgewiesen',ok:duplicate&&blank},
+ {name:'JSON-Backup bewahrt fachliche und Excel-Namen',ok:JSON.stringify(excelRows(validate(JSON.parse(JSON.stringify(renamed)))))===before},
+ {name:'Unveränderte Namen bleiben unverändert',ok:renameProject(old,old.headers)===old},
+ {name:'Regelbeschreibung nutzt neuen Namen',ok:gateDescription(renamed,{source:3,op:'done',whenDate:null}).includes('Auskundung Freigabe GWG')}
+ ];
+}
+window.prozessTrackingSelfTest=async()=>[...await selfTest(),...layoutSelfTest(),...renameSelfTest()];
 try{const stored=localStorage.getItem(KEY);if(stored){state=validate(JSON.parse(stored));selected=state.rows[0]?.[state.id]??null;$('storage').textContent='✓ Lokales Projekt geladen'}}catch(e){message('Lokale Daten nicht lesbar: '+e.message,true)}render();
 if(!state){state=demoData();selected=state.rows[0][state.id];render();$('storage').textContent='Demo · noch nicht gespeichert'}
 </script></body></html>
