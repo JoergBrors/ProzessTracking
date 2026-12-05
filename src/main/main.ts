@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, utilityProcess, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
+import { mkdirSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -8,10 +9,18 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 
 // Development and debug builds use their own name and data directory. The override exists for tests only.
 const debugBuild = !app.isPackaged || app.getName().endsWith('Debug');
-if (debugBuild) {
-  app.setName('ProzessTracking Debug');
-  app.setPath('userData', (!app.isPackaged && process.env['PT_DATA_DIR']) || join(app.getPath('appData'), 'ProzessTracking Debug'));
+const appName = debugBuild ? 'ProzessTracking Debug' : 'ProzessTracking';
+app.setName(appName);
+// The live database stays on this computer: %LOCALAPPDATA% on Windows, never the roaming profile.
+let formerDataDir = '';
+const testDataDir = !app.isPackaged ? process.env['PT_DATA_DIR'] : undefined;
+if (testDataDir) app.setPath('userData', testDataDir);
+else if (!app.commandLine.hasSwitch('user-data-dir')) {
+  const local = process.platform === 'win32' ? process.env['LOCALAPPDATA'] : undefined;
+  app.setPath('userData', join(local || app.getPath('appData'), appName));
+  formerDataDir = join(app.getPath('appData'), debugBuild ? appName : 'prozesstracking');
 }
+mkdirSync(app.getPath('userData'), { recursive: true });
 const testDialogs = !app.isPackaged && process.env['PT_TEST_PATHS'] ? (JSON.parse(process.env['PT_TEST_PATHS']) as Record<string, string>) : null;
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -20,7 +29,7 @@ let window: BrowserWindow | null = null;
 let quitting = false;
 
 function startService() {
-  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData')]);
+  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData'), formerDataDir]);
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   let next = 0, dead = false;
   child.on('message', ({ id, result, error }) => {
@@ -101,8 +110,8 @@ function registerIpc(service: ReturnType<typeof startService>) {
       const path = await pickFolder('mirrorRoot', 'Synchronisierten Ordner wählen (z. B. OneDrive)');
       if (!path) return null;
       // The live database must never end up in a synchronised folder.
-      const data = normalize(app.getPath('userData'));
-      if ((normalize(path) + sep).startsWith(data + sep)) throw new Error('Das Datenverzeichnis der App ist als Ziel nicht zulässig.');
+      const folded = (p: string) => (process.platform === 'win32' ? normalize(p).toLowerCase() : normalize(p));
+      if ((folded(path) + sep).startsWith(folded(app.getPath('userData')) + sep)) throw new Error('Das Datenverzeichnis der App ist als Ziel nicht zulässig.');
       await service('setMirrorRoot', path);
       return path;
     },

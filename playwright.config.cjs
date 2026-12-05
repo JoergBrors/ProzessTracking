@@ -3,6 +3,8 @@ const { defineConfig } = require('@playwright/test');
 module.exports = defineConfig({
   testDir: './tests', testMatch: ['regression/*.spec.cjs', 'e2e/*.spec.cjs'],
   fullyParallel: true,
+  // Several Electron instances competing for CPU make process shutdown take many seconds and exceed the test budget.
+  workers: 2,
   reporter: 'list',
   snapshotPathTemplate: 'tests/visual/{platform}-{arg}{ext}',
   use: { timezoneId: 'Europe/Berlin', locale: 'de-DE' },

@@ -19,9 +19,9 @@ export function tempDir() {
 }
 
 /** Windows only. Holds a file as Excel does: readable, but not writable, replaceable or deletable. */
-export function lockFile(path) {
-  const script = "$f = [IO.File]::Open($env:PT_LOCK, 'Open', 'Read', 'Read'); 'locked'; [Console]::Out.Flush(); Start-Sleep 60";
-  const child = spawn('powershell', ['-NoProfile', '-Command', script], { env: { ...process.env, PT_LOCK: path }, stdio: ['ignore', 'pipe', 'inherit'] });
+export function lockFile(path, share = 'Read') {
+  const script = "$f = [IO.File]::Open($env:PT_LOCK, 'Open', 'Read', $env:PT_SHARE); 'locked'; [Console]::Out.Flush(); Start-Sleep 60";
+  const child = spawn('powershell', ['-NoProfile', '-Command', script], { env: { ...process.env, PT_LOCK: path, PT_SHARE: share }, stdio: ['ignore', 'pipe', 'inherit'] });
   return new Promise((resolve, reject) => {
     child.once('exit', () => reject(Error('lock failed: ' + path)));
     child.stdout.once('data', () => resolve(() => new Promise((done) => { child.once('exit', done); child.kill(); })));

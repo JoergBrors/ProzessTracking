@@ -60,9 +60,16 @@ jobs:
         run: |
           codesign --force --deep --sign - build.noindex/mac-arm64/ProzessTracking.app
           node scripts/smoke.mjs build.noindex/mac-arm64/ProzessTracking.app/Contents/MacOS/ProzessTracking
+      - name: Data directory migration (Windows)
+        if: matrix.platform == 'win'
+        timeout-minutes: 5
+        shell: bash
+        run: node scripts/node.mjs scripts/migration-smoke.mjs build.noindex/win*unpacked/ProzessTracking.exe
       # Windows ARM64: the silent NSIS installer did not return on the runner (docs/soll-ist.md), so it is not released.
+      # It still runs there, without failing the job, to collect diagnostics.
       - name: Install and upgrade test
-        if: matrix.tests && matrix.os != 'windows-11-arm'
+        if: matrix.tests
+        continue-on-error: ${{ matrix.os == 'windows-11-arm' }}
         timeout-minutes: 12
         shell: bash
         run: |

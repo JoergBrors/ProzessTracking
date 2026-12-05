@@ -109,7 +109,7 @@ async function publish(dir: string, base: string, manifest: Omit<Manifest, 'file
     flush(tmp);
     renameSync(tmp, join(dir, `${base}.manifest.json`));
   } catch (e) {
-    for (const path of created) rmSync(path, { force: true });
+    for (const path of created) tryCleanup(() => rmSync(path, { force: true }));
     throw e;
   }
 }
@@ -147,65 +147,107 @@ export function mirrorName(name: string, uuid: string): string {
   return `${safe}_${uuid.slice(0, 8)}`;
 }
 
-const isIntact = (dir: string, manifest: string) => listSets(dir).some((s) => s.valid && s.path === join(dir, manifest));
-
-/** Puts the safety copies back. Unchanged (possibly locked) files are not touched. */
-function restorePrevious(paths: string[]): void {
-  for (const path of paths) {
-    const bak = path + '.bak';
-    if (!existsSync(bak)) continue;
-    if (existsSync(path) && sha256(path) === sha256(bak)) tryCleanup(() => rmSync(bak));
-    else renameSync(bak, path);
+/** Manifest at this path, or null if absent or unparsable. Read errors propagate: "unreadable" is not "invalid". */
+function readManifest(path: string): Manifest | null {
+  if (!existsSync(path)) return null;
+  const text = readFileSync(path, 'utf8');
+  try {
+    const manifest = JSON.parse(text);
+    return isManifest(manifest) ? manifest : null;
+  } catch {
+    return null;
   }
+}
+const hashOf = (path: string) => (existsSync(path) ? sha256(path) : null);
+
+/** Called before every step that changes the target folder; tests use it to interrupt there. */
+export type Probe = (step: string) => void;
+
+/**
+ * Brings the mirrored set back to a complete state after a failed or interrupted replacement and returns its manifest.
+ * Safety copies are removed only once a complete set is in place; if that cannot be reached they are all kept.
+ * Safe to run repeatedly, also after being interrupted itself.
+ */
+export function recoverMirror(target: string, stem: string, probe: Probe = () => {}): Manifest | null {
+  const manifest = join(target, stem + '.manifest.json');
+  const current = readManifest(manifest);
+  const copies = ['.ptdb', '.xlsx', '.manifest.json'].map((ext) => join(target, stem + ext + '.bak'));
+  const discard = () => {
+    for (const copy of copies) {
+      probe('discard ' + copy.slice(target.length + 1));
+      tryCleanup(() => rmSync(copy, { force: true }));
+    }
+  };
+  if (current && current.files.every((f) => hashOf(join(target, f.name)) === f.sha256)) {
+    discard();
+    return current;
+  }
+  const previous = readManifest(manifest + '.bak') ?? current;
+  if (!previous || !copies.some((copy) => existsSync(copy))) return null;
+  // Every file of the previous set must be available, either as copy or still in place.
+  const restore: string[] = [];
+  for (const f of previous.files) {
+    const path = join(target, f.name);
+    if (hashOf(path) === f.sha256) continue;
+    if (hashOf(path + '.bak') !== f.sha256) return null;
+    restore.push(path);
+  }
+  if (existsSync(manifest + '.bak')) restore.push(manifest);
+  for (const path of restore) {
+    probe('restore ' + path.slice(target.length + 1));
+    // Identical content needs no write, which matters if the file is locked.
+    if (hashOf(path) !== hashOf(path + '.bak')) renameSync(path + '.bak', path);
+  }
+  discard();
+  return previous;
 }
 
 /**
  * Copies the newest valid local set (the staging copy) into a folder chosen by the user, e.g. a synced OneDrive folder.
- * The names are stable, so the set cannot be swapped atomically: the previous one is copied aside and restored if
- * any replacement fails, also on the next run after a crash.
+ * The names are stable, so the set cannot be swapped atomically: the previous one is copied aside first.
  * Success means "written to the folder", never "synchronised".
  */
-export function mirrorSet(localDir: string, target: string, projectName: string, uuid: string): void {
+export function mirrorSet(localDir: string, target: string, projectName: string, uuid: string, probe: Probe = () => {}): void {
   const set = listSets(localDir).find((s) => s.valid);
   if (!set) throw Error('Keine gültige lokale Sicherung vorhanden.');
   if (!existsSync(target)) throw Error('Zielordner ist nicht erreichbar.');
   const stem = mirrorName(projectName, uuid);
-  const manifestName = stem + '.manifest.json';
-  const manifest = join(target, manifestName);
-  const paths = [...set.manifest.files.map((f) => join(target, stem + f.name.slice(f.name.lastIndexOf('.')))), manifest];
-  // Leftovers of an interrupted run: either the new set is complete, or the previous one comes back.
-  if (isIntact(target, manifestName)) for (const path of paths) tryCleanup(() => rmSync(path + '.bak', { force: true }));
-  else restorePrevious(paths);
-  const temporaries: string[] = [];
+  const manifest = join(target, stem + '.manifest.json');
+  const previous = recoverMirror(target, stem, probe);
+  if (previous && previous.revision! > set.manifest.revision!) {
+    throw Error(`Im Zielordner liegt ein neuerer Stand (Revision ${previous.revision}, lokal ${set.manifest.revision}). Er wurde nicht überschrieben.`);
+  }
+  const files = set.manifest.files.map((f) => ({ source: f.name, name: stem + f.name.slice(f.name.lastIndexOf('.')), sha256: f.sha256 }));
+  const paths = [...files.map((f) => join(target, f.name)), manifest];
+  const label = (step: string, path: string) => step + ' ' + path.slice(target.length + 1);
   try {
-    const files = set.manifest.files.map((f) => {
-      const name = stem + f.name.slice(f.name.lastIndexOf('.'));
-      const tmp = join(target, name + '.tmp');
-      temporaries.push(tmp);
-      copyFileSync(join(localDir, f.name), tmp);
+    files.forEach((f, i) => {
+      const tmp = paths[i]! + '.tmp';
+      probe(label('write', tmp));
+      copyFileSync(join(localDir, f.source), tmp);
       flush(tmp);
       if (sha256(tmp) !== f.sha256) throw Error('Kopie ist unvollständig.');
-      return { name, sha256: f.sha256, tmp };
     });
-    temporaries.push(manifest + '.tmp');
+    probe(label('write', manifest + '.tmp'));
     writeFileSync(manifest + '.tmp', JSON.stringify({ ...set.manifest, files: files.map(({ name, sha256 }) => ({ name, sha256 })) }, null, 2));
     flush(manifest + '.tmp');
     // Copies, not renames: replacing the file under its own name keeps the OneDrive version history.
-    if (isIntact(target, manifestName)) {
+    if (previous) {
       for (const path of paths) {
+        probe(label('keep', path));
         copyFileSync(path, path + '.bak');
         flush(path + '.bak');
       }
     }
-    try {
-      for (const f of files) renameSync(f.tmp, join(target, f.name));
-      renameSync(manifest + '.tmp', manifest);
-    } catch (e) {
-      tryCleanup(() => restorePrevious(paths)); // if this fails too, the copies stay for the next run
-      throw e;
+    for (const path of paths) { // the manifest last
+      probe(label('replace', path));
+      renameSync(path + '.tmp', path);
     }
-    for (const path of paths) tryCleanup(() => rmSync(path + '.bak', { force: true }));
+    recoverMirror(target, stem, probe); // verifies the new set and drops the copies
+  } catch (e) {
+    tryCleanup(() => void recoverMirror(target, stem)); // if this fails too, the copies stay for the next run
+    throw e;
   } finally {
-    for (const tmp of temporaries) tryCleanup(() => rmSync(tmp, { force: true }));
+    for (const path of paths) tryCleanup(() => rmSync(path + '.tmp', { force: true }));
   }
 }

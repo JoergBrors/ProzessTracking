@@ -1,11 +1,14 @@
 // Utility process entry: all database and file work happens here, off the UI thread.
 import { AppService } from './app-service.js';
+import { migrateDataDir } from './datadir.js';
 
 const port = process.parentPort;
 let service: AppService | null = null;
 let startupError = '';
 try {
-  service = new AppService(process.argv[2]!);
+  const [dataDir, formerDir] = process.argv.slice(2);
+  if (formerDir) migrateDataDir(dataDir!, formerDir);
+  service = new AppService(dataDir!);
 } catch (e) {
   startupError = (e as Error).message;
 }

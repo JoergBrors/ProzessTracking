@@ -7,6 +7,7 @@ import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations
 import { validate } from '../domain/validate.js';
 import { canonical, kindOf, todayKey } from '../domain/values.js';
 import { backupAll, backupProject, listSets, mirrorSet, projectDir } from './backup.js';
+import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
 import { excelRows, xlsx } from './xlsx.js';
 import { Repository } from './repository.js';
@@ -204,7 +205,7 @@ export class AppService {
         this.setError(id, null);
         if (id !== 'full') this.mirror(id);
       } catch (e) {
-        const message = 'Sicherung fehlgeschlagen: ' + (e as Error).message;
+        const message = 'Sicherung fehlgeschlagen: ' + explain(e);
         this.setError(id, message);
         throw Error(message);
       }
@@ -221,7 +222,7 @@ export class AppService {
       this.repo.setMeta('mirror:' + uuid, String(this.repo.info(uuid).revision));
       this.setError('mirror:' + uuid, null);
     } catch (e) {
-      this.setError('mirror:' + uuid, 'Zielordner: ' + (e as Error).message + ' Neuer Versuch folgt.');
+      this.setError('mirror:' + uuid, 'Zielordner: ' + explain(e) + ' Neuer Versuch folgt.');
     }
   }
 
@@ -325,6 +326,8 @@ export class AppService {
       if (format === 'ptdb') writePtdb(tmp, info, data);
       else writeFileSync(tmp, xlsx(excelRows(data)));
       renameSync(tmp, path);
+    } catch (e) {
+      throw Error('Export fehlgeschlagen: ' + explain(e));
     } finally {
       rmSync(tmp, { force: true });
     }

@@ -22,7 +22,17 @@ function killAll() {
 
 function install(installer) {
   step('install ' + installer);
-  if (windows) execFileSync(installer, ['/S', '/D=' + target], { windowsVerbatimArguments: true, timeout: 150_000, stdio: 'inherit' });
+  if (windows) {
+    try {
+      execFileSync(installer, ['/S', '/D=' + target], { windowsVerbatimArguments: true, timeout: 150_000, stdio: 'inherit' });
+    } catch (e) {
+      // Annotations are readable without access to the job log.
+      const tasks = spawnSync('tasklist', ['/V', '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).stdout.split(String.fromCharCode(10))
+        .filter((l) => /prozess|setup|.tmp|nsis|un_|elevate|werfault|consent/i.test(l)).map((l) => l.trim()).join(' || ');
+      console.log(`::warning title=Installer::${e.code ?? e.status}; app installed: ${existsSync(join(target, 'ProzessTracking.exe'))}; processes: ${tasks}`);
+      throw e;
+    }
+  }
   else {
     const mount = mkdtempSync(join(root, 'mount-'));
     execFileSync('hdiutil', ['attach', installer, '-nobrowse', '-readonly', '-mountpoint', mount]);
