@@ -1,0 +1,37 @@
+# ADR 0013 – Sicherung und Dateiformat `.ptdb`
+Status: angenommen · 05.12.2026
+
+## Format
+`.ptdb` ist eine SQLite-Datei mit genau einem Projekt, `application_id` zur Erkennung, `user_version` als
+Schemaversion und einer Tabelle `meta` (Projekt-UUID, Revision, Herkunft, Zeitpunkt, App-Version).
+Erzeugt durch Aufbau einer **neuen** Datei aus einer Lesetransaktion, nie durch Kopieren der aktiven Datei.
+Das Vollbackup nutzt die Online-Backup-API und enthält Einstellungen ohne Geheimnisse.
+
+## Konsistentes Paar
+1. In einer Lesetransaktion Projekt und Revision lesen; `.ptdb` und `.xlsx` daraus erzeugen.
+2. In temporäre Dateien schreiben, `fsync`, prüfen (`integrity_check`, XLSX erneut lesen).
+3. Je Datei atomar umbenennen.
+4. Zuletzt das Manifest (Revision, SHA-256) atomar schreiben. Ohne passendes Manifest ist ein Satz ungültig.
+
+Mehrere Umbenennungen sind zusammen nicht atomar. Deshalb bekommen Tagesstände eigene, neue Dateinamen; der
+vorherige Satz bleibt unberührt. Beim OneDrive-Ziel mit stabilen Namen entscheidet das Manifest über die Gültigkeit.
+
+## Zeitpunkte und Aufbewahrung
+Spätestens 60 s nach der ersten ungesicherten Änderung (fortlaufende Eingaben verschieben nicht endlos), bei
+Projektwechsel, beim regulären Beenden, und ein Tagesstand. Behalten werden heute und die vier vorherigen
+Kalendertage in lokaler Zeit. Rotation nur nach Erfolg; gelöscht wird nur, was in einem eigenen Manifest steht
+und dessen Hash passt. Die letzte gültige Sicherung bleibt immer.
+
+## OneDrive
+Nur ein vom Benutzer gewählter Ordner als zweites Ziel mit lokaler Zwischenablage und Wiederholung.
+Angezeigt wird „in Ordner geschrieben“, nie „synchronisiert“. Die aktive Datenbank liegt nie dort.
+
+## Wiederherstellung und Import
+Fremde Dateien sind nicht vertrauenswürdig: Kopie in ein temporäres Verzeichnis, nur lesend öffnen,
+`defensive`, Authorizer auf Lesen bekannter Tabellen, `trusted_schema=OFF`, Größenlimit, Schema genau prüfen
+(keine Trigger oder Views), danach Werte durch die Domänenvalidierung in die eigene Datenbank schreiben.
+Standard ist eine unabhängige Kopie mit neuer UUID. Ersetzen nur nach Bestätigung und vorheriger Sicherung.
+Neuere Versionen werden abgelehnt. Keine Zusammenführung.
+
+## Grenzen
+Dateien sind unverschlüsselt. Bei geschlossener App entstehen keine Sicherungen.

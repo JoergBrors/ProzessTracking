@@ -24,6 +24,8 @@ Excel-Datei (.xlsx, beliebiges ausgewähltes Blatt) einlesen, Objekt-ID/Name/Pro
 - [ADR 0002 – Prozessmodell](docs/adr/0002-process-model.md)
 - [ADR 0003 – Excel-Roundtrip](docs/adr/0003-excel-roundtrip.md)
 - [Testplan](docs/test-plan.md)
+- [Automatisierte Regressionstests](docs/testing.md)
+- [Bestandsanalyse Desktop-App](docs/analysis-desktop.md) und ADR 0011–0015
 
 ## Grenzen
 PoC, keine Produktionsfreigabe. Ein Projekt je Browser-Origin; lokale Speicherung begrenzt, kein Mehrbenutzerbetrieb, keine zentrale Sicherung. XLSX: auswählbares Tabellenblatt und Kopfzeile (auch ohne Kopfzeile), leere/doppelte Header werden automatisch benannt; ignorierte Spalten werden nicht exportiert; keine XLS/XLSM-Unterstützung, keine Formeln/Formatierung/Datumsformatierung/anderen Blätter im Export. Zahlen und Datumsserien werden als Rohwerte in Text gespeichert. Excel-Import normalisiert bekannte Statuswerte, unbekannte bleiben als Text erhalten; nur die definierten Status werden regeltechnisch bewertet. ID muss eindeutig sein. Maximal 10.000 Zeilen, 250 Spalten, 20 MB Eingabe; Browser-Speichergrenze kann früher erreicht sein. Für den PoC ist kein automatisiertes Deployment eingerichtet.
