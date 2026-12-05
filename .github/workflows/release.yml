@@ -1,0 +1,136 @@
+# Tag vX.Y.Z on main, or manual start from main: test, build, sign and notarize macOS (owner approval), create a DRAFT release.
+# Nothing is ever published automatically (issue #3). Windows installers are unsigned.
+# The environment "release-signing" must exist with a required reviewer (docs/release.md).
+name: Release (draft only)
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dry-run (build and test only) or draft (sign and prepare a draft release)
+        type: choice
+        options: [dry-run, draft]
+        default: dry-run
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-15, platform: mac, arch: arm64 }
+          - { os: windows-2025, platform: win, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Tag matches the package version
+        shell: bash
+        run: '[ "$GITHUB_REF_TYPE" != tag ] || [ "v$(node -p "require(''./package.json'').version")" = "$GITHUB_REF_NAME" ]'
+      - run: npm ci
+      - run: npm run licenses
+      - run: npx playwright install chromium
+      - run: npm test
+      - if: matrix.platform == 'win'
+        run: node scripts/release/windows-signing-check.mjs
+      - if: matrix.platform == 'win'
+        run: npx electron-builder --win --${{ matrix.arch }} --publish never
+      - if: matrix.platform == 'win'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-or-windows-${{ matrix.arch }}
+          path: build.noindex/*.exe
+          if-no-files-found: error
+  sign:
+    needs: build
+    if: >-
+      github.actor == github.repository_owner &&
+      (github.event_name == 'push' || (inputs.mode == 'draft' && github.ref == 'refs/heads/main'))
+    environment: release-signing
+    strategy:
+      matrix:
+        arch: [arm64, x64]
+    runs-on: macos-15
+    env:
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Tag must be part of main
+        run: git merge-base --is-ancestor HEAD origin/main
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Import certificate into a temporary keychain
+        env:
+          P12_BASE64: ${{ secrets.DEVELOPER_ID_CERT_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+        run: |
+          [ -n "$P12_BASE64" ] && [ -n "$APPLE_TEAM_ID" ] || { echo "::error::secret or variable missing"; exit 1; }
+          umask 077
+          dir="$RUNNER_TEMP/credentials"; mkdir -p "$dir"
+          keychain="$dir/signing.keychain-db"
+          password="$(openssl rand -hex 24)"; echo "::add-mask::$password"
+          printf '%s' "$P12_BASE64" | base64 --decode > "$dir/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$dir/certificate.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          rm -f "$dir/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+      - name: Sign, notarize and verify
+        env:
+          P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          umask 077
+          export NOTARY_KEY="$RUNNER_TEMP/credentials/notary.p8"
+          trap 'rm -f "$NOTARY_KEY"' EXIT
+          printf '%s' "$P8_BASE64" | base64 --decode > "$NOTARY_KEY"
+          scripts/release/release-mac.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-or-mac-${{ matrix.arch }}
+          path: |
+            build.noindex/*.dmg
+            build.noindex/*.sha256
+          if-no-files-found: error
+      - name: Remove credential material
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/credentials/signing.keychain-db" 2>/dev/null || true
+          rm -rf "${RUNNER_TEMP:?}/credentials"
+
+  draft:
+    needs: [build, sign]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: signed-or-*
+          path: files
+          merge-multiple: true
+      - name: Create the draft release
+        run: |
+          [ "$GITHUB_REF_TYPE" = tag ] && tag="$GITHUB_REF_NAME" || tag="v$(ls files/*.dmg | head -1 | sed -E 's/.*ProzessTracking-([0-9.]+)-.*/\1/')"
+          cd files
+          sha256sum *.dmg *.exe > SHA256SUMS.txt
+          gh release create "$tag" ./* --draft --target "$GITHUB_SHA" --title "ProzessTracking ${tag#v}" \
+            --notes "Entwurf. macOS: signiert und notarisiert. Windows: NICHT signiert. Vor Veröffentlichung docs/release.md abarbeiten."

@@ -1,0 +1,34 @@
+{
+  "name": "prozesstracking",
+  "version": "0.9.0",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "test:unit": "npm run build && node scripts/test-unit.mjs",
+    "test:e2e": "npm run build && playwright test",
+    "test": "npm run test:unit && npm run test:e2e",
+    "licenses": "node scripts/licenses.mjs",
+    "perf": "npm run build && node scripts/node.mjs scripts/perf.mjs",
+    "pack:mac": "scripts/release/package-mac.sh unsigned",
+    "pack:win": "npm run build && electron-builder --win --publish never",
+    "doctor": "scripts/release/doctor.sh",
+    "signing-check": "scripts/release/signing-check.sh"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@electron/osx-sign": "1.3.3",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "typescript": "7.0.2"
+  },
+  "main": "dist/main/main.js",
+  "description": "Offline-Prozesstracking fuer macOS und Windows",
+  "author": "JoergBrors"
+}

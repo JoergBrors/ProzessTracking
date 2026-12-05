@@ -1,0 +1,206 @@
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, utilityProcess, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
+import { join, normalize, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const dist = fileURLToPath(new URL('..', import.meta.url));
+const ORIGIN = 'app://bundle';
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+// Development and debug builds use their own name and data directory. The override exists for tests only.
+const debugBuild = !app.isPackaged || app.getName().endsWith('Debug');
+if (debugBuild) {
+  app.setName('ProzessTracking Debug');
+  app.setPath('userData', (!app.isPackaged && process.env['PT_DATA_DIR']) || join(app.getPath('appData'), 'ProzessTracking Debug'));
+}
+const testDialogs = !app.isPackaged && process.env['PT_TEST_PATHS'] ? (JSON.parse(process.env['PT_TEST_PATHS']) as Record<string, string>) : null;
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
+let window: BrowserWindow | null = null;
+let quitting = false;
+
+function startService() {
+  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData')]);
+  const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
+  let next = 0, dead = false;
+  child.on('message', ({ id, result, error }) => {
+    const call = pending.get(id);
+    pending.delete(id);
+    if (error !== undefined) call?.reject(new Error(error));
+    else call?.resolve(result);
+  });
+  child.on('exit', () => {
+    dead = true;
+    for (const call of pending.values()) call.reject(new Error('Datendienst wurde beendet. Bitte die App neu starten.'));
+    pending.clear();
+  });
+  return (method: string, ...args: unknown[]) => new Promise<any>((resolve, reject) => {
+    if (dead) return reject(new Error('Datendienst wurde beendet. Bitte die App neu starten.'));
+    pending.set(++next, { resolve, reject });
+    child.postMessage({ id: next, method, args });
+  });
+}
+
+async function pickOpen(key: string, title: string, extensions: string[]): Promise<string | null> {
+  if (testDialogs) return testDialogs[key] ?? null;
+  const r = await dialog.showOpenDialog(window!, { title, properties: ['openFile'], filters: [{ name: extensions.join(', '), extensions }] });
+  return r.canceled ? null : r.filePaths[0] ?? null;
+}
+async function pickFolder(key: string, title: string): Promise<string | null> {
+  if (testDialogs) return testDialogs[key] ?? null;
+  const r = await dialog.showOpenDialog(window!, { title, properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled ? null : r.filePaths[0] ?? null;
+}
+async function pickSave(key: string, name: string): Promise<string | null> {
+  if (testDialogs) return testDialogs[key] ?? null;
+  const r = await dialog.showSaveDialog(window!, { defaultPath: join(app.getPath('documents'), name) });
+  return r.canceled ? null : r.filePath || null;
+}
+
+function registerIpc(service: ReturnType<typeof startService>) {
+  // File paths never cross into the renderer's control: previewed files are remembered here.
+  let previewed: string | null = null;
+  const preview = async (path: string) => {
+    const result = await service('preview', path);
+    previewed = path;
+    return result;
+  };
+  const chosen = () => {
+    if (!previewed) throw new Error('Bitte zuerst eine Sicherung auswählen.');
+    return previewed;
+  };
+  const forward = ['settings', 'setAppearance', 'overview', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
+    'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing', 'restoreSettings'];
+  const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));
+  Object.assign(handlers, {
+    backupNow: (key: string) => service('backup', key),
+    importJson: async (name: string) => {
+      const path = await pickOpen('json', 'JSON-Backup aus der Browser-Version', ['json']);
+      return path ? service('importJson', path, name) : null;
+    },
+    previewBackup: async (uuid: string, createdAt: string) => preview(await service('backupFile', uuid, createdAt)),
+    previewFile: async () => {
+      const path = await pickOpen('ptdb', 'ProzessTracking-Datei öffnen', ['ptdb']);
+      return path ? preview(path) : null;
+    },
+    importPreviewed: () => service('importCopy', chosen()),
+    replacePreviewed: () => service('restoreReplace', chosen()),
+    exportProject: async (uuid: string, format: string) => {
+      if (format !== 'xlsx' && format !== 'ptdb') throw new Error('Ungültiges Format.');
+      const path = await pickSave('save_' + format, 'ProzessTracking-Export.' + format);
+      if (!path) return false;
+      await service('exportProject', uuid, path, format);
+      return true;
+    },
+    chooseBackupRoot: async () => {
+      const path = await pickFolder('backupRoot', 'Ordner für Sicherungen');
+      if (path) await service('setBackupRoot', path);
+      return path;
+    },
+    chooseMirrorRoot: async () => {
+      const path = await pickFolder('mirrorRoot', 'Synchronisierten Ordner wählen (z. B. OneDrive)');
+      if (!path) return null;
+      // The live database must never end up in a synchronised folder.
+      const data = normalize(app.getPath('userData'));
+      if ((normalize(path) + sep).startsWith(data + sep)) throw new Error('Das Datenverzeichnis der App ist als Ziel nicht zulässig.');
+      await service('setMirrorRoot', path);
+      return path;
+    },
+    clearMirrorRoot: () => service('setMirrorRoot', null),
+  });
+  for (const [name, handler] of Object.entries(handlers)) {
+    ipcMain.handle('pt:' + name, async (event: IpcMainInvokeEvent, ...args: unknown[]) => {
+      if (event.senderFrame?.url.startsWith(ORIGIN + '/') !== true || event.sender !== window?.webContents) return { ok: false, error: 'Zugriff verweigert.' };
+      try {
+        return { ok: true, value: await handler(...args) };
+      } catch (e) {
+        return { ok: false, error: (e as Error).message };
+      }
+    });
+  }
+}
+
+function buildMenu() {
+  const send = (command: string) => () => window?.webContents.send('pt:command', command);
+  const views = ['Projekte', 'Dashboard', 'Objekte', 'Prozessvorlage', 'Eingabelayout', 'Sicherungen', 'Einstellungen'];
+  const template: MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : [{ label: 'Datei', submenu: [{ role: 'quit' as const }] }]),
+    { role: 'editMenu' },
+    { label: 'Navigation', submenu: [
+      ...views.map((label, i) => ({ label, accelerator: 'CmdOrCtrl+' + (i + 1), click: send('view:' + i) })),
+      { type: 'separator' as const }, { label: 'Objekt suchen', accelerator: 'CmdOrCtrl+F', click: send('search') },
+      { label: 'Jetzt sichern', accelerator: 'CmdOrCtrl+S', click: send('backup') },
+    ] },
+    { label: 'Darstellung', submenu: [{ role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' }] },
+    { role: 'windowMenu' },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function createWindow() {
+  window = new BrowserWindow({
+    width: 1280, height: 860, minWidth: 640, minHeight: 480, title: 'ProzessTracking', show: false,
+    webPreferences: { preload: join(dist, 'preload/preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false },
+  });
+  window.once('ready-to-show', () => window?.show());
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (e) => e.preventDefault());
+  window.on('closed', () => (window = null));
+  void window.loadURL(ORIGIN + '/renderer/index.html');
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => {
+    if (window?.isMinimized()) window.restore();
+    window?.focus();
+  });
+  app.whenReady().then(async () => {
+    protocol.handle('app', (request) => {
+      const path = normalize(join(dist, decodeURIComponent(new URL(request.url).pathname)));
+      if (!path.startsWith(dist.endsWith(sep) ? dist : dist + sep) || !/\.(html|js|css)$/.test(path)) return new Response('', { status: 404 });
+      return net.fetch(pathToFileURL(path).toString()).then((r) => {
+        const headers = new Headers(r.headers);
+        headers.set('Content-Security-Policy', CSP);
+        headers.set('X-Content-Type-Options', 'nosniff');
+        return new Response(r.body, { status: r.status, headers });
+      });
+    });
+    session.defaultSession.setPermissionRequestHandler((_c, _p, done) => done(false));
+    // No network access at all.
+    session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_d, done) => done({ cancel: true }));
+
+    const service = startService();
+    try {
+      await service('settings');
+    } catch (e) {
+      // Never recreate or overwrite an unreadable database.
+      dialog.showErrorBox('ProzessTracking kann die Daten nicht öffnen',
+        (e as Error).message + '\n\nDie Datei wurde nicht verändert:\n' + join(app.getPath('userData'), 'prozesstracking.db'));
+      app.exit(1);
+      return;
+    }
+    registerIpc(service);
+    buildMenu();
+    createWindow();
+    setTimeout(() => void service('flush').catch(() => {}), 5_000);
+    setInterval(() => void service('flush').catch(() => {}), 10 * 60_000);
+
+    app.on('before-quit', (event) => {
+      if (quitting) return;
+      event.preventDefault();
+      void (async () => {
+        const failed: string[] = await service('flush').catch((e) => [(e as Error).message]);
+        if (failed.length && !testDialogs) {
+          const r = await dialog.showMessageBox({ type: 'warning', buttons: ['Trotzdem beenden', 'Abbrechen'], defaultId: 1, cancelId: 1, message: 'Sicherung fehlgeschlagen', detail: failed.join('\n') });
+          if (r.response === 1) return;
+        }
+        await service('close').catch(() => {});
+        quitting = true;
+        app.quit();
+      })();
+    });
+    app.on('activate', () => { if (!window) createWindow(); });
+  });
+  app.on('window-all-closed', () => app.quit());
+}

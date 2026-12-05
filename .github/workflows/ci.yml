@@ -1,0 +1,114 @@
+# Tests and unsigned installers on native runners. No credentials, no releases.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test-and-package:
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, arch: arm64, platform: mac, tests: true }
+          - { os: macos-15, arch: x64, platform: mac, tests: false }
+          - { os: windows-2025, arch: x64, platform: win, tests: true }
+          - { os: windows-11-arm, arch: arm64, platform: win, tests: true }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run licenses
+      - if: matrix.tests
+        run: npx playwright install chromium
+      - if: matrix.tests
+        run: npm test
+        env:
+          PT_VISUAL: ${{ matrix.arch == 'arm64' && matrix.platform == 'mac' && '1' || matrix.os == 'windows-2025' && '1' || '' }}
+      - name: Keep screenshots and failures
+        if: always() && matrix.tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: visual-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            tests/visual/
+            test-results/
+          if-no-files-found: ignore
+      - run: npm run build
+      - name: Package (unsigned)
+        run: npx electron-builder --${{ matrix.platform }} --${{ matrix.arch }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Windows signing status
+        if: matrix.platform == 'win'
+        run: node scripts/release/windows-signing-check.mjs
+      - name: Smoke test packaged app (Windows)
+        if: matrix.platform == 'win'
+        shell: bash
+        run: node scripts/smoke.mjs build.noindex/win*unpacked/ProzessTracking.exe
+      - name: Smoke test packaged app (macOS arm64)
+        if: matrix.platform == 'mac' && matrix.arch == 'arm64'
+        run: |
+          codesign --force --deep --sign - build.noindex/mac-arm64/ProzessTracking.app
+          node scripts/smoke.mjs build.noindex/mac-arm64/ProzessTracking.app/Contents/MacOS/ProzessTracking
+      # Windows ARM64: the silent NSIS installer did not return on the runner (docs/soll-ist.md), so it is not released.
+      - name: Install and upgrade test
+        if: matrix.tests && matrix.os != 'windows-11-arm'
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          mkdir old && cp build.noindex/*.dmg build.noindex/*.exe old/ 2>/dev/null || true
+          npx electron-builder --${{ matrix.platform }} --${{ matrix.arch }} --publish never -c.extraMetadata.version=0.9.1 -c.directories.output=build.noindex/next
+          node scripts/node.mjs scripts/install-test.mjs "$(ls old/*.dmg old/*.exe 2>/dev/null | head -1)" "$(ls build.noindex/next/*.dmg build.noindex/next/*.exe 2>/dev/null | head -1)"
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Project file for the cross-platform restore
+        if: matrix.tests
+        run: node scripts/node.mjs scripts/crossos.mjs make crossos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: matrix.tests
+        with:
+          name: crossos-${{ matrix.platform }}-${{ matrix.arch }}
+          path: crossos/
+      - name: Checksums
+        run: node scripts/checksums.mjs build.noindex SHA256SUMS-unsigned-${{ matrix.platform }}-${{ matrix.arch }}.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            build.noindex/*.dmg
+            build.noindex/*.exe
+            build.noindex/SHA256SUMS-*.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  cross-platform-restore:
+    needs: test-and-package
+    strategy:
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: crossos-*
+          path: incoming
+      - run: node scripts/node.mjs scripts/crossos.mjs verify incoming

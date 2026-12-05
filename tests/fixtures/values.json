@@ -1,0 +1,6 @@
+{
+  "dateKey": [["2026-12-05", "2026-12-05"], ["5.12.2026", "2026-12-05"], ["46361", "2026-12-05"], ["31.02.2026", null], ["60", null], ["", null]],
+  "numberValue": [["1,5", 1.5], ["-2", -2], [".5", 0.5], ["1.234,5", null], ["abc", null], ["", null]],
+  "norm": [["", "Offen"], ["Nein", "Offen"], ["x", "Erledigt"], ["fertig", "Erledigt"], ["in arbeit", "In Bearbeitung"], ["entfällt", "Nicht erforderlich"], ["wartet", "wartet"]],
+  "canonical": [["text", "001", "001"], ["date", "05.12.2026", "2026-12-05"], ["date", "bald", "bald"], ["approval", "x", "Ja"], ["yesno", "0", "Nein"], ["yesno", "vielleicht", "vielleicht"]]
+}

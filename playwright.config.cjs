@@ -1,0 +1,9 @@
+// Regression suite for the browser PoC (index.html), the reference for the desktop port.
+const { defineConfig } = require('@playwright/test');
+module.exports = defineConfig({
+  testDir: './tests', testMatch: ['regression/*.spec.cjs', 'e2e/*.spec.cjs'],
+  fullyParallel: true,
+  reporter: 'list',
+  snapshotPathTemplate: 'tests/visual/{platform}-{arg}{ext}',
+  use: { timezoneId: 'Europe/Berlin', locale: 'de-DE' },
+});

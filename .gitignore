@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build.noindex/
+test-results/
+playwright-report/
+config/signing.env
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+.env
+*.db
+*.db-wal
+*.db-shm
+*.ptdb
+*.xlsx
