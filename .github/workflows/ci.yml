@@ -60,8 +60,9 @@ jobs:
         run: |
           codesign --force --deep --sign - build.noindex/mac-arm64/ProzessTracking.app
           node scripts/smoke.mjs build.noindex/mac-arm64/ProzessTracking.app/Contents/MacOS/ProzessTracking
+      # Windows ARM64: the silent NSIS installer did not return on the runner (docs/soll-ist.md), so it is not released.
       - name: Install and upgrade test
-        if: matrix.tests
+        if: matrix.tests && matrix.os != 'windows-11-arm'
         timeout-minutes: 12
         shell: bash
         run: |
