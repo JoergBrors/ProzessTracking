@@ -8,5 +8,5 @@ module.exports = defineConfig({
   // In CI, failures also become annotations, which are readable without access to the job log.
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
   snapshotPathTemplate: 'tests/visual/{platform}-{arg}{ext}',
-  use: { timezoneId: 'Europe/Berlin', locale: 'de-DE' },
+  use: { timezoneId: 'Europe/Berlin', locale: 'de-DE', trace: process.env.CI ? 'retain-on-failure' : 'off' },
 });
