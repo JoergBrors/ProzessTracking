@@ -120,6 +120,32 @@ test('zweite Instanz beendet sich; Beenden sichert offene Änderungen', async ()
   expect(manifests(dir)).toHaveLength(1);
 });
 
+test('Abbrechen nach fehlgeschlagener Sicherung lässt ein Fenster offen', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-e2e-'));
+  fs.mkdirSync(path.join(dir, 'data'));
+  fs.writeFileSync(path.join(dir, 'data', 'Backups'), 'a file cannot hold folders');
+  const env = environment(dir);
+  delete env.PT_TEST_PATHS; // the real warning path, with a stubbed dialog
+  const app = await _electron.launch({ args: [root], env });
+  await app.firstWindow();
+  await app.evaluate(({ dialog }) => {
+    globalThis.answer = 1; // Abbrechen
+    dialog.showMessageBox = async () => ({ response: globalThis.answer });
+  });
+  const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+  try {
+    const reopened = app.waitForEvent('window', { timeout: 15000 });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+    await expect((await reopened).locator('#title')).toHaveText('Projekte');
+    expect(await windows()).toBe(1);
+    await app.evaluate(({ app }) => app.emit('second-instance'));
+    expect(await windows()).toBe(1);
+  } finally {
+    await app.evaluate(() => (globalThis.answer = 0)).catch(() => {}); // Trotzdem beenden
+    await app.close();
+  }
+});
+
 test('200 % Zoom: keine Ansicht scrollt horizontal', async () => {
   const { app, page } = await launch();
   await demo(page);

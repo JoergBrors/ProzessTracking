@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { demoData } from '../../dist/domain/demo.js';
 import { AppService } from '../../dist/service/app-service.js';
-import { listSets, projectDir } from '../../dist/service/backup.js';
+import { listSets, mirrorSet, projectDir } from '../../dist/service/backup.js';
 import { Repository } from '../../dist/service/repository.js';
 import { createSchema, migrate } from '../../dist/service/schema.js';
 import { readBack, verifyXlsx, xlsx } from '../../dist/service/xlsx.js';
-import { tempDir } from './helpers.mjs';
+import { lockFile, tempDir } from './helpers.mjs';
 
 const until = async (condition, ms = 5000) => {
   for (const end = Date.now() + ms; !condition(); await new Promise((r) => setTimeout(r, 20))) if (Date.now() > end) throw Error('timeout');
@@ -120,4 +120,71 @@ test('Prozessabbruch während des Schreibens: Datenbank bleibt konsistent', { ti
     repo.close();
   }
   assert.ok(existsSync(join(dir, 'prozesstracking.db')));
+});
+
+const windows = process.platform === 'win32';
+const leftovers = (dir) => readdirSync(dir).filter((n) => /.(tmp|bak)$|.expired.json$/.test(n));
+
+for (const ext of ['.xlsx', '.ptdb', '.manifest.json']) {
+  test('Zielordner: geöffnete ' + ext + ' lässt den vorherigen Satz gültig', { skip: !windows, timeout: 60000 }, async (t) => {
+    const service = new AppService(tempDir());
+    t.after(() => service.close());
+    const a = service.createDemo('A'), target = tempDir();
+    await service.setMirrorRoot(target);
+    const [before] = listSets(target);
+    const unlock = await lockFile(join(target, readdirSync(target).find((n) => n.endsWith(ext))));
+    try {
+      service.setValue(a, 0, 2, 'Neu');
+      await service.backup(a);
+      assert.match(service.overview().projects[0].mirrorState, /Neuer Versuch/);
+      assert.deepEqual(listSets(target), [before]);
+      assert.equal(before.valid, true);
+    } finally {
+      await unlock();
+    }
+    service.retryMirror();
+    const [after] = listSets(target);
+    assert.equal(after.valid, true);
+    assert.equal(after.manifest.revision, before.manifest.revision + 1);
+    assert.deepEqual(leftovers(target), []);
+  });
+}
+
+test('Zielordner: nach Abbruch mitten im Ersetzen wird der vorherige Satz zurückgeholt', async (t) => {
+  const service = new AppService(tempDir());
+  t.after(() => service.close());
+  const a = service.createDemo('A'), target = tempDir();
+  await service.setMirrorRoot(target);
+  const [before] = listSets(target);
+  const names = readdirSync(target);
+  for (const name of names) copyFileSync(join(target, name), join(target, name + '.bak'));
+  const ptdb = names.find((n) => n.endsWith('.ptdb'));
+  writeFileSync(join(target, ptdb), 'neuer, aber unvollständiger Satz');
+  // The next attempt fails as well; the recovery must have happened before that.
+  mkdirSync(join(target, ptdb + '.tmp', 'x'), { recursive: true });
+  assert.throws(() => mirrorSet(projectDir(service.backupRoot, a), target, 'A', a));
+  assert.deepEqual(listSets(target), [before]);
+  assert.equal(before.valid, true);
+});
+
+test('Rotation: geöffnete alte Sicherung lässt die neue nicht scheitern und wird später entfernt', { skip: !windows, timeout: 60000 }, async (t) => {
+  const service = new AppService(tempDir());
+  t.after(() => service.close());
+  const a = service.createDemo('A');
+  await service.backup(a);
+  const dir = projectDir(service.backupRoot, a);
+  const old = listSets(dir)[0].manifest.files.find((f) => f.name.endsWith('.xlsx')).name;
+  const unlock = await lockFile(join(dir, old));
+  try {
+    service.setValue(a, 0, 2, 'Neu');
+    await service.backup(a);
+    assert.equal(service.overview().projects[0].backupError, null);
+    assert.equal(listSets(dir).length, 1);
+    assert.equal(listSets(dir)[0].valid, true);
+  } finally {
+    await unlock();
+  }
+  await service.backup(a);
+  assert.equal(existsSync(join(dir, old)), false);
+  assert.deepEqual(leftovers(dir), []);
 });

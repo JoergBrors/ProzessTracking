@@ -151,9 +151,14 @@ function createWindow() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
+  let started = false;
+  const showWindow = () => {
+    if (!window) return createWindow();
+    if (window.isMinimized()) window.restore();
+    window.focus();
+  };
   app.on('second-instance', () => {
-    if (window?.isMinimized()) window.restore();
-    window?.focus();
+    if (started) showWindow();
   });
   app.whenReady().then(async () => {
     protocol.handle('app', (request) => {
@@ -183,6 +188,7 @@ else {
     registerIpc(service);
     buildMenu();
     createWindow();
+    started = true;
     setTimeout(() => void service('flush').catch(() => {}), 5_000);
     setInterval(() => void service('flush').catch(() => {}), 10 * 60_000);
 
@@ -193,7 +199,8 @@ else {
         const failed: string[] = await service('flush').catch((e) => [(e as Error).message]);
         if (failed.length && !testDialogs) {
           const r = await dialog.showMessageBox({ type: 'warning', buttons: ['Trotzdem beenden', 'Abbrechen'], defaultId: 1, cancelId: 1, message: 'Sicherung fehlgeschlagen', detail: failed.join('\n') });
-          if (r.response === 1) return;
+          // Closing the last window triggers quitting: after "Abbrechen" there must be a window again.
+          if (r.response === 1) return showWindow();
         }
         await service('close').catch(() => {});
         quitting = true;

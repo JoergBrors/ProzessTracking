@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,4 +16,14 @@ export function tempDir() {
   const dir = mkdtempSync(join(tmpdir(), 'pt-test-'));
   dirs.push(dir);
   return dir;
+}
+
+/** Windows only. Holds a file as Excel does: readable, but not writable, replaceable or deletable. */
+export function lockFile(path) {
+  const script = "$f = [IO.File]::Open($env:PT_LOCK, 'Open', 'Read', 'Read'); 'locked'; [Console]::Out.Flush(); Start-Sleep 60";
+  const child = spawn('powershell', ['-NoProfile', '-Command', script], { env: { ...process.env, PT_LOCK: path }, stdio: ['ignore', 'pipe', 'inherit'] });
+  return new Promise((resolve, reject) => {
+    child.once('exit', () => reject(Error('lock failed: ' + path)));
+    child.stdout.once('data', () => resolve(() => new Promise((done) => { child.once('exit', done); child.kill(); })));
+  });
 }

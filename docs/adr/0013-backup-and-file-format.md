@@ -15,6 +15,9 @@ Das Vollbackup nutzt die Online-Backup-API und enthält Einstellungen ohne Gehei
 
 Mehrere Umbenennungen sind zusammen nicht atomar. Deshalb bekommen Tagesstände eigene, neue Dateinamen; der
 vorherige Satz bleibt unberührt. Beim OneDrive-Ziel mit stabilen Namen entscheidet das Manifest über die Gültigkeit.
+Vor dem Ersetzen wird dort der gültige Satz als `.bak` kopiert und bei Fehlern zurückgespielt, nach einem Abbruch
+beim nächsten Lauf. Die Rotation benennt ein abgelaufenes Manifest zuerst in `.expired.json` um; gesperrte Dateien
+werden später entfernt und lassen die neue Sicherung nicht scheitern.
 
 ## Zeitpunkte und Aufbewahrung
 Spätestens 60 s nach der ersten ungesicherten Änderung (fortlaufende Eingaben verschieben nicht endlos), bei
