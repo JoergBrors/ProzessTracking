@@ -80,10 +80,7 @@ jobs:
           name: crossos-${{ matrix.platform }}-${{ matrix.arch }}
           path: crossos/
       - name: Checksums
-        shell: bash
-        working-directory: build.noindex
-        run: |
-          for f in *.dmg *.exe; do [ -f "$f" ] && shasum -a 256 "$f" >> SHA256SUMS-unsigned-${{ matrix.platform }}-${{ matrix.arch }}.txt || true; done
+        run: node scripts/checksums.mjs build.noindex SHA256SUMS-unsigned-${{ matrix.platform }}-${{ matrix.arch }}.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: unsigned-${{ matrix.platform }}-${{ matrix.arch }}

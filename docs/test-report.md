@@ -1,24 +1,19 @@
 # Testbericht 05.12.2026
-Lokal: macOS (arm64), Node 22.23.5, Electron 45.6.1.
+Lokal: macOS 27 (arm64), Node 22.23.5, Electron 45.6.1. CI: Lauf 47524494518, Commit feca879.
 
 | Prüfung | Ergebnis |
 |---|---|
-| `npm run test:unit` (Domäne, Dienst; in Electron-Node) | 22 von 22 bestanden |
-| `npm run test:e2e` (PoC-Regression + Desktop-End-to-End inkl. axe) | 15 von 15 bestanden |
-| `npm run licenses` | bestanden |
-| `npm audit --omit=dev` | 0 Meldungen |
-| `npm audit` (Entwicklungswerkzeuge) | 12 Meldungen (11 mittel, 1 hoch) über `tar` in electron-builder; kein verfügbarer Fix ohne Bruch |
-| `npm run doctor`, `npm run signing-check` | bestanden, Notarzugang akzeptiert |
-| DMG arm64, Developer ID signiert, Starttest der gepackten App | bestanden |
-| `verify.sh` | Signaturprüfungen bestanden; **Stapling und Gatekeeper nicht bestanden, da nicht notarisiert** |
+| Unit (Domäne, Dienst, Robustheit) lokal | 29 von 29 bestanden |
+| PoC-Regression und End-to-End lokal | 20 bestanden, 1 übersprungen (visueller Vergleich nur in CI) |
+| CI Windows x64 | Tests inkl. visuellem Vergleich, Installer, Starttest, Installations- und Upgrade-Test bestanden |
+| CI macOS arm64 | Tests inkl. visuellem Vergleich, Starttest, Installations- und Upgrade-Test bestanden |
+| CI macOS x64 | nur Build |
+| CI Windows ARM64 | Tests und Starttest bestanden; **stiller Installer kehrte nicht zurück** (Test dort ausgenommen) |
+| CI Wiederherstellung über Betriebssysteme | bestanden (macOS ↔ Windows) |
+| Notarisierung arm64 und x64 (lokal) | akzeptiert, gestapelt, `verify.sh` und Gatekeeper bestanden |
+| Microsoft Excel für macOS | Datei des Export-Codecs geöffnet, Werte korrekt |
+| `npm run licenses` / `npm audit --omit=dev` | bestanden / 0 Meldungen |
+| `npm audit` (Werkzeuge) | 12 Meldungen (11 mittel, 1 hoch) über `tar` in electron-builder |
 
-## CI (PR #4, Commit f4bd0f0)
-| Runner | Ergebnis |
-|---|---|
-| Windows x64 | Unit 21 bestanden, 1 übersprungen (gesperrter Ordner); Browser/End-to-End 15/15; NSIS-Installer gebaut (unsigniert); Starttest der gepackten App bestanden |
-| macOS arm64 | Tests, DMG (unsigniert) und Starttest bestanden |
-| macOS x64 | DMG gebaut; keine Tests, kein Starttest |
-
-Der erste CI-Lauf scheiterte unter Windows, weil die Tests Verzeichnisse mit offener Datenbank löschten (Testfehler, behoben).
-
-Nicht ausgeführt: siehe ❌/🟡 in [soll-ist.md](soll-ist.md).
+Nicht ausgeführt: VoiceOver, Narrator/NVDA, echtes OneDrive, Start auf Intel-Mac, Release-Workflow
+(braucht Merge und Secrets). Stand je Anforderung: [soll-ist.md](soll-ist.md).
