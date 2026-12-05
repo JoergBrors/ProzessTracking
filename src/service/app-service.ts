@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { demoData } from '../domain/demo.js';
@@ -290,7 +291,10 @@ export class AppService {
   restoreMissing(createdAt: unknown) {
     const known = new Set(this.repo.list().map((p) => p.uuid));
     const missing = readUntrusted(this.setFile(join(this.backupRoot, 'full'), createdAt, '.db')).filter((p) => !known.has(p.info.uuid));
-    for (const p of missing) this.created(this.repo.create(p.info.name, p.data, p.info.uuid).uuid);
+    for (const p of missing) {
+      this.repo.restore(p.info, p.data);
+      this.changed(p.info.uuid);
+    }
     return missing.length;
   }
 
@@ -320,8 +324,7 @@ export class AppService {
   exportProject(uuid: unknown, path: string, format: 'xlsx' | 'ptdb') {
     const id = text(uuid, 36);
     const info = this.repo.info(id), data = this.repo.data(id);
-    const tmp = path + '.tmp';
-    rmSync(tmp, { force: true });
+    const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp'; // never an existing file of the user
     try {
       if (format === 'ptdb') writePtdb(tmp, info, data);
       else writeFileSync(tmp, xlsx(excelRows(data)));

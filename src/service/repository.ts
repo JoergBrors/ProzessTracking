@@ -136,6 +136,11 @@ export class Repository {
     return info;
   }
 
+  /** Brings back a project that no longer exists, with its identity, so that repeating a restore adds nothing. */
+  restore(info: ProjectInfo, data: ProjectData): void {
+    transaction(this.db, () => insertProject(this.db, { ...info, lastBackupAt: null, backupRevision: null }, data));
+  }
+
   /** Replaces content but keeps identity; the revision keeps increasing. */
   replace(uuid: string, name: string, data: ProjectData, expectedRevision?: number): ProjectInfo {
     return transaction(this.db, () => {

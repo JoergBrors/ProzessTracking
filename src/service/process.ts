@@ -1,6 +1,7 @@
 // Utility process entry: all database and file work happens here, off the UI thread.
 import { AppService } from './app-service.js';
 import { migrateDataDir } from './datadir.js';
+import { explain } from './errors.js';
 
 const port = process.parentPort;
 let service: AppService | null = null;
@@ -10,7 +11,7 @@ try {
   if (formerDir) migrateDataDir(dataDir!, formerDir);
   service = new AppService(dataDir!);
 } catch (e) {
-  startupError = (e as Error).message;
+  startupError = explain(e);
 }
 
 port.on('message', async ({ data: { id, method, args } }: { data: { id: number; method: string; args: unknown[] } }) => {
@@ -22,6 +23,6 @@ port.on('message', async ({ data: { id, method, args } }: { data: { id: number; 
     if (method === 'close') service = null;
     port.postMessage({ id, result });
   } catch (e) {
-    port.postMessage({ id, error: (e as Error).message });
+    port.postMessage({ id, error: explain(e) });
   }
 });

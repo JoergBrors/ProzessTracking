@@ -59,7 +59,8 @@ function removeExpired(dir: string): void {
     tryCleanup(() => {
       const manifest = JSON.parse(readFileSync(join(dir, name), 'utf8'));
       if (!isManifest(manifest)) return;
-      for (const f of manifest.files) rmSync(join(dir, f.name), { force: true });
+      // A file changed since the backup is no longer ours to delete.
+      for (const f of manifest.files) if (hashOf(join(dir, f.name)) === f.sha256) rmSync(join(dir, f.name));
       rmSync(join(dir, name));
     });
   }
@@ -203,6 +204,19 @@ export function recoverMirror(target: string, stem: string, probe: Probe = () =>
 }
 
 /**
+ * The names a project already has in the target folder. They are kept after a rename, because OneDrive ties the
+ * version history to the file name.
+ */
+function existingStem(target: string, uuid: string): string | null {
+  const suffix = `_${uuid.slice(0, 8)}.manifest.json`;
+  const own = readdirSync(target).filter((n) => n.endsWith(suffix) || n.endsWith(suffix + '.bak'))
+    .map((n) => ({ stem: n.replace(/\.manifest\.json(\.bak)?$/, ''), manifest: readManifest(join(target, n)) }))
+    .filter((c) => c.manifest?.projectUuid === uuid)
+    .sort((a, b) => b.manifest!.createdAt.localeCompare(a.manifest!.createdAt));
+  return own[0]?.stem ?? null;
+}
+
+/**
  * Copies the newest valid local set (the staging copy) into a folder chosen by the user, e.g. a synced OneDrive folder.
  * The names are stable, so the set cannot be swapped atomically: the previous one is copied aside first.
  * Success means "written to the folder", never "synchronised".
@@ -211,7 +225,7 @@ export function mirrorSet(localDir: string, target: string, projectName: string,
   const set = listSets(localDir).find((s) => s.valid);
   if (!set) throw Error('Keine gültige lokale Sicherung vorhanden.');
   if (!existsSync(target)) throw Error('Zielordner ist nicht erreichbar.');
-  const stem = mirrorName(projectName, uuid);
+  const stem = existingStem(target, uuid) ?? mirrorName(projectName, uuid);
   const manifest = join(target, stem + '.manifest.json');
   const previous = recoverMirror(target, stem, probe);
   if (previous && previous.revision! > set.manifest.revision!) {

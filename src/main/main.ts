@@ -16,8 +16,8 @@ let formerDataDir = '';
 const testDataDir = !app.isPackaged ? process.env['PT_DATA_DIR'] : undefined;
 if (testDataDir) app.setPath('userData', testDataDir);
 else if (!app.commandLine.hasSwitch('user-data-dir')) {
-  const local = process.platform === 'win32' ? process.env['LOCALAPPDATA'] : undefined;
-  app.setPath('userData', join(local || app.getPath('appData'), appName));
+  const base = process.platform === 'win32' ? process.env['LOCALAPPDATA'] || join(app.getPath('home'), 'AppData', 'Local') : app.getPath('appData');
+  app.setPath('userData', join(base, appName));
   formerDataDir = join(app.getPath('appData'), debugBuild ? appName : 'prozesstracking');
 }
 mkdirSync(app.getPath('userData'), { recursive: true });
@@ -133,15 +133,18 @@ function buildMenu() {
   const send = (command: string) => () => window?.webContents.send('pt:command', command);
   const views = ['Projekte', 'Dashboard', 'Objekte', 'Prozessvorlage', 'Eingabelayout', 'Sicherungen', 'Einstellungen'];
   const template: MenuItemConstructorOptions[] = [
-    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : [{ label: 'Datei', submenu: [{ role: 'quit' as const }] }]),
-    { role: 'editMenu' },
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : [{ label: 'Datei', submenu: [{ role: 'quit' as const, label: 'Beenden' }] }]),
+    { label: 'Bearbeiten', submenu: [
+      { role: 'undo', label: 'Rückgängig' }, { role: 'redo', label: 'Wiederholen' }, { type: 'separator' },
+      { role: 'cut', label: 'Ausschneiden' }, { role: 'copy', label: 'Kopieren' }, { role: 'paste', label: 'Einfügen' }, { role: 'selectAll', label: 'Alles auswählen' },
+    ] },
     { label: 'Navigation', submenu: [
       ...views.map((label, i) => ({ label, accelerator: 'CmdOrCtrl+' + (i + 1), click: send('view:' + i) })),
       { type: 'separator' as const }, { label: 'Objekt suchen', accelerator: 'CmdOrCtrl+F', click: send('search') },
       { label: 'Jetzt sichern', accelerator: 'CmdOrCtrl+S', click: send('backup') },
     ] },
-    { label: 'Darstellung', submenu: [{ role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' }] },
-    { role: 'windowMenu' },
+    { label: 'Darstellung', submenu: [{ role: 'zoomIn', label: 'Vergrößern' }, { role: 'zoomOut', label: 'Verkleinern' }, { role: 'resetZoom', label: 'Originalgröße' }, { role: 'togglefullscreen', label: 'Vollbild' }] },
+    { label: 'Fenster', submenu: [{ role: 'minimize', label: 'Minimieren' }, { role: 'close', label: 'Schließen' }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -196,6 +199,8 @@ else {
     }
     registerIpc(service);
     buildMenu();
+    // Windows ends the session without 'before-quit': back up what is pending, as far as the time allows.
+    app.on('browser-window-created', (_e, w) => w.on('session-end', () => void service('flush').catch(() => {})));
     createWindow();
     started = true;
     setTimeout(() => void service('flush').catch(() => {}), 5_000);

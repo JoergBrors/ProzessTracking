@@ -39,3 +39,5 @@ fieldset{border:1px solid var(--line);border-radius:.6rem;min-width:0;margin:.6r
 @media(max-width:760px){#shell{grid-template-columns:1fr}nav ul{display:flex;flex-wrap:wrap}nav button{width:auto}.two{grid-template-columns:1fr}.brand{margin-bottom:.5rem}}
 summary{min-height:2rem;line-height:2rem;cursor:pointer}
 nav button{display:flex;align-items:center;gap:.5rem}
+/* Windows high contrast: backgrounds are replaced by system colours, so state needs borders. */
+@media(forced-colors:active){nav button[aria-current=page],button[aria-pressed=true]{border:3px solid Highlight}.pill,.error,#alert:not(:empty){border:1px solid CanvasText}:focus-visible{outline-color:Highlight}}

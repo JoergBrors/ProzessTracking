@@ -7,5 +7,8 @@ export function explain(e: unknown): string {
     return 'Zugriff verweigert. Die Datei ist vermutlich geöffnet (z. B. in Excel) oder wird gerade synchronisiert, oder die Schreibberechtigung fehlt.' + where;
   }
   if (code === 'ENOSPC' || /disk is full/i.test(message)) return 'Der Datenträger ist voll.' + where;
+  if (/unable to open database|readonly database|disk I\/O error/i.test(message)) {
+    return 'Die Datenbank kann nicht geöffnet oder beschrieben werden. Bitte Schreibberechtigung, freien Speicher und Virenschutz prüfen. (' + message + ')';
+  }
   return message;
 }

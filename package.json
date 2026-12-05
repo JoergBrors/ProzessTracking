@@ -1,7 +1,7 @@
 {
   "name": "prozesstracking",
   "productName": "ProzessTracking",
-  "version": "0.9.0",
+  "version": "0.9.0-rc.3",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
@@ -31,5 +31,8 @@
   },
   "main": "dist/main/main.js",
   "description": "Offline-Prozesstracking fuer macOS und Windows",
-  "author": "JoergBrors"
+  "author": "JoergBrors",
+  "overrides": {
+    "tar": "8.1.3"
+  }
 }

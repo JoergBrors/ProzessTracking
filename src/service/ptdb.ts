@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { constants, DatabaseSync } from 'node:sqlite';
@@ -7,6 +7,7 @@ import { checkDatabase, createSchema, SCHEMA_VERSION, TABLES, transaction } from
 import { insertProject, readData, readInfo, type ProjectInfo } from './repository.js';
 
 const MAX_BYTES = 200_000_000;
+const APP_VERSION = String(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version);
 
 /** Builds a new single-project database; never copies the live file. */
 export function writePtdb(path: string, info: ProjectInfo, data: ProjectData): void {
@@ -17,7 +18,7 @@ export function writePtdb(path: string, info: ProjectInfo, data: ProjectData): v
     transaction(db, () => {
       insertProject(db, { ...info, lastBackupAt: null, backupRevision: null }, data);
       const meta = db.prepare('INSERT INTO meta VALUES (?,?)');
-      for (const [k, v] of Object.entries({ project_uuid: info.uuid, revision: String(info.revision), schema_version: String(SCHEMA_VERSION), exported_at: new Date().toISOString() })) meta.run(k, v);
+      for (const [k, v] of Object.entries({ project_uuid: info.uuid, revision: String(info.revision), origin_uuid: info.originUuid ?? '', schema_version: String(SCHEMA_VERSION), app_version: APP_VERSION, exported_at: new Date().toISOString() })) meta.run(k, v);
     });
   } finally {
     db.close();

@@ -2,7 +2,7 @@
 // therefore only on disposable CI runners. usage: migration-smoke.mjs <ProzessTracking.exe>
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { demoData } from '../dist/domain/demo.js';
 import { Repository } from '../dist/service/repository.js';
@@ -26,5 +26,7 @@ assert.ok(existsSync(join(former, 'prozesstracking.db')), 'former database must 
 repo = new Repository(db);
 assert.equal(repo.info(uuid).name, 'Bestand');
 repo.close();
+// The following install test starts from an empty profile.
+for (const dir of [former, current]) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
 console.log('Migration from the roaming profile passed');
 process.exit(0);
