@@ -1,5 +1,5 @@
 # Soll-Ist-Matrix zu Issue #3
-Stand 05.12.2026. ✅ umgesetzt und automatisiert geprüft · 🟡 teilweise (Lücke genannt) · ❌ offen
+Stand 05.12.2026 (RC2). ✅ umgesetzt und automatisiert geprüft · 🟡 teilweise (Lücke genannt) · ❌ offen
 
 ## Architektur und Daten
 | Anforderung | Stand | Nachweis / Lücke |
@@ -11,7 +11,7 @@ Stand 05.12.2026. ✅ umgesetzt und automatisiert geprüft · 🟡 teilweise (L�
 | Trennung UI / Logik / Import-Export / Repository / Backup | ✅ | `src/` |
 | Lockfile, Lizenzprüfung | ✅ | `npm run licenses` |
 | Reproduzierbare Builds | 🟡 | gepinnte Versionen; keine Bit-Reproduzierbarkeit geprüft |
-| SQLite im App-Datenverzeichnis, Transaktionen, Fremdschlüssel | ✅ | `service.test.mjs` |
+| SQLite im App-Datenverzeichnis, Transaktionen, Fremdschlüssel | ✅ | `service.test.mjs`; Windows lokal statt Roaming, Übernahme in CI mit gepackter App |
 | Versionierte Migrationen | ✅ | Mechanik mit Sicherheitskopie und Rollback getestet; es gibt bisher nur Schema 1 |
 | Integritätsprüfung, kein Überschreiben defekter Daten | ✅ | Unit-Test |
 | Single-Instance-Schutz | ✅ | e2e |
@@ -40,8 +40,8 @@ Stand 05.12.2026. ✅ umgesetzt und automatisiert geprüft · 🟡 teilweise (L�
 | Online-Backup-API, temporäre Dateien, Validierung, atomar, Manifest | ✅ | XLSX wird erneut gelesen und verglichen |
 | Zielordner frei wählbar | ✅ | |
 | Rotation heute + 4 Tage, nur eigene Dateien, letzte gültige behalten | ✅ | Test über 7 Tage inkl. Zeitumstellung |
-| Fehler sichtbar melden | ✅ | bleibt über Neustart erhalten |
-| OneDrive: stabile Namen, Zwischenablage, Wiederholung, keine Sync-Behauptung | 🟡 | lokaler Ordner und blockierte Zieldatei getestet; **echtes OneDrive nicht** |
+| Fehler sichtbar melden | ✅ | bleibt über Neustart erhalten; Hinweis auf Dateisperre, Rechte, vollen Datenträger |
+| OneDrive: stabile Namen, Zwischenablage, Wiederholung, keine Sync-Behauptung | 🟡 | Abbruch je Schritt, Sperren, Rechte, neuerer Stand getestet (`recovery.test.mjs`); **echtes OneDrive nicht** |
 | Wiederherstellungsdialog mit Vorschau und Prüfung | ✅ | |
 | Fremde `.ptdb` sicher prüfen; Kopie oder bestätigter Ersatz | ✅ | manipulierte Dateien im Unit-Test |
 | Projekt teilen mit Datenschutzhinweis | ✅ | |
@@ -66,9 +66,9 @@ Stand 05.12.2026. ✅ umgesetzt und automatisiert geprüft · 🟡 teilweise (L�
 | Notarisierung, Stapling, Verifikation | ✅ | arm64 und x64 lokal am 05.12.2026 akzeptiert, `verify.sh` vollständig bestanden |
 | Geschützte Umgebung `release-signing` | 🟡 | angelegt mit Pflicht-Freigabe; **Secrets muss der Eigentümer setzen** |
 | Tag-basierte Releases | 🟡 | Workflow erzeugt nur Entwürfe; läuft erst nach Merge und gesetzten Secrets, noch nie ausgeführt |
-| macOS arm64 und x64 DMG | ✅ | notarisiert; x64 nicht auf Intel-Hardware gestartet |
-| Windows x64 Installer, SHA256, native Runner | ✅ | CI: Tests, Installation, Upgrade |
-| Windows ARM64 | 🟡 | Tests und Start in der CI bestanden; **stiller Installer kehrt nicht zurück, nicht ausgeliefert** |
+| macOS arm64 und x64 DMG | 🟡 | RC1 notarisiert; **für RC2 noch nicht gebaut und notarisiert**; x64 nicht auf Intel-Hardware gestartet |
+| Windows x64 Installer, SHA256, native Runner | ✅ | CI: Tests, Datenübernahme, Installation, Upgrade |
+| Windows ARM64 | 🟡 | Tests, Start und Datenübernahme in der CI bestanden; **stiller Installer läuft ins Zeitlimit, nichts installiert, nicht ausgeliefert** |
 | Windows-Signierung | ❌ | kein Zertifikat; Installer unsigniert |
 
 ## Abnahmepunkte
@@ -77,8 +77,8 @@ Stand 05.12.2026. ✅ umgesetzt und automatisiert geprüft · 🟡 teilweise (L�
 | Zwei Projekte, Neustart, Isolation | ✅ |
 | JSON-Migration und Excel-Roundtrip mit freier Kopf-/Datenzeile, Umbenennen, Layout | ✅ |
 | Regeln identisch zum PoC | ✅ für die Testfälle in `tests/fixtures` |
-| Absturz, voller Datenträger, gesperrter Ordner, Offline, Rotation, defekte Sicherung | 🟡 Absturz per `SIGKILL` geprüft; voller Datenträger nur als `SQLITE_FULL`; gesperrter Ordner nur macOS; echtes Offline-OneDrive offen |
+| Absturz, voller Datenträger, gesperrter Ordner, Offline, Rotation, defekte Sicherung | 🟡 voller Datenträger nur simuliert; Sperren per PowerShell; echtes Offline-OneDrive offen |
 | Wiederherstellung auf anderem OS | ✅ CI tauscht `.ptdb` zwischen macOS und Windows |
 | Tastatur, Kontrast, Zoom, Screenreader, visuell | 🟡 Screenreader offen, sonst automatisiert |
-| Installations-, Start-, Upgrade-Tests | ✅ macOS arm64 und Windows x64; Signaturstatus: macOS notarisiert, Windows unsigniert |
+| Installations-, Start-, Upgrade-Tests | ✅ macOS arm64 und Windows x64 (CI, unsigniert) |
 | Dokumentation | ✅ |
