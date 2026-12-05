@@ -240,7 +240,7 @@ export class AppService {
         this.setError(id, null);
         if (id !== 'full') this.mirror(id);
       } catch (e) {
-        const message = 'Sicherung fehlgeschlagen: ' + explain(e);
+        const message = 'Sicherung fehlgeschlagen: ' + explain(e, this.backupRoot);
         this.setError(id, message);
         throw Error(message);
       }
@@ -257,7 +257,7 @@ export class AppService {
       this.repo.setMeta('mirror:' + uuid, String(this.repo.info(uuid).revision));
       this.setError('mirror:' + uuid, null);
     } catch (e) {
-      this.setError('mirror:' + uuid, 'Zielordner: ' + explain(e) + ' Neuer Versuch folgt.');
+      this.setError('mirror:' + uuid, 'Zielordner: ' + explain(e, this.mirrorRoot ?? undefined) + ' Neuer Versuch folgt.');
     }
   }
 

@@ -199,7 +199,8 @@ test('Hilfe und Einführung: axe hell und dunkel, 200 % Zoom', async () => {
     await expect(page.locator('#chapter-title')).toBeVisible();
     await scan(theme + ' Hilfe');
     await menu(app, 'Einführung starten');
-    await expect(page.getByRole('region', { name: 'Einführung' })).toBeVisible();
+    // The introduction is ready once its heading has the focus; an earlier one may still be on screen until then.
+    await expect(page.locator('#tour-title')).toBeFocused();
     await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
     await scan(theme + ' Einführung');
     await nav(page, 'Sicherungen');
