@@ -12,9 +12,17 @@ const [oldInstaller, newInstaller] = process.argv.slice(2).map((p) => resolve(p)
 const root = mkdtempSync(join(tmpdir(), 'pt-install-'));
 const target = join(root, 'app'), profile = join(root, 'profile');
 const windows = process.platform === 'win32';
+const step = (text) => console.log(new Date().toISOString().slice(11, 19), text);
+// Never hang CI: every external command and the whole run are bounded.
+setTimeout(() => { console.error('install test timed out'); process.exit(1); }, 6 * 60_000).unref();
+/** All app processes must be gone before the installer may replace files. */
+function killAll() {
+  if (windows) spawnSync('taskkill', ['/F', '/T', '/IM', 'ProzessTracking.exe'], { stdio: 'ignore' });
+}
 
 function install(installer) {
-  if (windows) execFileSync(installer, ['/S', '/D=' + target], { windowsVerbatimArguments: true });
+  step('install ' + installer);
+  if (windows) execFileSync(installer, ['/S', '/D=' + target], { windowsVerbatimArguments: true, timeout: 150_000, stdio: 'inherit' });
   else {
     const mount = mkdtempSync(join(root, 'mount-'));
     execFileSync('hdiutil', ['attach', installer, '-nobrowse', '-readonly', '-mountpoint', mount]);
@@ -33,6 +41,7 @@ function install(installer) {
 const binary = () => (windows ? join(target, 'ProzessTracking.exe') : join(target, 'ProzessTracking.app/Contents/MacOS/ProzessTracking'));
 
 async function start() {
+  step('start ' + binary());
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(binary(), ['--user-data-dir=' + profile], { env, stdio: 'ignore' });
@@ -42,7 +51,9 @@ async function start() {
   assert.ok(!exited, 'app exited unexpectedly');
   assert.ok(existsSync(join(profile, 'prozesstracking.db')), 'database missing');
   child.kill();
-  await new Promise((r) => setTimeout(r, 3000));
+  killAll();
+  await new Promise((r) => setTimeout(r, 5000));
+  step('stopped');
 }
 
 install(oldInstaller);
