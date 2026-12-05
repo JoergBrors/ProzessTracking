@@ -1,51 +1,44 @@
-# Testbericht 0.9.0 RC2 (05.12.2026)
-Grundlage: CI-Lauf 47576719027, Commit ebb33d4. Spätere Commits ändern nur Dokumentation; der Lauf zum
-Release-Commit steht in den Notizen des Release-Entwurfs. Lokal zusätzlich: Windows 11 Pro x64.
+# Testbericht 0.9.0-rc.3 (06.12.2026)
+Grundlage: CI-Lauf 47580637735, Commit cd33730. Spätere Commits ändern nur Dokumentation; der Lauf zum
+Release-Commit steht in den Notizen des Release-Entwurfs. Zusätzlich lokal unter Windows 11 Pro x64.
 
-## Ausgeführt (automatisiert, CI)
+## Automatisiert in der CI
 | Prüfung | Windows x64 | Windows ARM64 | macOS arm64 | macOS x64 |
 |---|---|---|---|---|
-| Unit (bestanden / übersprungen) | 44 / 1 | 44 / 1 | 38 / 7 | – |
-| Regression PoC, End-to-End inkl. axe (bestanden / übersprungen) | 22 / 0 | 21 / 1 (visuell) | 22 / 0 | – |
+| Unit (bestanden / übersprungen) | 50 / 1 | 50 / 1 | 44 / 7 | – |
+| Regression, End-to-End, axe, Tastatur, Kontrast, Skalierung | 26 / 0 | 25 / 1 | 26 / 0 | – |
 | Visueller Vergleich | bestanden | – | bestanden | – |
 | Paket bauen | bestanden | bestanden | bestanden | bestanden |
 | Starttest der gepackten App | bestanden | bestanden | bestanden | – |
-| Datenübernahme aus dem Roaming-Profil | bestanden | bestanden | – | – |
-| Installation, Start, Upgrade | bestanden | **fehlgeschlagen** | bestanden | – |
+| Datenübernahme aus dem Roaming-Profil, echter Pfad | bestanden | bestanden | – | – |
+| Installation, Upgrade, echter Datenpfad | bestanden | bestanden | bestanden | – |
+| Deinstallation und Neuinstallation | bestanden | bestanden | – | – |
 
-Wiederherstellung der `.ptdb`-Dateien aus drei Plattformen unter macOS und Windows: bestanden.
+`.ptdb` aus drei Plattformen unter macOS und Windows wiederhergestellt: bestanden. Übersprungen: Windows der
+POSIX-Test „gesperrter Ordner“, macOS die sieben Windows-Tests, ARM64 der visuelle Vergleich.
 
-Übersprungen: unter Windows der POSIX-Test „gesperrter Ordner“; unter macOS die sieben Windows-Tests
-(Dateisperren, `icacls`-Schreibverbot, geöffnete alte Sicherung).
-
-## Fehlerfälle der Sicherung
-| Fall | Nachweis |
+## Seit RC2 gefunden und behoben (jeweils mit Test)
+| Fehler | Test |
 |---|---|
-| Abbruch vor jedem Schritt beim Ersetzen im Zielordner | Kindprozess beendet sich hart; alter oder neuer Satz vollständig |
-| Erneuter Abbruch während der Wiederherstellung | ebenso, je Schritt |
-| Datei beim Ersetzen oder Wiederherstellen gesperrt | nur Windows; `.bak` bleibt, später erfolgreich |
-| Datei nicht lesbar (exklusiv gesperrt) | nur Windows; nichts verändert |
-| Voller Datenträger | **simuliert** (`ENOSPC` je Schritt), kein volles Dateisystem; Datenbank: `SQLITE_FULL` |
-| Fehlende Schreibrechte | Windows `icacls`, macOS `chmod` (lokaler Ordner) |
-| Halb synchronisierter oder beschädigter Satz | nachgestellt durch veränderte Dateien |
-| Neuerer Stand im Zielordner | wird nicht überschrieben |
+| Wiederholtes Wiederherstellen aus dem Vollbackup legte Duplikate mit neuer ID an | `retention.test.mjs` |
+| Umbenennen erzeugte neue Dateinamen im Zielordner | `retention.test.mjs` |
+| Rotation konnte nach einer Sperre inzwischen veränderte Dateien löschen | `retention.test.mjs` |
+| Export entfernte eine vorhandene gleichnamige `.tmp`-Datei | `retention.test.mjs` |
+| App-Version fehlte in `.ptdb` | `retention.test.mjs` |
+| ARM64-Installer hing in der PowerShell-Prüfung | Installationstest ARM64 |
+| Release-Workflow hätte aus `0.9.0-rc.3` den Tag `v0.9.0` gebildet | Ausdruck lokal geprüft; Workflow nie ausgeführt |
 
-Dateisperren wurden mit PowerShell nachgebildet, nicht mit Excel oder OneDrive.
-
-## Instabiler End-to-End-Test
-Unter 8 parallelen Testläufern reproduziert (5 von 172). Ursache: `app.close()` dauerte bis zu 25 s, während die
-App ihr eigenes Ende nach rund 0,2 s erreichte; auch ohne Playwright wächst der Prozessabbau unter Last
-(30 parallel: bis 5,8 s). Mit 120 s Limit schlug nichts fehl. Maßnahme: 2 Testläufer, Timeout unverändert; vier
-Wiederholungen lokal ohne Fehler. Warum der Abbau unter Playwright länger dauert als ohne, ist nicht geklärt.
+## Instabile Tests
+Seit RC2: zwei Playwright-Testläufer (Ursache: langsamer Prozessabbau unter Last). In den CI-Läufen danach trat
+kein Test instabil auf. Warum der Abbau unter Playwright länger dauert als ohne, ist nicht geklärt.
 
 ## Abhängigkeiten
-`npm run licenses` bestanden, `npm audit --omit=dev`: 0. Werkzeuge: 12 Meldungen (11 mittel, 1 hoch, `tar`/`glob`
-unter electron-builder). `npm audit fix` ändert nichts; die Korrektur braucht `tar` 8 (Major). Nicht erzwungen.
+`npm audit --omit=dev`: 0. Werkzeuge: **11 mittlere, keine hohe**. Die hohe Meldung (`tar`) ist durch
+`overrides.tar = 8.1.3` behoben; Paketbau auf allen vier Zielen bestanden. Die 11 verbleibenden stammen aus
+`glob`/`minimatch` über `@electron/asar` 3 in electron-builder (Muster-Verarbeitung beim Bauen mit eigenen
+Dateinamen, nicht Teil der App). Die Korrektur braucht `@electron/asar` 4 in electron-builder.
 
-## Nicht ausgeführt – von Hand zu prüfen
-- Echtes OneDrive inkl. Versionshistorie, Konflikt zweier Geräte, in Excel geöffnete Datei
-- VoiceOver, Narrator, NVDA; vollständige Tastaturbedienung
-- Installation des RC2 auf einem Anwender-PC, Upgrade von RC1 mit vorhandenen Daten
-- Abmelden/Herunterfahren unter Windows bei offener App
-- Start auf Intel-Mac; Release-Workflow (braucht Merge nach `main` und Secrets)
-- macOS-Signierung und Notarisierung für RC2
+## Nicht ausgeführt
+Siehe [Checkliste](abnahme-checkliste.md): OneDrive, Screenreader, echtes Kontrastdesign, mehrere Monitore,
+Abmelden, Intune/FSLogix/AVD, Intel-Mac, Signierung/Notarisierung, Release-Workflow. Voller Datenträger nur simuliert.
+Dateisperren nur mit PowerShell nachgebildet.

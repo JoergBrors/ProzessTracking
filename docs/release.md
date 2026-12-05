@@ -5,6 +5,7 @@ Nichts wird automatisch veröffentlicht.
 - [x] Umgebung `release-signing` (05.12.2026): Pflicht-Freigabe durch den Eigentümer, kein Admin-Bypass, nur `main` und `v*`.
 - [x] Variablen `APPLE_TEAM_ID`, `APPLE_SIGNING_IDENTITY`.
 - [ ] Secrets setzen (selbst ausführen):
+  Ausführlich: [macOS-Signierung](signing-macos.md).
   1. Schlüsselbundverwaltung → *Meine Zertifikate* → „Developer ID Application“ → Exportieren als `.p12` mit starkem
      Passwort, **außerhalb** des Repositorys.
   2. App Store Connect → *Benutzer und Zugriff* → *Integrationen* → Team-API-Key (`.p8`, Key ID, Issuer ID).
@@ -17,7 +18,7 @@ Nichts wird automatisch veröffentlicht.
 Nach dem Merge nach `main`: Tag `vX.Y.Z` pushen oder *Actions → Release (draft only) → Run workflow → draft*.
 Der Signierjob wartet auf deine Freigabe (*Review deployments*). Ergebnis ist ein **Entwurf**; veröffentlicht wird von Hand.
 
-Der Workflow baut unter Windows den x64-Installer und prüft Start, Installation und Upgrade. Er **signiert Windows
+Der Workflow baut unter Windows die Installer für x64 und ARM64 und prüft Start, Installation und Upgrade. Er **signiert Windows
 nicht**: Dafür fehlen Zertifikat und ein Signierschritt in der geschützten Umgebung.
 
 ## Lokal (macOS)

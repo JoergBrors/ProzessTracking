@@ -1,10 +1,11 @@
 # ProzessTracking – NE4 Browser-PoC
 Version 0.8 · 04.12.2026
 
-## Desktop-App (in Entwicklung, 0.9)
+## Desktop-App (Release Candidate 0.9.0-rc.3)
 macOS/Windows, offline, SQLite, mehrere Projekte, automatische Sicherungen. `npm ci && npm start`.
 [Anwenderanleitung](docs/user-guide.md) · [Entwicklung](docs/development.md) · [Architektur](docs/architecture-desktop.md) ·
-[Soll-Ist](docs/soll-ist.md) · [Testbericht](docs/test-report.md) · [Datenschutz](docs/privacy.md) · [Release](docs/release.md).
+[Soll-Ist](docs/soll-ist.md) · [Testbericht](docs/test-report.md) · [Datenschutz](docs/privacy.md) · [Release](docs/release.md) ·
+[Windows-Deployment](docs/windows-deployment.md) · [macOS-Signierung](docs/signing-macos.md) · [Abnahme-Checkliste](docs/abnahme-checkliste.md).
 Noch kein freigegebenes Release.
 
 ## Sofort testen – kein Deployment

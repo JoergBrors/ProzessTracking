@@ -17,6 +17,12 @@ Status: angenommen · 05.12.2026 · Referenz: `JoergBrors/mac-snip`
 
 ## Windows
 Kein Signaturzertifikat bekannt. Installer werden als **unsigniert** gekennzeichnet; SmartScreen warnt.
+x64 und ARM64 je Benutzer ohne Administratorrechte. Nur im ARM64-Installer ersetzt `build-resources/installer.nsh`
+die PowerShell-Prüfung auf eine laufende App durch `tasklist`, weil die Prüfung dort nicht zurückkehrte.
+
+## Abhängigkeiten
+`overrides.tar = 8.1.3` behebt die hohe Meldung in den Build-Werkzeugen. Entfällt, sobald electron-builder selbst
+`tar` 8 verlangt.
 
 ## Offen (Eigentümer)
 Umgebung `release-signing` samt Secrets in diesem Repository anlegen; Windows-Zertifikat entscheiden;

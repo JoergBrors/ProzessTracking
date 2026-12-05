@@ -1,24 +1,23 @@
 # Implementierungsstatus
-Stand 05.12.2026 · Branch `feature/desktop-app` (PR #4, nicht gemergt) · Version 0.9.0 RC2
+Stand 06.12.2026 · Branch `feature/desktop-app` (PR #4, nicht gemergt) · Version 0.9.0-rc.3
 
-Details: [Soll-Ist](docs/soll-ist.md) · [Testbericht](docs/test-report.md)
+[Soll-Ist zu Issue #3](docs/soll-ist.md) · [Testbericht](docs/test-report.md) · [Checkliste](docs/abnahme-checkliste.md)
 
-## Seit RC1
-- App bleibt nach abgebrochenem Beenden bedienbar.
-- Zielordner: vorheriger Satz wird gesichert, geprüft und wiederhergestellt; neuerer Stand wird nicht überschrieben.
-- Geöffnete alte Sicherungen lassen neue Sicherungen nicht mehr scheitern.
-- Windows: Daten in `%LOCALAPPDATA%\ProzessTracking`, Übernahme aus `%APPDATA%\prozesstracking`.
-- Verständliche Meldungen bei gesperrten Dateien, fehlenden Rechten und vollem Datenträger.
-- Release-Workflow prüft Windows-Installer (Start, Installation, Upgrade).
+## Seit RC2
+- Wiederherstellen aus dem Vollbackup ist wiederholbar und behält Projekt-IDs.
+- Zielordner behält Dateinamen nach Umbenennen.
+- Rotation und Export fassen keine fremden oder veränderten Dateien an.
+- App-Version in `.ptdb`.
+- Windows ARM64 installierbar und in der CI geprüft.
+- Deutsche Menüs, Kontrastdesign, Sicherung beim Abmelden, klarere Datenbankmeldungen.
+- `tar` 8.1.3; Release-Workflow verarbeitet Vorabversionen und baut ARM64.
 
 ## Offen
 | Punkt | Braucht |
 |---|---|
-| macOS-DMGs für RC2, signiert und notarisiert | Mac mit Developer ID |
-| Windows-ARM64-Installer (stille Installation läuft ins Zeitlimit, nichts installiert) | ARM64-Gerät zur Analyse |
-| Windows-Signierung | Zertifikat und Signierschritt in geschützter Umgebung |
-| Secrets in `release-signing`, erster Lauf des Release-Workflows | Eigentümer, Merge |
-| Echtes OneDrive, Screenreader, Anwender-Abnahme | manuelle Prüfung |
-| 12 npm-Meldungen in Build-Werkzeugen | electron-builder mit `tar` 8 |
-| Windows-Standardmenüs teils englisch | Umsetzung |
-| Keine Abschlusssicherung beim Abmelden unter Windows | Umsetzung (`session-end`) |
+| macOS-DMGs signiert und notarisiert | Mac des Eigentümers |
+| Secrets, erster Lauf des Release-Workflows | Eigentümer, Merge |
+| Windows-Signierung (Zertifikat und Signierschritt) | Eigentümer |
+| OneDrive, Screenreader, Anwender-Abnahme | manuelle Prüfung |
+| Intune, FSLogix, AVD, mehrere Monitore | Testumgebung |
+| 11 mittlere npm-Meldungen in Build-Werkzeugen | neuere electron-builder-Version |

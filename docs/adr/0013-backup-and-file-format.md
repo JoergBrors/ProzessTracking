@@ -4,6 +4,7 @@ Status: angenommen · 05.12.2026
 ## Format
 `.ptdb` ist eine SQLite-Datei mit genau einem Projekt, `application_id` zur Erkennung, `user_version` als
 Schemaversion und einer Tabelle `meta` (Projekt-UUID, Revision, Herkunft, Zeitpunkt, App-Version).
+Die App-Version gibt es seit 0.9.0-rc.3; Dateien ohne diese Zeile bleiben gültig.
 Erzeugt durch Aufbau einer **neuen** Datei aus einer Lesetransaktion, nie durch Kopieren der aktiven Datei.
 Das Vollbackup nutzt die Online-Backup-API und enthält Einstellungen ohne Geheimnisse.
 
@@ -23,8 +24,13 @@ beim nächsten Lauf. Regeln dafür:
 - Ein neuerer Stand (höhere Revision) im Zielordner wird nicht überschrieben.
 - Ein bereits unvollständiger Satz (z. B. halb synchronisiert) hat keinen schützbaren Stand und wird neu geschrieben.
 
+Im Zielordner behält ein Projekt seine ersten Dateinamen, auch nach dem Umbenennen (Versionshistorie). Die
+Wiederherstellung fehlender Projekte aus dem Vollbackup behält die Projekt-ID und ist damit wiederholbar.
+Archivierte und gelöschte Projekte werden ohne neue Sicherung nicht rotiert.
+
 Die Rotation benennt ein abgelaufenes Manifest zuerst in `.expired.json` um; gesperrte Dateien
-werden später entfernt und lassen die neue Sicherung nicht scheitern.
+werden später entfernt und lassen die neue Sicherung nicht scheitern. Gelöscht wird eine Datei nur, solange ihr
+Hash noch zum Manifest passt.
 
 ## Zeitpunkte und Aufbewahrung
 Spätestens 60 s nach der ersten ungesicherten Änderung (fortlaufende Eingaben verschieben nicht endlos), bei

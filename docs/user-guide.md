@@ -16,6 +16,7 @@ App-Datenverzeichnis auf demselben Datenträger und schützt dann nicht vor dess
 **Tasten:** Strg/Cmd+1…7 Bereiche, Strg/Cmd+F Suche, Strg/Cmd+S sichern.
 
 **Datenort:** Windows `%LOCALAPPDATA%ProzessTracking`, macOS `~/Library/Application Support/ProzessTracking`.
+Ein Projekt behält im Zielordner seine Dateinamen, auch nach dem Umbenennen.
 Daten einer früheren Windows-Testversion werden beim ersten Start übernommen; die alte Kopie unter
 `%APPDATA%prozesstracking` bleibt liegen. Danach nicht mehr mit der alten Version arbeiten.
 
