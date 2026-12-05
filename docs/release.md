@@ -17,6 +17,9 @@ Nichts wird automatisch veröffentlicht.
 Nach dem Merge nach `main`: Tag `vX.Y.Z` pushen oder *Actions → Release (draft only) → Run workflow → draft*.
 Der Signierjob wartet auf deine Freigabe (*Review deployments*). Ergebnis ist ein **Entwurf**; veröffentlicht wird von Hand.
 
+Der Workflow baut unter Windows den x64-Installer und prüft Start, Installation und Upgrade. Er **signiert Windows
+nicht**: Dafür fehlen Zertifikat und ein Signierschritt in der geschützten Umgebung.
+
 ## Lokal (macOS)
 ```sh
 npm run doctor && npm run signing-check
@@ -27,4 +30,6 @@ scripts/release/release-mac.sh arm64   # bzw. x64; lädt zur Notarisierung zu Ap
 - [ ] Installation, Start, Upgrade auf beiden Systemen von Hand
 - [ ] Excel-Export in Microsoft Excel geöffnet
 - [ ] VoiceOver und Narrator/NVDA geprüft
+- [ ] Zielordner mit echtem OneDrive und in Excel geöffneter Datei geprüft
+- [ ] Upgrade von RC1 unter Windows: Projekte nach dem Start vorhanden
 - [ ] Signaturstatus in den Release-Notizen (Windows: unsigniert)

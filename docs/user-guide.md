@@ -15,4 +15,11 @@ App-Datenverzeichnis auf demselben Datenträger und schützt dann nicht vor dess
 
 **Tasten:** Strg/Cmd+1…7 Bereiche, Strg/Cmd+F Suche, Strg/Cmd+S sichern.
 
+**Datenort:** Windows `%LOCALAPPDATA%ProzessTracking`, macOS `~/Library/Application Support/ProzessTracking`.
+Daten einer früheren Windows-Testversion werden beim ersten Start übernommen; die alte Kopie unter
+`%APPDATA%prozesstracking` bleibt liegen. Danach nicht mehr mit der alten Version arbeiten.
+
+**„Zugriff verweigert“:** Datei in Excel schließen, Synchronisierung abwarten, Schreibrechte prüfen. Die App versucht
+den Zielordner beim nächsten Sicherungslauf erneut. Dateien mit Endung `.bak` im Zielordner nicht von Hand löschen.
+
 Siehe auch [Datenschutzgrenzen](privacy.md).

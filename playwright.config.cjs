@@ -5,7 +5,8 @@ module.exports = defineConfig({
   fullyParallel: true,
   // Several Electron instances competing for CPU make process shutdown take many seconds and exceed the test budget.
   workers: 2,
-  reporter: 'list',
+  // In CI, failures also become annotations, which are readable without access to the job log.
+  reporter: process.env.CI ? [['list'], ['github']] : 'list',
   snapshotPathTemplate: 'tests/visual/{platform}-{arg}{ext}',
   use: { timezoneId: 'Europe/Berlin', locale: 'de-DE' },
 });

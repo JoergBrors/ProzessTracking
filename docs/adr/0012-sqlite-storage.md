@@ -18,7 +18,11 @@ Rückfall auf `better-sqlite3`, falls die API sich ändert oder auf Windows Prob
 Die API ist synchron: Datenbankarbeit läuft in einem Utility-Prozess, nicht im UI-nahen Main-Thread.
 
 ## Speicherort und Betrieb
-Eine Datenbank `prozesstracking.db` im App-Datenverzeichnis des OS. WAL, `foreign_keys=ON`, `synchronous=FULL`,
+Eine Datenbank `prozesstracking.db` im lokalen App-Datenverzeichnis: Windows `%LOCALAPPDATA%ProzessTracking`
+(nie im servergespeicherten Roaming-Profil), macOS `~/Library/Application Support/ProzessTracking`.
+Daten aus dem früheren Verzeichnis `%APPDATA%prozesstracking` werden beim ersten Start einmalig **kopiert**
+(Datenbank per `VACUUM INTO`, Standard-Sicherungen als Dateien); die Quelle bleibt unverändert. Eine ältere
+Programmversion arbeitet danach weiter auf der alten Kopie, beide Stände werden nicht zusammengeführt. WAL, `foreign_keys=ON`, `synchronous=FULL`,
 jede bestätigte Änderung eine Transaktion, `quick_check` beim Start, Single-Instance-Lock.
 Migrationen vorwärts über `user_version`, davor eine Sicherung; neuere Schemaversionen werden abgelehnt.
 Bei Fehlern nie neu anlegen oder überschreiben (Befund B3).
