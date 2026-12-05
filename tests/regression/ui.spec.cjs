@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const { test, expect } = require('@playwright/test');
-const { openApp, workbook } = require('./helpers');
+const { openApp, workbook } = require('./helpers.cjs');
 
 const SOURCE = {
   1: ['Kunden-ID', 'Spalte', 'Montagetermin', 'Montage'],

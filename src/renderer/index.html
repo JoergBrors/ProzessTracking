@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ProzessTracking</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Zum Inhalt springen</a>
+<div id="shell">
+  <nav aria-label="Hauptnavigation">
+    <p class="brand">ProzessTracking</p>
+    <ul id="nav"></ul>
+  </nav>
+  <div id="content">
+    <header>
+      <h1 id="title" tabindex="-1">Projekte</h1>
+      <p id="current"></p>
+      <p id="status" role="status">Bereit</p>
+    </header>
+    <div id="alert" role="alert"></div>
+    <main id="main" tabindex="-1"></main>
+  </div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

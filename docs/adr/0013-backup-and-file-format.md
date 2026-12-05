@@ -9,7 +9,7 @@ Das Vollbackup nutzt die Online-Backup-API und enthält Einstellungen ohne Gehei
 
 ## Konsistentes Paar
 1. In einer Lesetransaktion Projekt und Revision lesen; `.ptdb` und `.xlsx` daraus erzeugen.
-2. In temporäre Dateien schreiben, `fsync`, prüfen (`integrity_check`, XLSX erneut lesen).
+2. In temporäre Dateien schreiben, `fsync`, prüfen (`.ptdb` vollständig wieder einlesen, XLSX byteweise vergleichen).
 3. Je Datei atomar umbenennen.
 4. Zuletzt das Manifest (Revision, SHA-256) atomar schreiben. Ohne passendes Manifest ist ein Satz ungültig.
 
@@ -27,7 +27,7 @@ Nur ein vom Benutzer gewählter Ordner als zweites Ziel mit lokaler Zwischenabla
 Angezeigt wird „in Ordner geschrieben“, nie „synchronisiert“. Die aktive Datenbank liegt nie dort.
 
 ## Wiederherstellung und Import
-Fremde Dateien sind nicht vertrauenswürdig: Kopie in ein temporäres Verzeichnis, nur lesend öffnen,
+Fremde Dateien sind nicht vertrauenswürdig: private Kopie in ein temporäres Verzeichnis (beschreibbar wegen WAL-Vollbackups, Schreiben verbietet der Authorizer),
 `defensive`, Authorizer auf Lesen bekannter Tabellen, `trusted_schema=OFF`, Größenlimit, Schema genau prüfen
 (keine Trigger oder Views), danach Werte durch die Domänenvalidierung in die eigene Datenbank schreiben.
 Standard ist eine unabhängige Kopie mit neuer UUID. Ersetzen nur nach Bestätigung und vorheriger Sicherung.

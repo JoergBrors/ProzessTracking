@@ -1,5 +1,5 @@
 # Automatisierte Regressionstests
-Voraussetzung: Node 22.15 oder neuer.
+Voraussetzung: Node 22.15 oder neuer. Zusätzlich `tests/unit` (Domäne, Dienst) und `tests/e2e` (Desktop-App).
 
 ```sh
 npm ci

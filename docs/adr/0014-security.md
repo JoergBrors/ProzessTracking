@@ -12,9 +12,11 @@ Je Anwendungsfall ein Kanal, keine generischen Datei- oder SQL-Kanäle. Absender
 Main-Prozess geprüft. Dateipfade stammen nur aus nativen Dialogen und bleiben im Main-Prozess.
 
 ## Nicht vertrauenswürdige Dateien
-XLSX, JSON und `.ptdb` werden in einem eigenen Prozess mit Größen-, Eintrags- und Zeilenlimits gelesen.
+XLSX wird im sandboxed Renderer gelesen (eigener Prozess ohne Node-Zugriff), JSON und `.ptdb` im Datendienst
+(Utility-Prozess), jeweils mit Größenlimits.
 Keine Formeln, Makros oder externen Verweise ausführen. XML ohne DTD und Entitäten.
-Der eigene Codec wird portiert, damit sich der Export nicht ändert; der XML-Parser ist noch auszuwählen.
+Der Codec der PoC ist portiert und nutzt `DOMParser` des Renderers; keine zusätzliche Abhängigkeit.
+Das Ergebnis wird im Datendienst erneut validiert.
 
 ## Datenschutz
 Keine Netzwerkverbindungen der App, keine Telemetrie, kein Auto-Update im MVP. Keine Zellwerte in Logs.

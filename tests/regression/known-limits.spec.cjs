@@ -1,6 +1,6 @@
 // These tests pin weaknesses of the PoC. See docs/analysis-desktop.md: the desktop app deviates deliberately.
 const { test, expect } = require('@playwright/test');
-const { openApp, workbook } = require('./helpers');
+const { openApp, workbook } = require('./helpers.cjs');
 
 test.beforeEach(async ({ page }) => { await openApp(page); });
 

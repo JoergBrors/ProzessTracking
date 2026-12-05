@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { openApp } = require('./helpers');
+const { openApp } = require('./helpers.cjs');
 const rules = require('../fixtures/rules.json');
 const values = require('../fixtures/values.json');
 

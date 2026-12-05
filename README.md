@@ -1,6 +1,12 @@
 # ProzessTracking – NE4 Browser-PoC
 Version 0.8 · 04.12.2026
 
+## Desktop-App (in Entwicklung, 0.9)
+macOS/Windows, offline, SQLite, mehrere Projekte, automatische Sicherungen. `npm ci && npm start`.
+[Anwenderanleitung](docs/user-guide.md) · [Entwicklung](docs/development.md) · [Architektur](docs/architecture-desktop.md) ·
+[Soll-Ist](docs/soll-ist.md) · [Testbericht](docs/test-report.md) · [Datenschutz](docs/privacy.md) · [Release](docs/release.md).
+Noch kein freigegebenes Release.
+
 ## Sofort testen – kein Deployment
 - [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/main/index.html)
 - [HTML-Datei auf GitHub](https://github.com/JoergBrors/ProzessTracking/blob/main/index.html): über Download raw file herunterladen und lokal in aktuellem Chrome/Edge öffnen. Kein Build, npm, Server, CDN oder Backend.
