@@ -164,12 +164,14 @@ test('visueller Vergleich je Plattform', async () => {
   const { app, page } = await launch();
   await demo(page);
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1200, 800));
+  // The small macOS runner screen limits the window height, which varies by a few pixels: compare the baseline area only.
+  const clip = { x: 0, y: 0, width: 1200, height: process.platform === 'darwin' ? 656 : 800 };
   for (const theme of ['light', 'dark']) {
     await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
     for (const view of ['Dashboard', 'Objekte', 'Prozessvorlage', 'Eingabelayout']) {
       await nav(page, view);
       await expect(page.locator('#title')).toHaveText(view);
-      await expect(page).toHaveScreenshot(`${theme}-${view}.png`, { mask: [page.locator('#status')], maxDiffPixelRatio: 0.01 });
+      await expect(page).toHaveScreenshot(`${theme}-${view}.png`, { mask: [page.locator('#status')], maxDiffPixelRatio: 0.01, clip });
     }
   }
   await app.close();

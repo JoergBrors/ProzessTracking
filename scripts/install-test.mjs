@@ -29,6 +29,10 @@ function install(installer) {
       // Annotations are readable without access to the job log.
       const tasks = spawnSync('tasklist', ['/V', '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).stdout.split(String.fromCharCode(10))
         .filter((l) => /prozess|setup|.tmp|nsis|un_|elevate|werfault|consent/i.test(l)).map((l) => l.trim()).join(' || ');
+      const script = "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'powershell|setup|cmd|nsis|Un_' } | ForEach-Object { $_.Name + ' <- ' + $_.ParentProcessId + ': ' + $_.CommandLine }";
+      const lines = spawnSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 90_000 }).stdout;
+      console.log('process command lines:', lines);
+      console.log(`::warning title=Installer processes::${String(lines).replaceAll(String.fromCharCode(13), '').replaceAll(String.fromCharCode(10), ' || ').slice(0, 3000)}`);
       console.log(`::warning title=Installer::${e.code ?? e.status}; app installed: ${existsSync(join(target, 'ProzessTracking.exe'))}; processes: ${tasks}`);
       throw e;
     }
