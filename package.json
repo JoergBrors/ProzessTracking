@@ -1,7 +1,7 @@
 {
   "name": "prozesstracking",
   "productName": "ProzessTracking",
-  "version": "0.9.0-rc.3",
+  "version": "0.9.0-rc.4",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
@@ -14,6 +14,8 @@
     "test:e2e": "npm run build && playwright test",
     "test": "npm run test:unit && npm run test:e2e",
     "licenses": "node scripts/licenses.mjs",
+    "help:screenshots": "npm run build && node scripts/help-screenshots.cjs && npm run build",
+    "handbook": "npm run build && node scripts/handbook.mjs",
     "perf": "npm run build && node scripts/node.mjs scripts/perf.mjs",
     "pack:mac": "scripts/release/package-mac.sh unsigned",
     "pack:win": "npm run build && electron-builder --win --publish never",

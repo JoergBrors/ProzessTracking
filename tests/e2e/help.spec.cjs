@@ -1,0 +1,228 @@
+// Integrated help, explanations, demo projects, guided introduction and former backup folders.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { test, expect, _electron } = require('@playwright/test');
+const { AxeBuilder } = require('@axe-core/playwright');
+
+const root = path.resolve(__dirname, '../..');
+async function launch(paths = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-e2e-'));
+  const resolved = Object.fromEntries(Object.entries(paths).map(([k, v]) => [k, path.join(dir, v)]));
+  const env = { ...process.env, PT_DATA_DIR: path.join(dir, 'data'), PT_TEST_PATHS: JSON.stringify(resolved) };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app = await _electron.launch({ args: [root], env });
+  const page = await app.firstWindow();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('dialog', (d) => d.accept());
+  await expect(page.locator('#title')).toHaveText('Projekte');
+  return { dir, app, page, errors, paths: resolved };
+}
+const nav = (page, name) => page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name }).click();
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const menu = (app, label) => app.evaluate(({ Menu }, wanted) => {
+  const item = Menu.getApplicationMenu().items.flatMap((i) => i.submenu?.items ?? []).find((i) => i.label === wanted);
+  item.click();
+  return item.accelerator ?? null;
+}, label);
+
+test('Hilfe: Kapitel, Suche, alle Bilder laden offline, F1 öffnet das passende Kapitel', async () => {
+  const { app, page, errors } = await launch();
+  await nav(page, 'Hilfe & Anleitung');
+  const chapters = page.getByRole('navigation', { name: 'Kapitel' }).getByRole('button');
+  const names = await chapters.allTextContents();
+  for (const name of ['Erste Schritte', 'Excel-Import', 'Prozessvorlage', 'Terminregeln', 'Eingabelayout', 'Objekte bearbeiten', 'Dashboard',
+    'Datensicherung und Aufbewahrung', 'Projekt weitergeben', 'Wiederherstellung', 'Fehlerbehebung', 'Schnellstart', 'Häufige Fragen']) expect(names).toContain(name);
+  let pictures = 0;
+  for (const name of names) {
+    await chapters.filter({ hasText: name }).first().click();
+    await expect(page.locator('#chapter-title')).toHaveText(name);
+    for (const image of await page.locator('.article img').all()) {
+      await expect.poll(() => image.evaluate((i) => i.complete && i.naturalWidth > 200), name).toBe(true);
+      expect((await image.getAttribute('alt')).length).toBeGreaterThan(10);
+      pictures++;
+    }
+  }
+  expect(pictures).toBe(14);
+
+  await page.getByLabel('Hilfe durchsuchen').fill('führende Nullen');
+  await expect(chapters).toHaveCount(1);
+  await expect(page.locator('#chapter-title')).toHaveText('Excel-Import');
+  await page.getByLabel('Hilfe durchsuchen').fill('gibtesnicht');
+  await expect(page.getByText('Nichts gefunden')).toBeVisible();
+
+  await nav(page, 'Einstellungen');
+  expect(await menu(app, 'Hilfe zu dieser Ansicht')).toBe('F1');
+  await expect(page.locator('#chapter-title')).toHaveText('Darstellung und Tastatur');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Erklärungen: Maus, Tastatur, Esc und „Mehr erfahren“', async () => {
+  const { app, page } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await nav(page, 'Prozessvorlage');
+  const mark = button(page, '? Erklärung: Pflichtschritt').or(page.getByRole('button', { name: 'Erklärung: Pflichtschritt' }));
+  await mark.focus();
+  await page.keyboard.press('Enter');
+  const box = page.getByRole('note');
+  await expect(box).toContainText('Für den Projektabschluss erforderlich');
+  await expect(mark).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(mark).toBeFocused();
+
+  await mark.hover();
+  await expect(box).toBeVisible();
+  await page.locator('#title').hover();
+  await expect(box).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Erklärung: Terminregel' }).first().click();
+  await button(page, 'Mehr erfahren').click();
+  await expect(page.locator('#chapter-title')).toHaveText('Terminregeln');
+  await app.close();
+});
+
+test('Demoprojekte anlegen und zurücksetzen, Übungsimport der Musterarbeitsmappe', async () => {
+  const { app, page, errors } = await launch({ practice: 'muster.xlsx' });
+  await button(page, 'Demo A anlegen').click();
+  await expect(page.locator('#current')).toContainText('Demo A');
+  await nav(page, 'Projekte');
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.getByText('50 von 50 Objekten')).toBeVisible();
+  await page.getByLabel('Statusfilter').selectOption('Blockiert');
+  await expect(page.getByText(/^\d+ von 50 Objekten$/)).not.toHaveText('0 von 50 Objekten');
+  await page.getByLabel('Statusfilter').selectOption('');
+  await page.getByLabel('Straße', { exact: true }).fill('Geändert');
+  await page.getByLabel('Straße', { exact: true }).press('Tab');
+  await expect(page.locator('#status')).toContainText('Gespeichert');
+  await nav(page, 'Projekte');
+  await page.locator('[data-project="Demo B – NE4-Ausbau"]').getByRole('button', { name: 'Demo zurücksetzen …' }).click();
+  await expect(page.locator('#status')).toContainText('Zurückgesetzt');
+  await page.getByRole('button', { name: 'Demo B – NE4-Ausbau öffnen' }).click();
+  await expect(page.getByLabel('Straße', { exact: true })).toHaveValue('Lindenstraße');
+
+  await nav(page, 'Projekte');
+  await button(page, 'Übungsimport (Demo C)').click();
+  await page.getByLabel('Tabellenblatt').selectOption({ label: 'Ausbauliste' });
+  for (const [label, value] of [['Kopfzeile (0 = keine)', '3'], ['Unterkopfzeile (0 = keine)', '4'], ['Erste Datenzeile', '6']]) {
+    await page.getByLabel(label, { exact: true }).fill(value);
+    await page.getByLabel(label, { exact: true }).press('Tab');
+  }
+  await page.getByLabel('Ausbau / Montage als Prozessschritt', { exact: true }).check();
+  await button(page, 'Importieren …').click();
+  await expect(page.getByText('12 von 12 Objekten')).toBeVisible();
+  await expect(page.getByLabel('Kunden-ID', { exact: true })).toHaveValue('004700');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Einführung: neun Schritte, überspringen, abbrechen, erneut starten, eigene Projekte unverändert', async () => {
+  const { app, page, errors } = await launch();
+  await page.getByLabel('Projektname').fill('Produktiv');
+  await button(page, 'NE4-Demo anlegen').click();
+  await page.getByLabel('Ort', { exact: true }).fill('Echtort');
+  await page.getByLabel('Ort', { exact: true }).press('Tab');
+  await expect(page.locator('#status')).toContainText('Gespeichert');
+  await menu(app, 'Einführung starten');
+  const tour = page.getByRole('region', { name: 'Einführung' });
+  await expect(tour).toContainText('Einführung 1 von 9');
+  await expect(page.locator('#current')).toContainText('Einführung (Demo)');
+  await tour.getByRole('button', { name: 'Weiter' }).click();
+  await tour.getByRole('button', { name: 'Schritt überspringen' }).click();
+  await expect(tour).toContainText('Einführung 3 von 9');
+  await tour.getByRole('button', { name: 'Zurück' }).click();
+  await expect(tour).toContainText('Einführung 2 von 9');
+  await tour.getByRole('button', { name: 'Einführung abbrechen' }).click();
+  await expect(tour).toHaveCount(0);
+
+  await menu(app, 'Einführung starten');
+  for (let step = 1; step < 9; step++) {
+    await expect(tour).toContainText(`Einführung ${step} von 9`);
+    await tour.getByRole('button', { name: 'Weiter' }).click();
+  }
+  await tour.getByRole('button', { name: 'Einführung beenden' }).click();
+  await expect(tour).toHaveCount(0);
+  await nav(page, 'Projekte');
+  await expect(page.locator('[data-project="Einführung (Demo)"]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Produktiv öffnen' }).click();
+  await expect(page.getByLabel('Ort', { exact: true })).toHaveValue('Echtort');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('früherer Sicherungsordner: sichtbar, wiederherstellbar, gelöschtes Projekt endgültig entfernbar', async () => {
+  const { app, page, errors, paths } = await launch({ backupRoot: 'neu' });
+  await button(page, 'NE4-Demo anlegen').click();
+  await nav(page, 'Sicherungen');
+  await button(page, 'Jetzt sichern').click();
+  await expect(page.locator('#status')).toContainText('Sicherung erstellt');
+  fs.mkdirSync(paths.backupRoot);
+  await nav(page, 'Einstellungen');
+  await button(page, 'Ordner wählen …').first().click();
+  await expect(page.locator('#status')).toContainText('Gespeichert');
+  await nav(page, 'Sicherungen');
+  const roots = page.getByRole('region', { name: 'Sicherungsordner' });
+  await expect(roots).toContainText('früher, nur lesend');
+  const points = page.getByRole('region', { name: 'Sicherungsstände' });
+  const old = points.getByRole('row').filter({ hasText: 'Backups' }).first();
+  await old.getByRole('button', { name: /prüfen/ }).click();
+  await button(page, 'Als unabhängige Kopie importieren').click();
+  await expect(page.locator('#status')).toContainText('Als Kopie importiert');
+
+  await nav(page, 'Projekte');
+  await page.locator('[data-project="NE4-Demo"]').getByRole('button', { name: 'Löschen …' }).click();
+  await expect(page.locator('[data-project="NE4-Demo"]')).toHaveCount(0);
+  await nav(page, 'Sicherungen');
+  await page.getByLabel('Auch in früheren Sicherungsordnern löschen').check();
+  await page.getByRole('button', { name: 'Sicherungen von NE4-Demo endgültig löschen' }).click();
+  await expect(page.locator('#status')).toContainText('Sicherungen gelöscht');
+  await expect(points.getByRole('row').filter({ hasText: 'NE4-Demo (gelöscht)' })).toHaveCount(0);
+  await page.locator('#roots').getByRole('button', { name: 'Aus Liste entfernen' }).click();
+  await expect(roots).not.toContainText('früher');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Hilfe und Einführung: axe hell und dunkel, 200 % Zoom', async () => {
+  const { app, page } = await launch();
+  const scan = async (label) => {
+    const result = await new AxeBuilder({ page }).setLegacyMode(true).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(result.violations.map((v) => label + ': ' + v.id + ' ' + v.nodes[0].target), label).toEqual([]);
+  };
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    await nav(page, 'Hilfe & Anleitung');
+    await expect(page.locator('#chapter-title')).toBeVisible();
+    await scan(theme + ' Hilfe');
+    await menu(app, 'Einführung starten');
+    await expect(page.getByRole('region', { name: 'Einführung' })).toBeVisible();
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    await scan(theme + ' Einführung');
+    await nav(page, 'Sicherungen');
+    await page.getByRole('button', { name: 'Erklärung: Projektwiederherstellung' }).click();
+    await scan(theme + ' Erklärung');
+    await page.keyboard.press('Escape');
+  }
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setContentSize(1280, 800); w.webContents.setZoomFactor(2); });
+  await nav(page, 'Hilfe & Anleitung');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  await app.close();
+});
+
+test('Windows-Abmelden: das session-end-Signal sichert offene Änderungen', async () => {
+  test.skip(process.platform !== 'win32', 'Ereignis gibt es nur unter Windows');
+  const { dir, app, page } = await launch();
+  await button(page, 'NE4-Demo anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const projects = path.join(dir, 'data', 'Backups', 'projects');
+  const count = () => (fs.existsSync(projects) ? fs.readdirSync(projects).flatMap((p) => fs.readdirSync(path.join(projects, p)).filter((f) => f.endsWith('.manifest.json'))).length : 0);
+  expect(count()).toBe(0);
+  // Only the handler is exercised; a real logoff cannot be triggered in a test.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].emit('session-end', {}));
+  await expect.poll(count).toBeGreaterThan(0);
+  await app.close();
+});

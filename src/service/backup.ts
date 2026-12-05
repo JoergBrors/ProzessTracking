@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { todayKey } from '../domain/values.js';
@@ -79,6 +79,36 @@ export function rotate(dir: string, now = new Date()): void {
     tryCleanup(() => renameSync(set.path, set.path.replace(/\.manifest\.json$/, '.expired.json')));
   });
   tryCleanup(() => removeExpired(dir));
+}
+
+/**
+ * Removes every set of one project folder, on explicit request only. Files that were changed since their backup and
+ * files the app did not write stay; their number is returned.
+ */
+export function purgeSets(dir: string): number {
+  if (!existsSync(dir)) return 0;
+  for (const set of listSets(dir)) tryCleanup(() => renameSync(set.path, set.path.replace(/\.manifest\.json$/, '.expired.json')));
+  tryCleanup(() => removeExpired(dir));
+  const left = readdirSync(dir).length;
+  if (!left) tryCleanup(() => rmdirSync(dir));
+  return left;
+}
+
+/** Removes the files of one project from the target folder, on explicit request only. */
+export function purgeMirror(target: string, uuid: string): number {
+  const stem = existingStem(target, uuid);
+  if (!stem) return 0;
+  const manifest = join(target, stem + '.manifest.json');
+  const own = readManifest(manifest);
+  if (!own) return 0;
+  let left = 0;
+  for (const f of own.files) {
+    const path = join(target, f.name);
+    if (hashOf(path) === f.sha256) rmSync(path);
+    else if (existsSync(path)) left++;
+  }
+  rmSync(manifest);
+  return left;
 }
 
 function stamp(now: Date) {

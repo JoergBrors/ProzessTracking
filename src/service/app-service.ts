@@ -7,14 +7,17 @@ import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } f
 import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations } from '../domain/rules.js';
 import { validate } from '../domain/validate.js';
 import { canonical, kindOf, todayKey } from '../domain/values.js';
-import { backupAll, backupProject, listSets, mirrorSet, projectDir } from './backup.js';
+import { DEMOS, practiceSheets, type DemoKey } from '../domain/demos.js';
+import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
 import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
-import { excelRows, xlsx } from './xlsx.js';
+import { excelRows, workbook, xlsx } from './xlsx.js';
 import { Repository } from './repository.js';
 
 const MAX_JSON = 50_000_000; // deliberately above the PoC's 10 MB (finding B4)
 const DEBOUNCE_MS = 45_000;
+const UUID = /^[0-9a-f-]{36}$/;
+const samePath = (a: string, b: string) => (process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
 
 const text = (v: unknown, max = 10_000): string => {
   if (typeof v !== 'string' || v.length > max) throw Error('Ungültige Eingabe.');
@@ -48,7 +51,7 @@ export class AppService {
 
   settings() {
     const theme = this.repo.meta('theme') ?? 'system';
-    return { theme, fontScale: Number(this.repo.meta('font_scale') ?? 100), backupRoot: this.backupRoot, mirrorRoot: this.mirrorRoot };
+    return { theme, fontScale: Number(this.repo.meta('font_scale') ?? 100), backupRoot: this.backupRoot, mirrorRoot: this.mirrorRoot, formerRoots: this.formerRoots() };
   }
   setAppearance(theme: unknown, fontScale: unknown) {
     if (!['system', 'light', 'dark'].includes(theme as string) || ![100, 125, 150].includes(fontScale as number)) throw Error('Ungültige Eingabe.');
@@ -75,6 +78,7 @@ export class AppService {
         }
         return {
           ...info,
+          demo: this.repo.meta('demo:' + info.uuid) || null,
           objects: data.rows.length,
           progress: m.length ? Math.round(m.reduce((a, x) => a + x.progress, 0) / m.length) : 0,
           openSteps, blockedSteps, overdue,
@@ -99,6 +103,34 @@ export class AppService {
 
   createDemo(name: unknown) { return this.created(this.repo.create(text(name), demoData()).uuid); }
 
+  private demo(key: unknown) {
+    const demo = DEMOS[key as DemoKey];
+    if (!demo) throw Error('Unbekanntes Demoprojekt.');
+    return demo;
+  }
+
+  /** A marked demo project can later be reset; nothing else can. */
+  createExample(key: unknown) {
+    const demo = this.demo(key);
+    const uuid = this.repo.create(demo.name, demo.data(todayKey())).uuid;
+    this.repo.setMeta('demo:' + uuid, key as string);
+    return this.created(uuid);
+  }
+
+  async resetExample(uuid: unknown) {
+    const id = text(uuid, 36);
+    const key = this.repo.meta('demo:' + id);
+    if (!key) throw Error('Nur Demoprojekte können zurückgesetzt werden.');
+    const demo = this.demo(key);
+    await this.backup(id);
+    this.repo.replace(id, demo.name, demo.data(todayKey()));
+    this.changed(id);
+  }
+
+  /** The practice workbook for the Excel import, as bytes. */
+  practiceWorkbook(): Uint8Array { return workbook(practiceSheets(todayKey())); }
+  savePracticeWorkbook(path: string) { writeFileSync(path, this.practiceWorkbook()); }
+
   importJson(path: string, name: unknown) {
     if (statSync(path).size > MAX_JSON) throw Error('Backup zu groß (max. 50 MB).');
     let data: ProjectData;
@@ -120,6 +152,8 @@ export class AppService {
     await this.backup(id);
     this.cancel(id);
     this.repo.remove(id);
+    // Only deletions recorded here are ever cleaned up: a shared backup folder may hold other computers' projects.
+    this.repo.setMeta('deleted:' + id, new Date().toISOString());
     this.setError(id, null);
     this.changed();
   }
@@ -245,6 +279,7 @@ export class AppService {
   /** On project switch, quit and periodically: backs up what changed and creates the daily restore point. */
   async flush(): Promise<string[]> {
     this.retryMirror();
+    this.applyRetention();
     const today = todayKey();
     const stale = (at: string | null) => !at || todayKey(new Date(at)) !== today;
     const keys = this.repo.list()
@@ -256,22 +291,99 @@ export class AppService {
     return failed;
   }
 
+  /** Folders used before. They are only read, never written or cleaned up. */
+  formerRoots(): string[] {
+    try {
+      const list = JSON.parse(this.repo.meta('backup_roots') || '[]');
+      return Array.isArray(list) ? list.filter((p) => typeof p === 'string' && !samePath(p, this.backupRoot)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveFormerRoots(roots: string[], current = this.backupRoot) {
+    const unique = roots.filter((p, i) => !samePath(p, current) && roots.findIndex((q) => samePath(p, q)) === i);
+    this.repo.setMeta('backup_roots', JSON.stringify(unique));
+  }
+
+  private useRoot(path: string) {
+    const next = resolve(path), former = [this.backupRoot, ...this.formerRoots()];
+    this.repo.setMeta('backup_root', next);
+    this.saveFormerRoots(former, next);
+  }
+
   async setBackupRoot(path: string) {
-    this.repo.setMeta('backup_root', resolve(path));
+    this.useRoot(path);
     for (const p of this.repo.list()) await this.backup(p.uuid).catch(() => {});
     await this.backup('full').catch(() => {});
   }
 
-  /** Restore points of all projects, including deleted ones. */
+  /** Makes an existing backup folder, e.g. from another installation, visible for restoring. */
+  addBackupRoot(path: string) {
+    const root = resolve(path);
+    if (!existsSync(join(root, 'projects')) && !existsSync(join(root, 'full'))) {
+      throw Error('In diesem Ordner liegen keine ProzessTracking-Sicherungen (Unterordner "projects" oder "full").');
+    }
+    this.saveFormerRoots([...this.formerRoots(), root]);
+    this.changed();
+  }
+
+  /** Forgets the folder. No file is deleted. */
+  removeBackupRoot(path: unknown) {
+    const root = text(path, 4000);
+    this.saveFormerRoots(this.formerRoots().filter((p) => !samePath(p, root)));
+    this.changed();
+  }
+
+  private knownRoot(root: unknown): string {
+    if (root === undefined || root === null) return this.backupRoot;
+    const found = [this.backupRoot, ...this.formerRoots()].find((p) => samePath(p, text(root, 4000)));
+    if (!found) throw Error('Unbekannter Sicherungsordner.');
+    return found;
+  }
+
+  /** Restore points of all projects and all known folders, including deleted projects. */
   restorePoints() {
-    const dir = join(this.backupRoot, 'projects');
-    const projects = existsSync(dir) ? readdirSync(dir).filter((n) => /^[0-9a-f-]{36}$/.test(n)) : [];
-    const known = new Set(this.repo.list().map((p) => p.uuid));
-    const points = projects.flatMap((uuid) => listSets(join(dir, uuid)).map((s) => ({
-      uuid, deleted: !known.has(uuid), createdAt: s.manifest.createdAt, revision: s.manifest.revision, projectName: s.manifest.projectName, valid: s.valid,
-    })));
-    const full = listSets(join(this.backupRoot, 'full')).map((s) => ({ createdAt: s.manifest.createdAt, valid: s.valid }));
-    return { points: points.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), full };
+    const known = new Map(this.repo.list().map((p) => [p.uuid, p]));
+    const roots: { path: string; current: boolean; state: 'erreichbar' | 'nicht erreichbar' | 'beschädigt' }[] = [];
+    const points = new Map<string, any>(), full: any[] = [];
+    for (const [i, root] of [this.backupRoot, ...this.formerRoots()].entries()) {
+      const current = i === 0;
+      let damaged = false;
+      try {
+        // The current default folder does not exist before the first backup.
+        if (!current && !existsSync(root)) throw Error('missing');
+        const dir = join(root, 'projects');
+        for (const uuid of existsSync(dir) ? readdirSync(dir).filter((n) => UUID.test(n)) : []) {
+          const sets = listSets(join(dir, uuid));
+          const newest = sets.find((x) => x.valid);
+          const project = known.get(uuid);
+          for (const set of sets) {
+            damaged ||= !set.valid;
+            const m = set.manifest;
+            // The same set copied to several folders is shown once, with all its locations.
+            const key = [uuid, m.createdAt, m.revision, set.valid, m.files.map((f) => f.sha256).join()].join('|');
+            const seen = points.get(key);
+            if (seen) { seen.locations.push(root); continue; }
+            const idle = project ? !!project.archivedAt : !!this.repo.meta('deleted:' + uuid);
+            points.set(key, {
+              uuid, deleted: !project, archived: !!project?.archivedAt, createdAt: m.createdAt, revision: m.revision, projectName: m.projectName,
+              valid: set.valid, root, current, locations: [root],
+              reserve: current && idle && set === newest && m.day < cutoffDay(new Date()),
+            });
+          }
+        }
+        for (const set of listSets(join(root, 'full'))) {
+          damaged ||= !set.valid;
+          full.push({ createdAt: set.manifest.createdAt, valid: set.valid, root, current });
+        }
+        roots.push({ path: root, current, state: damaged ? 'beschädigt' : 'erreichbar' });
+      } catch {
+        roots.push({ path: root, current, state: 'nicht erreichbar' });
+      }
+    }
+    const newestFirst = (a: any, b: any) => b.createdAt.localeCompare(a.createdAt);
+    return { roots, points: [...points.values()].sort(newestFirst), full: full.sort(newestFirst) };
   }
 
   private setFile(dir: string, createdAt: unknown, ext: string): string {
@@ -281,21 +393,57 @@ export class AppService {
     return join(dir, file.name);
   }
 
-  backupFile(uuid: unknown, createdAt: unknown): string {
+  backupFile(uuid: unknown, createdAt: unknown, root?: unknown): string {
     const id = text(uuid, 36);
-    if (!/^[0-9a-f-]{36}$/.test(id)) throw Error('Ungültige Eingabe.');
-    return this.setFile(projectDir(this.backupRoot, id), createdAt, '.ptdb');
+    if (!UUID.test(id)) throw Error('Ungültige Eingabe.');
+    const dir = projectDir(this.knownRoot(root), id);
+    const path = this.setFile(dir, createdAt, '.ptdb');
+    const manifest = listSets(dir).find((s) => s.manifest.createdAt === createdAt)!.manifest;
+    const { info } = readPtdb(path);
+    if (info.uuid !== id || info.revision !== manifest.revision) throw Error('Sicherung passt nicht zu ihrem Manifest (Projekt oder Revision).');
+    return path;
   }
 
   /** Adds projects from a full backup that no longer exist. Existing projects are never touched. */
-  restoreMissing(createdAt: unknown) {
+  restoreMissing(createdAt: unknown, root?: unknown) {
     const known = new Set(this.repo.list().map((p) => p.uuid));
-    const missing = readUntrusted(this.setFile(join(this.backupRoot, 'full'), createdAt, '.db')).filter((p) => !known.has(p.info.uuid));
+    const missing = readUntrusted(this.setFile(join(this.knownRoot(root), 'full'), createdAt, '.db')).filter((p) => !known.has(p.info.uuid));
     for (const p of missing) {
       this.repo.restore(p.info, p.data);
+      this.repo.setMeta('deleted:' + p.info.uuid, '');
       this.changed(p.info.uuid);
     }
     return missing.length;
+  }
+
+  /**
+   * Archived and deleted projects get no daily backups, so their old generations are removed here: the newest valid
+   * set always stays. Active projects are rotated after each successful backup. Former folders are never touched.
+   */
+  applyRetention(now = new Date()) {
+    const dir = join(this.backupRoot, 'projects');
+    if (!existsSync(dir)) return;
+    const known = new Map(this.repo.list().map((p) => [p.uuid, p]));
+    for (const uuid of readdirSync(dir).filter((n) => UUID.test(n))) {
+      const project = known.get(uuid);
+      if (project ? !project.archivedAt : !this.repo.meta('deleted:' + uuid)) continue;
+      try { rotate(join(dir, uuid), now); } catch { /* unreachable: retried by the next run */ }
+    }
+  }
+
+  /**
+   * Irreversibly removes the backups of a deleted project, after explicit confirmation in the interface.
+   * Full backups, manual exports and anything changed by hand are not touched.
+   */
+  purgeDeleted(uuid: unknown, includeFormer: unknown) {
+    const id = text(uuid, 36);
+    if (!UUID.test(id)) throw Error('Ungültige Eingabe.');
+    if (this.repo.list().some((p) => p.uuid === id)) throw Error('Nur Sicherungen gelöschter Projekte können endgültig gelöscht werden.');
+    const roots = includeFormer === true ? [this.backupRoot, ...this.formerRoots()] : [this.backupRoot];
+    let left = 0;
+    for (const root of roots) if (existsSync(root)) left += purgeSets(projectDir(root, id));
+    if (this.mirrorRoot && existsSync(this.mirrorRoot)) left += purgeMirror(this.mirrorRoot, id);
+    return { left, formerKept: includeFormer === true ? 0 : this.formerRoots().filter((r) => existsSync(projectDir(r, id))).length };
   }
 
   preview(path: string) {
@@ -337,15 +485,18 @@ export class AppService {
   }
 
   /** Restores settings only. Folders are taken over only if they exist on this computer. */
-  restoreSettings(createdAt: unknown): string[] {
-    const meta = readMeta(this.setFile(join(this.backupRoot, 'full'), createdAt, '.db'));
+  restoreSettings(createdAt: unknown, root?: unknown): string[] {
+    const meta = readMeta(this.setFile(join(this.knownRoot(root), 'full'), createdAt, '.db'));
     const skipped: string[] = [];
     const theme = meta.get('theme'), scale = Number(meta.get('font_scale') ?? 100);
     if (theme) this.setAppearance(theme, scale);
     for (const [key, label] of [['backup_root', 'Sicherungsordner'], ['mirror_root', 'Zielordner']] as const) {
       const path = meta.get(key);
       if (!path) continue;
-      if (existsSync(path) && statSync(path).isDirectory()) this.repo.setMeta(key, path);
+      if (existsSync(path) && statSync(path).isDirectory()) {
+        if (key === 'backup_root') this.useRoot(path);
+        else this.repo.setMeta(key, path);
+      }
       else skipped.push(label + ' nicht vorhanden: ' + path);
     }
     this.changed();

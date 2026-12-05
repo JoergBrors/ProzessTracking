@@ -1,5 +1,7 @@
 import { openProject, pt, reload, run, state } from './context.js';
 import { atField, button, field, h } from './dom.js';
+import { startTour, tip } from './help.js';
+import { TOUR_PROJECT } from './help-content.js';
 import { importPanel } from './view-import.js';
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString('de-DE') : 'noch nie');
@@ -28,7 +30,17 @@ export async function projectsView(root: HTMLElement) {
     h('div', { className: 'toolbar' }, field('Projektname', name),
       button('Excel importieren …', () => importPanel(importArea, named, created), { className: 'primary' }),
       button('Browser-Backup (JSON) übernehmen …', () => run(async () => created(await pt['importJson']!(named())))),
-      button('NE4-Demo anlegen', () => run(async () => created(await pt['createDemo']!(name.value.trim() || 'NE4-Demo')))))), importArea);
+      button('NE4-Demo anlegen', () => run(async () => created(await pt['createDemo']!(name.value.trim() || 'NE4-Demo'))))),
+    h('h3', {}, 'Üben mit erfundenen Daten'),
+    h('div', { className: 'toolbar', id: 'demos' },
+      button('Einführung starten', () => startTour()),
+      button('Demo A anlegen', () => run(async () => created(await pt['createExample']!('a')))),
+      button('Demo B anlegen', () => run(async () => created(await pt['createExample']!('b')))),
+      button('Übungsimport (Demo C)', () => run(async () => {
+        const bytes = await pt['practiceWorkbook']!();
+        importPanel(importArea, () => name.value.trim() || 'Demo C – Übungsimport', created, new File([bytes], 'Musterarbeitsmappe.xlsx'));
+      })),
+      button('Musterarbeitsmappe speichern …', () => run(async () => { await pt['savePracticeWorkbook']!(); })))), importArea);
 
   const showArchived = h('input', { type: 'checkbox' });
   const list = h('div');
@@ -44,6 +56,10 @@ export async function projectsView(root: HTMLElement) {
         h('div', { className: 'toolbar' },
           button('Öffnen', () => switchTo(p.uuid), { className: 'primary', 'aria-label': p.name + ' öffnen' }),
           newName, button('Umbenennen', renameIt),
+          p.demo && p.name !== TOUR_PROJECT ? button('Demo zurücksetzen …', () => {
+            if (!confirm(`„${p.name}“ auf den Ausgangszustand zurücksetzen? Der jetzige Stand wird vorher gesichert.`)) return;
+            return act(async () => { await pt['resetExample']!(p.uuid); if (state.open?.uuid === p.uuid) await openProject(p.uuid); }, 'Zurückgesetzt');
+          }) : null,
           button('Duplizieren', () => act(() => pt['duplicate']!(p.uuid), 'Dupliziert')),
           button(p.archivedAt ? 'Reaktivieren' : 'Archivieren', () => act(() => pt['archive']!(p.uuid, !p.archivedAt), 'Gespeichert')),
           button('Löschen …', () => {

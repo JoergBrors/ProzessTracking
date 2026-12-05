@@ -41,3 +41,18 @@ summary{min-height:2rem;line-height:2rem;cursor:pointer}
 nav button{display:flex;align-items:center;gap:.5rem}
 /* Windows high contrast: backgrounds are replaced by system colours, so state needs borders. */
 @media(forced-colors:active){nav button[aria-current=page],button[aria-pressed=true]{border:3px solid Highlight}.pill,.error,#alert:not(:empty){border:1px solid CanvasText}:focus-visible{outline-color:Highlight}}
+/* explanations and help */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.tipped{display:flex;gap:.25rem;align-items:flex-end;min-width:0}.tipped>.field{flex:1}
+button.tip{min-height:1.7rem;width:1.7rem;border-radius:50%;padding:0;line-height:1;color:var(--accent)}
+.tip-wrap{display:inline-block}.tipped>.tip-wrap{margin-bottom:.35rem}
+.tip-box{position:fixed;z-index:10;left:1rem;right:1rem;bottom:1rem;margin:0 auto;max-width:32rem;max-height:60vh;overflow:auto;background:var(--surface);color:var(--text);border:2px solid var(--accent);border-radius:.7rem;padding:.8rem;box-shadow:0 .4rem 1.5rem rgb(0 0 0/35%);font-weight:400;text-align:left}
+.tip-box p{margin:.3rem 0 .6rem}
+#tour section{border:2px solid var(--accent)}
+.help{display:grid;grid-template-columns:minmax(0,14rem) minmax(0,1fr);gap:.8rem;align-items:start}.help>nav{background:transparent;color:var(--text);padding:0}
+.chapters{list-style:none;margin:.8rem 0;padding:0;display:grid;gap:.2rem}.chapters button{width:100%;justify-content:flex-start;background:var(--surface);color:var(--text);border-color:var(--line)}
+.chapters button[aria-current=true]{background:var(--accent);color:var(--on-accent)}
+.article{overflow-wrap:anywhere}.article figure{margin:1rem 0}.article img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:.5rem}.article dt{font-weight:700;margin-top:.5rem}
+@media(max-width:900px){.help{grid-template-columns:1fr}}
+@media(forced-colors:active){.chapters button[aria-current=true]{border:3px solid Highlight}.tip-box{border:2px solid CanvasText}}
+.terms{display:inline-flex;flex-wrap:wrap;gap:.9rem;align-items:center;color:var(--muted)}

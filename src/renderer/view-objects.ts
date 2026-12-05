@@ -4,6 +4,7 @@ import { excelPosition, layoutFields } from '../domain/schema-ops.js';
 import { canonical, dateKey, kindOf, numberValue, stepStatus, validValue } from '../domain/values.js';
 import { pt, reload, run, state, status } from './context.js';
 import { atField, button, field, h, pill, select, table } from './dom.js';
+import { tip, tipped } from './help.js';
 
 let selected = 0;
 let query = '';
@@ -23,7 +24,7 @@ export function dashboardView(root: HTMLElement) {
     const blocked = data.rows.filter((r) => stepStatus(t, r[t.col]) !== 'Erledigt' && missingReasons(data, r, t).length).length;
     return [data.headers[t.col]!, done, data.rows.length - done, blocked];
   });
-  root.append(h('section', {}, h('h2', {}, 'Je Prozessschritt'), table(['Schritt', 'Erledigt', 'Offen', 'Gesperrt'], rows, 'Prozessschritte')));
+  root.append(h('section', {}, h('p', {}, 'Blockiert ', tip('blocked'), ' · Überfällig ', tip('overdue')), h('h2', {}, 'Je Prozessschritt'), table(['Schritt', 'Erledigt', 'Offen', 'Gesperrt'], rows, 'Prozessschritte')));
 }
 
 export function objectsView(root: HTMLElement) {
@@ -92,7 +93,7 @@ export function objectsView(root: HTMLElement) {
       if (step) {
         const missing = missingReasons(data, r, step);
         notes.push(h('div', {}, pill(stepStatus(step, value)), ' ', h('span', { className: 'muted' }, step.required ? 'Pflichtfeld' : 'Optional')));
-        if (missing.length) notes.push(h('div', { className: 'muted' }, 'Voraussetzung: ' + missing.join(' · ')));
+        if (missing.length) notes.push(h('div', { className: 'muted' }, 'Voraussetzung: ' + missing.join(' · '), ' ', tip('blocked')));
         if (kind !== 'status' && value && !validValue(kind, value)) notes.push(h('div', { className: 'error' }, 'Importierter Wert: ' + value + ' – bitte korrigieren.'));
       }
       groups.get(group)!.append(h('div', { className: item.width === 'wide' ? 'wide' : '' },
@@ -112,7 +113,7 @@ export function objectsView(root: HTMLElement) {
     })) status('✓ Objekt angelegt');
   };
   root.append(h('section', {}, h('div', { className: 'toolbar' }, field('Objekt suchen', search), field('Statusfilter', states),
-    field('Neue Objekt-ID', newId), field('Anzeigename', newLabel), button('+ Objekt', add))), list, detail);
+    tipped('Neue Objekt-ID', newId, 'objectid'), tipped('Anzeigename', newLabel, 'label'), button('+ Objekt', add))), list, detail);
   draw();
   drawDetail();
 }

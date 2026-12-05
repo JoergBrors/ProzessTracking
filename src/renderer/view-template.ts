@@ -4,6 +4,7 @@ import { validate } from '../domain/validate.js';
 import { kindOf } from '../domain/values.js';
 import { pt, reload, run, state, status } from './context.js';
 import { atField, button, field, h, select, table } from './dom.js';
+import { tip, tipped } from './help.js';
 import { KIND_LABELS, OP_LABELS } from './labels.js';
 
 export function templateView(root: HTMLElement) {
@@ -14,6 +15,7 @@ export function templateView(root: HTMLElement) {
   const newColumn = h('input', { type: 'text' }), newRole = select([['data', 'Stammdatum'], ['step', 'Prozessschritt']], 'data');
   root.append(h('section', {}, h('h2', {}, 'Feldnamen und Spalten'),
     h('div', { className: 'grid' }, ...names.map((input, i) => field('Excel ' + excelPosition(data, i), input))),
+    h('p', { className: 'muted' }, 'Excel-Spaltenposition ', tip('position')),
     h('div', { className: 'toolbar' },
       button('Namen speichern', async () => {
         // Point at the first empty or duplicate name.
@@ -46,7 +48,7 @@ export function templateView(root: HTMLElement) {
         whenDate: when.value === '' ? null : Number(when.value), days: days.value.trim() === '' ? null : Number(days.value) });
       gateReaders.add(read);
       const row = h('div', { className: 'card' }, h('div', { className: 'grid' }, field('Voraussetzung aus Feld', source), field('Prüfung', op), field('Vergleichswert', expected),
-        field('Vergleichsdatum', compare), field('Nur wenn Datum nahe ist', when), field('Kalendertage vorher', days)),
+        tipped('Vergleichsdatum', compare, 'compare'), tipped('Nur wenn Datum nahe ist', when, 'deadline'), field('Kalendertage vorher', days)),
         button('Regel entfernen', () => { gateReaders.delete(read); row.remove(); }));
       gates.append(row);
     };
@@ -76,7 +78,9 @@ export function templateView(root: HTMLElement) {
     }
     await reload();
   }, '✓ Regeln gespeichert');
-  root.append(h('section', {}, h('h2', {}, 'Prozessschritte und Regeln'), ...cards, button('Regeln speichern', save, { className: 'primary' })));
+  root.append(h('section', {}, h('h2', {}, 'Prozessschritte und Regeln'),
+    h('p', { className: 'terms' }, 'Begriffe: ', ...([['Datentyp', 'kind'], ['Pflichtschritt', 'required'], ['Vorgänger', 'deps'], ['Wertregel', 'gate'], ['Terminregel', 'deadline']] as const)
+      .map(([label, key]) => h('span', {}, label, ' ', tip(key)))), ...cards, button('Regeln speichern', save, { className: 'primary' })));
 }
 
 export function layoutView(root: HTMLElement) {
@@ -100,7 +104,7 @@ export function layoutView(root: HTMLElement) {
     }, { 'aria-label': name + ' ' + label, disabled: i + delta < 0 || i + delta >= items.length });
     return [h('span', {}, name, h('br'), h('small', { className: 'muted' }, 'Excel ' + excelPosition(data, item.col))), group, width, h('span', {}, move(-1, 'nach oben'), ' ', move(1, 'nach unten'))];
   });
-  root.append(h('section', {}, h('p', {}, 'Nur die Darstellung wird geändert. Excel-Spalten, Werte und Regeln bleiben unverändert.'),
+  root.append(h('section', {}, h('p', {}, 'Nur die Darstellung wird geändert. Excel-Spalten, Werte und Regeln bleiben unverändert. ', tip('layout')),
     table(['Feld', 'Gruppe', 'Breite', 'Reihenfolge'], rows, 'Eingabelayout'),
     button('Standardlayout wiederherstellen', () => { if (confirm('Individuelles Layout zurücksetzen?')) return save(null); })));
 }

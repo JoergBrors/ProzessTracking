@@ -3,22 +3,25 @@ import { colName } from '../domain/columns.js';
 import { KINDS, type Kind } from '../domain/model.js';
 import { pt, run, showError } from './context.js';
 import { button, field, h, select, table } from './dom.js';
+import { tip, tipped } from './help.js';
 import { KIND_LABELS } from './labels.js';
 import { openWorkbook, type Workbook } from './xlsx-read.js';
 
 const ROLES: [Role, string][] = [['data', 'Stammdatum'], ['id', 'Objekt-ID'], ['label', 'Anzeigename'], ['step', 'Prozessschritt'], ['ignore', 'Ignorieren']];
 
-export function importPanel(root: HTMLElement, name: () => string, done: (uuid: string) => Promise<void>) {
+export function importPanel(root: HTMLElement, name: () => string, done: (uuid: string) => Promise<void>, preset?: File) {
   let book: Workbook;
   const file = h('input', { type: 'file', accept: '.xlsx' });
   const body = h('div');
-  file.onchange = () => run(async () => {
+  const load = (chosen: File) => run(async () => {
     body.replaceChildren();
-    book = await openWorkbook(file.files![0]!);
+    book = await openWorkbook(chosen);
     mapping();
   });
+  file.onchange = () => load(file.files![0]!);
   root.replaceChildren(h('section', {}, h('h2', {}, 'Excel importieren'), field('Excel-Datei (.xlsx)', file), body, button('Import abbrechen', () => root.replaceChildren())));
   file.focus();
+  if (preset) void load(preset);
 
   function mapping() {
     const sheetChoice = select(book.sheets.map((s, i) => [i, s]), 0);
@@ -91,8 +94,9 @@ export function importPanel(root: HTMLElement, name: () => string, done: (uuid: 
       await done(await pt['createFromImport']!(name(), data));
     });
 
-    body.replaceChildren(h('div', { className: 'toolbar' }, field('Tabellenblatt', sheetChoice), field('Kopfzeile (0 = keine)', header), field('Unterkopfzeile (0 = keine)', sub), field('Erste Datenzeile', start)),
-      h('label', { className: 'check' }, generate, 'Automatische Objekt-ID erzeugen'), columns, button('Importieren …', apply, { className: 'primary' }));
+    body.replaceChildren(h('div', { className: 'toolbar' }, field('Tabellenblatt', sheetChoice), tipped('Kopfzeile (0 = keine)', header, 'header'), tipped('Unterkopfzeile (0 = keine)', sub, 'subheader'), tipped('Erste Datenzeile', start, 'datastart')),
+      h('div', { className: 'toolbar' }, h('label', { className: 'check' }, generate, 'Automatische Objekt-ID erzeugen'), tip('objectid'),
+        h('span', { className: 'terms' }, h('span', {}, 'Prozessspalte ', tip('mapping')), h('span', {}, 'Anzeigename ', tip('label')))), columns, button('Importieren …', apply, { className: 'primary' }));
     draw(false);
   }
 }

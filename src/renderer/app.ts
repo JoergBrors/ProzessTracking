@@ -1,5 +1,7 @@
 import { pt, run, showError, state } from './context.js';
 import { button, h } from './dom.js';
+import { closeTip, HELP_VIEW, helpView, openHelp, startTour } from './help.js';
+import { VIEW_CHAPTER } from './help-content.js';
 import { dashboardView, objectsView } from './view-objects.js';
 import { projectsView } from './view-projects.js';
 import { applyAppearance, backupsView, settingsView } from './view-system.js';
@@ -8,11 +10,12 @@ import { layoutView, templateView } from './view-template.js';
 const VIEWS: [string, (root: HTMLElement) => unknown, boolean][] = [
   ['Projekte', projectsView, false], ['Dashboard', dashboardView, true], ['Objekte', objectsView, true], ['Prozessvorlage', templateView, true],
   ['Eingabelayout', layoutView, true], ['Sicherungen', backupsView, false], ['Einstellungen', settingsView, false],
+  ['Hilfe & Anleitung', helpView, false],
 ];
 
 // 24x24 stroke icons, identical on both systems.
 const ICONS = ['M3 6h6l2 2h10v11H3z', 'M4 20V10m8 10V4m8 16v-7', 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', 'M6 4v6m0 0h12v6m0 0v4M6 10v10',
-  'M4 4h7v16H4zm9 0h7v7h-7zm0 9h7v7h-7z', 'M12 3v11m-5-5 5 5 5-5M4 20h16', 'M4 7h10m4 0h2M4 17h2m4 0h10M16 5v4M8 15v4'];
+  'M4 4h7v16H4zm9 0h7v7h-7zm0 9h7v7h-7z', 'M12 3v11m-5-5 5 5 5-5M4 20h16', 'M4 7h10m4 0h2M4 17h2m4 0h10M16 5v4M8 15v4', 'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 4h.01M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20'];
 function icon(path: string) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'path');
@@ -25,6 +28,7 @@ function icon(path: string) {
 let generation = 0;
 state.render = async () => {
   const mine = ++generation;
+  closeTip();
   const [title, view, needsProject] = VIEWS[state.view]!;
   const nav = document.getElementById('nav')!;
   nav.replaceChildren(...VIEWS.map(([label, , needs], i) => {
@@ -43,16 +47,21 @@ state.render = async () => {
   if (mine === generation) document.getElementById('main')!.replaceChildren(root);
 };
 
+let navigation = 0;
 async function go(view: number) {
   if (VIEWS[view]![2] && !state.open) return;
+  const mine = ++navigation;
   showError(null);
   state.view = view;
   await state.render();
-  document.getElementById('title')!.focus();
+  // A newer navigation owns the focus: a slow earlier one must not take it back.
+  if (mine === navigation) document.getElementById('title')!.focus();
 }
 
 pt.onCommand((command) => {
   if (command.startsWith('view:')) void go(Number(command.slice(5)));
+  else if (command === 'help') void openHelp(VIEW_CHAPTER[state.view]!);
+  else if (command === 'tour') void startTour();
   else if (command === 'search') void go(2).then(() => document.getElementById('search')?.focus());
   else if (command === 'backup' && state.open) void run(() => pt['backupNow']!(state.open!.uuid), '✓ Sicherung erstellt');
 });

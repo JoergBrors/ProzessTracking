@@ -107,7 +107,8 @@ export class Repository {
     const fresh = !existsSync(path);
     this.db = new DatabaseSync(path);
     try {
-      this.db.exec('PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF');
+      // secure_delete overwrites removed rows, so deleted projects do not linger in free pages.
+      this.db.exec('PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF; PRAGMA secure_delete = ON');
       if (fresh) createSchema(this.db);
       else if (this.db.prepare('PRAGMA application_id').get()!['application_id'] === APPLICATION_ID) {
         // A consistent copy next to the database before any schema change.

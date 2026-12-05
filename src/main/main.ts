@@ -79,7 +79,8 @@ function registerIpc(service: ReturnType<typeof startService>) {
     return previewed;
   };
   const forward = ['settings', 'setAppearance', 'overview', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
-    'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing', 'restoreSettings'];
+    'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing', 'restoreSettings',
+    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted'];
   const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));
   Object.assign(handlers, {
     backupNow: (key: string) => service('backup', key),
@@ -87,7 +88,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
       const path = await pickOpen('json', 'JSON-Backup aus der Browser-Version', ['json']);
       return path ? service('importJson', path, name) : null;
     },
-    previewBackup: async (uuid: string, createdAt: string) => preview(await service('backupFile', uuid, createdAt)),
+    previewBackup: async (uuid: string, createdAt: string, root?: string) => preview(await service('backupFile', uuid, createdAt, root)),
     previewFile: async () => {
       const path = await pickOpen('ptdb', 'ProzessTracking-Datei öffnen', ['ptdb']);
       return path ? preview(path) : null;
@@ -116,6 +117,17 @@ function registerIpc(service: ReturnType<typeof startService>) {
       return path;
     },
     clearMirrorRoot: () => service('setMirrorRoot', null),
+    addBackupRoot: async () => {
+      const path = await pickFolder('addRoot', 'Vorhandenen Sicherungsordner hinzufügen');
+      if (path) await service('addBackupRoot', path);
+      return path;
+    },
+    savePracticeWorkbook: async () => {
+      const path = await pickSave('practice', 'ProzessTracking-Musterarbeitsmappe.xlsx');
+      if (!path) return false;
+      await service('savePracticeWorkbook', path);
+      return true;
+    },
   });
   for (const [name, handler] of Object.entries(handlers)) {
     ipcMain.handle('pt:' + name, async (event: IpcMainInvokeEvent, ...args: unknown[]) => {
@@ -144,6 +156,11 @@ function buildMenu() {
       { label: 'Jetzt sichern', accelerator: 'CmdOrCtrl+S', click: send('backup') },
     ] },
     { label: 'Darstellung', submenu: [{ role: 'zoomIn', label: 'Vergrößern' }, { role: 'zoomOut', label: 'Verkleinern' }, { role: 'resetZoom', label: 'Originalgröße' }, { role: 'togglefullscreen', label: 'Vollbild' }] },
+    { label: 'Hilfe', role: 'help', submenu: [
+      { label: 'Hilfe zu dieser Ansicht', accelerator: 'F1', click: send('help') },
+      { label: 'Hilfe & Anleitung', click: send('view:7') },
+      { label: 'Einführung starten', click: send('tour') },
+    ] },
     { label: 'Fenster', submenu: [{ role: 'minimize', label: 'Minimieren' }, { role: 'close', label: 'Schließen' }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -175,7 +192,7 @@ else {
   app.whenReady().then(async () => {
     protocol.handle('app', (request) => {
       const path = normalize(join(dist, decodeURIComponent(new URL(request.url).pathname)));
-      if (!path.startsWith(dist.endsWith(sep) ? dist : dist + sep) || !/\.(html|js|css)$/.test(path)) return new Response('', { status: 404 });
+      if (!path.startsWith(dist.endsWith(sep) ? dist : dist + sep) || !/\.(html|js|css|png)$/.test(path)) return new Response('', { status: 404 });
       return net.fetch(pathToFileURL(path).toString()).then((r) => {
         const headers = new Headers(r.headers);
         headers.set('Content-Security-Policy', CSP);
