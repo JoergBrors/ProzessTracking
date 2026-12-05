@@ -12,4 +12,13 @@ Lokal: macOS (arm64), Node 22.23.5, Electron 45.6.1.
 | DMG arm64, Developer ID signiert, Starttest der gepackten App | bestanden |
 | `verify.sh` | Signaturprüfungen bestanden; **Stapling und Gatekeeper nicht bestanden, da nicht notarisiert** |
 
-Nicht ausgeführt: siehe ❌/🟡 in [soll-ist.md](soll-ist.md). Windows und macOS x64 laufen nur in der CI (Status im PR).
+## CI (PR #4, Commit f4bd0f0)
+| Runner | Ergebnis |
+|---|---|
+| Windows x64 | Unit 21 bestanden, 1 übersprungen (gesperrter Ordner); Browser/End-to-End 15/15; NSIS-Installer gebaut (unsigniert); Starttest der gepackten App bestanden |
+| macOS arm64 | Tests, DMG (unsigniert) und Starttest bestanden |
+| macOS x64 | DMG gebaut; keine Tests, kein Starttest |
+
+Der erste CI-Lauf scheiterte unter Windows, weil die Tests Verzeichnisse mit offener Datenbank löschten (Testfehler, behoben).
+
+Nicht ausgeführt: siehe ❌/🟡 in [soll-ist.md](soll-ist.md).

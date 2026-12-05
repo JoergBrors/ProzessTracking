@@ -53,7 +53,7 @@ Stand 05.12.2026. ✅ umgesetzt und automatisiert geprüft · 🟡 teilweise (L�
 | Gleiche Gestaltung auf beiden OS inkl. Icons | 🟡 | gemeinsames CSS; **keine Icons, Standard-App-Icon** |
 | Tastenkürzel, Tastaturbedienung, Umordnen, Fokus | 🟡 | Umordnen getestet; Menükürzel nicht |
 | Labels, Ansagen, Fehler an Feldern | 🟡 | Feldfehler bei Objektwerten; sonst zentrale Meldung |
-| axe-Tests | ✅ | alle Ansichten hell und dunkel, nur auf dem jeweiligen Test-OS |
+| axe-Tests | ✅ | alle Ansichten hell und dunkel, unter macOS und Windows (CI) |
 | 200 % Zoom | 🟡 | nur Objektansicht auf horizontales Scrollen geprüft |
 | VoiceOver, Narrator/NVDA, visuelle Vergleichstests | ❌ | **keine WCAG-Konformität behauptet** |
 
@@ -66,7 +66,7 @@ Stand 05.12.2026. ✅ umgesetzt und automatisiert geprüft · 🟡 teilweise (L�
 | Geschützte Umgebung `release-signing` | ❌ | im Repository noch nicht angelegt |
 | Tag-basierte Releases | ❌ | bewusst nur manueller Signier-Workflow ohne Veröffentlichung; ungetestet |
 | macOS arm64 DMG | ✅ | lokal gebaut, Developer ID signiert, Starttest |
-| macOS x64, Windows x64 Installer, SHA256, native Runner | 🟡 | CI-Workflow; Ergebnis siehe PR |
+| macOS x64, Windows x64 Installer, SHA256, native Runner | 🟡 | CI baut alle drei; Windows getestet und gestartet; x64-DMG nicht gestartet; Installation nicht getestet |
 | Windows ARM64 | ❌ | nicht gebaut |
 | Windows-Signierung | ❌ | kein Zertifikat; Installer unsigniert |
 
