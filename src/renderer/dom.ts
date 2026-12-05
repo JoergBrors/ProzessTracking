@@ -20,3 +20,23 @@ export function select(options: [string | number, string][], value: unknown, pro
 export const table = (headers: string[], rows: Child[][], label: string) => h('div', { className: 'scroll', tabIndex: 0, role: 'region', 'aria-label': label },
   h('table', {}, h('thead', {}, h('tr', {}, ...headers.map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...rows.map((r) => h('tr', {}, ...r.map((c) => h('td', {}, c)))))));
 export const pill = (text: string) => h('span', { className: 'pill ' + (['Abgeschlossen', 'Erledigt'].includes(text) ? 'good' : ['Blockiert', 'Ungültiger Wert'].includes(text) ? 'bad' : text === 'In Bearbeitung' ? 'warn' : '') }, text);
+
+let errorCount = 0;
+/** Runs an action and shows its error next to the given control, announced to screen readers. */
+export async function atField(control: HTMLElement, action: () => Promise<unknown>): Promise<boolean> {
+  const id = control.getAttribute('data-error') ?? 'err-' + ++errorCount;
+  control.setAttribute('data-error', id);
+  document.getElementById(id)?.remove();
+  control.removeAttribute('aria-invalid');
+  control.removeAttribute('aria-describedby');
+  try {
+    await action();
+    return true;
+  } catch (e) {
+    control.setAttribute('aria-invalid', 'true');
+    control.setAttribute('aria-describedby', id);
+    (control.closest('label') ?? control).after(h('div', { id, className: 'error', role: 'alert' }, (e as Error).message));
+    control.focus();
+    return false;
+  }
+}

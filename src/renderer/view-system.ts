@@ -39,12 +39,20 @@ export async function backupsView(root: HTMLElement) {
       date(p.createdAt), p.projectName + (p.deleted ? ' (gelöscht)' : ''), p.revision, p.valid ? 'gültig' : 'beschädigt',
       button('Prüfen', () => run(async () => show(await pt['previewBackup']!(p.uuid, p.createdAt))), { disabled: !p.valid, 'aria-label': 'Sicherung ' + p.projectName + ' vom ' + date(p.createdAt) + ' prüfen' }),
     ]), 'Sicherungsstände') : h('p', {}, 'Noch keine Sicherungen.')));
-  root.append(h('section', {}, h('h2', {}, 'Vollbackups'), full.length ? table(['Datum', 'Zustand', 'Aktion'], full.map((f: any) => [date(f.createdAt), f.valid ? 'gültig' : 'beschädigt',
+  const { fullBackupError } = await pt['overview']!();
+  root.append(h('section', {}, h('h2', {}, 'Vollbackups'), fullBackupError ? h('p', { className: 'error' }, fullBackupError) : '', full.length ? table(['Datum', 'Zustand', 'Aktion'], full.map((f: any) => [date(f.createdAt), f.valid ? 'gültig' : 'beschädigt',
     button('Fehlende Projekte wiederherstellen', () => run(async () => {
       const count = await pt['restoreMissing']!(f.createdAt);
       await state.render();
       return count;
-    }, '✓ Wiederherstellung ausgeführt'), { disabled: !f.valid })]), 'Vollbackups') : h('p', {}, 'Noch kein Vollbackup.')));
+    }, '✓ Wiederherstellung ausgeführt'), { disabled: !f.valid }),
+    button('Einstellungen wiederherstellen', () => run(async () => {
+      if (!confirm('Darstellung und Sicherungsordner aus diesem Vollbackup übernehmen?')) return;
+      const skipped: string[] = await pt['restoreSettings']!(f.createdAt);
+      applyAppearance(await pt['settings']!());
+      await state.render();
+      if (skipped.length) throw Error(skipped.join('\n'));
+    }, '✓ Einstellungen übernommen'), { disabled: !f.valid })]), 'Vollbackups') : h('p', {}, 'Noch kein Vollbackup.')));
 }
 
 export async function settingsView(root: HTMLElement) {

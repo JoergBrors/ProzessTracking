@@ -38,3 +38,4 @@ fieldset{border:1px solid var(--line);border-radius:.6rem;min-width:0;margin:.6r
 .skip{position:absolute;left:-999rem}.skip:focus{left:.5rem;top:.5rem;background:var(--surface);color:var(--text);padding:.4rem;z-index:2}
 @media(max-width:760px){#shell{grid-template-columns:1fr}nav ul{display:flex;flex-wrap:wrap}nav button{width:auto}.two{grid-template-columns:1fr}.brand{margin-bottom:.5rem}}
 summary{min-height:2rem;line-height:2rem;cursor:pointer}
+nav button{display:flex;align-items:center;gap:.5rem}

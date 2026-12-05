@@ -28,6 +28,18 @@ export interface ImportedProject { info: ProjectInfo; data: ProjectData }
 
 /** Reads an untrusted database: private copy, read-only, defensive, read access to known tables only. */
 export function readUntrusted(path: string): ImportedProject[] {
+  return inspect(path, (db) => db.prepare('SELECT uuid FROM project').all().map((row) => {
+    const uuid = String(row['uuid']);
+    if (!/^[0-9a-f-]{36}$/.test(uuid)) throw Error('Ungültige Projekt-ID.');
+    return { info: readInfo(db, uuid), data: readData(db, uuid) };
+  }));
+}
+
+export function readMeta(path: string): Map<string, string> {
+  return inspect(path, (db) => new Map(db.prepare('SELECT key, value FROM meta').all().map((r) => [String(r['key']), String(r['value'])])));
+}
+
+function inspect<T>(path: string, read: (db: DatabaseSync) => T): T {
   const stat = statSync(path);
   if (!stat.isFile() || stat.size > MAX_BYTES) throw Error('Datei ist keine Datei oder zu groß.');
   const dir = mkdtempSync(join(tmpdir(), 'ptdb-'));
@@ -47,11 +59,7 @@ export function readUntrusted(path: string): ImportedProject[] {
         return constants.SQLITE_DENY;
       });
       checkDatabase(db);
-      return db.prepare('SELECT uuid FROM project').all().map((row) => {
-        const uuid = String(row['uuid']);
-        if (!/^[0-9a-f-]{36}$/.test(uuid)) throw Error('Ungültige Projekt-ID.');
-        return { info: readInfo(db, uuid), data: readData(db, uuid) };
-      });
+      return read(db);
     } finally {
       db.close();
     }

@@ -6,10 +6,11 @@ const dist = fileURLToPath(new URL('..', import.meta.url));
 const ORIGIN = 'app://bundle';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-// Development builds use their own name and data directory. The override exists for tests only.
-if (!app.isPackaged) {
+// Development and debug builds use their own name and data directory. The override exists for tests only.
+const debugBuild = !app.isPackaged || app.getName().endsWith('Debug');
+if (debugBuild) {
   app.setName('ProzessTracking Debug');
-  app.setPath('userData', process.env['PT_DATA_DIR'] || join(app.getPath('appData'), 'ProzessTracking Debug'));
+  app.setPath('userData', (!app.isPackaged && process.env['PT_DATA_DIR']) || join(app.getPath('appData'), 'ProzessTracking Debug'));
 }
 const testDialogs = !app.isPackaged && process.env['PT_TEST_PATHS'] ? (JSON.parse(process.env['PT_TEST_PATHS']) as Record<string, string>) : null;
 
@@ -69,7 +70,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
     return previewed;
   };
   const forward = ['settings', 'setAppearance', 'overview', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
-    'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing'];
+    'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing', 'restoreSettings'];
   const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));
   Object.assign(handlers, {
     backupNow: (key: string) => service('backup', key),

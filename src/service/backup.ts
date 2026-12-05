@@ -6,7 +6,7 @@ import { todayKey } from '../domain/values.js';
 import { readPtdb, writePtdb } from './ptdb.js';
 import type { Repository } from './repository.js';
 import { checkDatabase } from './schema.js';
-import { excelRows, xlsx } from './xlsx.js';
+import { excelRows, verifyXlsx, xlsx } from './xlsx.js';
 
 export interface Manifest {
   format: 1; kind: 'project' | 'full'; projectUuid: string | null; projectName: string | null; revision: number | null;
@@ -101,11 +101,11 @@ export const projectDir = (root: string, uuid: string) => join(root, 'projects',
 export async function backupProject(repo: Repository, root: string, uuid: string, now = new Date()): Promise<void> {
   // Both reads happen synchronously, so .ptdb and .xlsx come from the same revision.
   const info = repo.info(uuid), data = repo.data(uuid);
-  const sheet = xlsx(excelRows(data));
+  const rows = excelRows(data), sheet = xlsx(rows);
   const dir = projectDir(root, uuid);
   await publish(dir, stamp(now), { format: 1, kind: 'project', projectUuid: uuid, projectName: info.name, revision: info.revision, createdAt: now.toISOString(), day: todayKey(now) }, [
     { ext: 'ptdb', write: (tmp) => writePtdb(tmp, info, data), verify: (tmp) => void readPtdb(tmp) },
-    { ext: 'xlsx', write: (tmp) => writeFileSync(tmp, sheet), verify: (tmp) => { if (!readFileSync(tmp).equals(sheet)) throw Error('XLSX-Prüfung fehlgeschlagen.'); } },
+    { ext: 'xlsx', write: (tmp) => writeFileSync(tmp, sheet), verify: (tmp) => verifyXlsx(readFileSync(tmp), rows) },
   ]);
   repo.markBackup(uuid, info.revision, now.toISOString());
   rotate(dir, now);

@@ -1,0 +1,60 @@
+// Install, start, upgrade, start again; the project created in between must survive.
+// usage: install-test.mjs <old installer> <new installer>   (.exe on Windows, .dmg on macOS)
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { demoData } from '../dist/domain/demo.js';
+import { Repository } from '../dist/service/repository.js';
+
+const [oldInstaller, newInstaller] = process.argv.slice(2).map((p) => resolve(p));
+const root = mkdtempSync(join(tmpdir(), 'pt-install-'));
+const target = join(root, 'app'), profile = join(root, 'profile');
+const windows = process.platform === 'win32';
+
+function install(installer) {
+  if (windows) execFileSync(installer, ['/S', '/D=' + target], { windowsVerbatimArguments: true });
+  else {
+    const mount = mkdtempSync(join(root, 'mount-'));
+    execFileSync('hdiutil', ['attach', installer, '-nobrowse', '-readonly', '-mountpoint', mount]);
+    try {
+      rmSync(target, { recursive: true, force: true });
+      execFileSync('ditto', [join(mount, 'ProzessTracking.app'), join(target, 'ProzessTracking.app')]);
+    } finally {
+      execFileSync('hdiutil', ['detach', mount]);
+    }
+    // Test builds without a Developer ID cannot load their framework under the hardened runtime: re-sign ad hoc.
+    const app = join(target, 'ProzessTracking.app');
+    const info = spawnSync('codesign', ['-dv', '--verbose=2', app], { encoding: 'utf8' }).stderr;
+    if (!info.includes('Authority=Developer ID')) execFileSync('codesign', ['--force', '--deep', '--sign', '-', app]);
+  }
+}
+const binary = () => (windows ? join(target, 'ProzessTracking.exe') : join(target, 'ProzessTracking.app/Contents/MacOS/ProzessTracking'));
+
+async function start() {
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const child = spawn(binary(), ['--user-data-dir=' + profile], { env, stdio: 'ignore' });
+  let exited = false;
+  child.on('exit', () => (exited = true));
+  await new Promise((r) => setTimeout(r, 12000));
+  assert.ok(!exited, 'app exited unexpectedly');
+  assert.ok(existsSync(join(profile, 'prozesstracking.db')), 'database missing');
+  child.kill();
+  await new Promise((r) => setTimeout(r, 3000));
+}
+
+install(oldInstaller);
+await start();
+let repo = new Repository(join(profile, 'prozesstracking.db'));
+const { uuid } = repo.create('Vor dem Upgrade', demoData());
+repo.close();
+install(newInstaller);
+await start();
+repo = new Repository(join(profile, 'prozesstracking.db'));
+assert.deepEqual(repo.data(uuid).rows, demoData().rows);
+repo.close();
+console.log('Install, start and upgrade passed');
+rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+process.exit(0);

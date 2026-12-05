@@ -3,7 +3,7 @@ import { metrics, missingReasons, overdueSteps, canChange, violations } from '..
 import { excelPosition, layoutFields } from '../domain/schema-ops.js';
 import { canonical, dateKey, kindOf, numberValue, stepStatus, validValue } from '../domain/values.js';
 import { pt, reload, run, state, status } from './context.js';
-import { button, field, h, pill, select, table } from './dom.js';
+import { atField, button, field, h, pill, select, table } from './dom.js';
 
 let selected = 0;
 let query = '';
@@ -103,12 +103,14 @@ export function objectsView(root: HTMLElement) {
   };
   search.oninput = states.onchange = draw;
   const newId = h('input', { type: 'text' }), newLabel = h('input', { type: 'text' });
-  const add = () => run(async () => {
-    await pt['addObject']!(open.uuid, open.revision, newId.value, newLabel.value);
-    selected = data.rows.length;
-    query = filter = '';
-    await reload();
-  }, '✓ Objekt angelegt');
+  const add = async () => {
+    if (await atField(newId, async () => {
+      await pt['addObject']!(open.uuid, open.revision, newId.value, newLabel.value);
+      selected = data.rows.length;
+      query = filter = '';
+      await reload();
+    })) status('✓ Objekt angelegt');
+  };
   root.append(h('section', {}, h('div', { className: 'toolbar' }, field('Objekt suchen', search), field('Statusfilter', states),
     field('Neue Objekt-ID', newId), field('Anzeigename', newLabel), button('+ Objekt', add))), list, detail);
   draw();

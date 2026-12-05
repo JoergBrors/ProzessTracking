@@ -37,6 +37,30 @@ function zip(files: Record<string, string>): Buffer {
   return Buffer.concat([...parts, dir, end]);
 }
 
+/** Parses our own stored ZIP back and checks every entry's CRC; returns the sheet's cell texts. */
+export function readBack(file: Buffer): string[][] {
+  const entries = new Map<string, string>();
+  let at = 0;
+  while (file.readUInt32LE(at) === 0x04034b50) {
+    const crc = file.readUInt32LE(at + 14), size = file.readUInt32LE(at + 18), nameLength = file.readUInt16LE(at + 26);
+    const start = at + 30 + nameLength + file.readUInt16LE(at + 28);
+    const data = file.subarray(start, start + size);
+    if (data.length !== size || crc32(data) !== crc) throw Error('XLSX-Prüfung: Eintrag beschädigt.');
+    entries.set(file.toString('utf8', at + 30, at + 30 + nameLength), data.toString('utf8'));
+    at = start + size;
+  }
+  const sheet = entries.get('xl/worksheets/sheet1.xml');
+  if (sheet === undefined) throw Error('XLSX-Prüfung: Blatt fehlt.');
+  const unescape = (s: string) => s.replace(/&(amp|lt|gt|quot|apos);/g, (_, n: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[n]!);
+  return [...sheet.matchAll(/<row r="\d+">(.*?)<\/row>/gs)].map((row) => [...row[1]!.matchAll(/<t xml:space="preserve">(.*?)<\/t>/gs)].map((c) => unescape(c[1]!)));
+}
+
+/** Throws unless the file contains exactly the expected values. */
+export function verifyXlsx(file: Buffer, rows: string[][]): void {
+  const clean = (v: string) => v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+  if (JSON.stringify(readBack(file)) !== JSON.stringify(rows.map((r) => r.map(clean)))) throw Error('XLSX-Prüfung: Werte weichen ab.');
+}
+
 export function xlsx(rows: string[][]): Buffer {
   const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const rel = 'http://schemas.openxmlformats.org/package/2006/relationships';

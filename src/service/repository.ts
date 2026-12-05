@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { Gate, ProjectData, Step } from '../domain/model.js';
 import { validate } from '../domain/validate.js';
-import { checkDatabase, createSchema, transaction } from './schema.js';
+import { APPLICATION_ID, checkDatabase, createSchema, migrate, transaction } from './schema.js';
 
 export interface ProjectInfo {
   uuid: string; name: string; revision: number; createdAt: string; updatedAt: string;
@@ -109,6 +109,10 @@ export class Repository {
     try {
       this.db.exec('PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF');
       if (fresh) createSchema(this.db);
+      else if (this.db.prepare('PRAGMA application_id').get()!['application_id'] === APPLICATION_ID) {
+        // A consistent copy next to the database before any schema change.
+        migrate(this.db, (from) => this.db.prepare('VACUUM INTO ?').run(`${path}.vor-migration-v${from}-${Date.now()}`));
+      }
       checkDatabase(this.db);
       this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL');
     } catch (e) {

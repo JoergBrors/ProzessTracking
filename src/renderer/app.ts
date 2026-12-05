@@ -10,12 +10,28 @@ const VIEWS: [string, (root: HTMLElement) => unknown, boolean][] = [
   ['Eingabelayout', layoutView, true], ['Sicherungen', backupsView, false], ['Einstellungen', settingsView, false],
 ];
 
+// 24x24 stroke icons, identical on both systems.
+const ICONS = ['M3 6h6l2 2h10v11H3z', 'M4 20V10m8 10V4m8 16v-7', 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', 'M6 4v6m0 0h12v6m0 0v4M6 10v10',
+  'M4 4h7v16H4zm9 0h7v7h-7zm0 9h7v7h-7z', 'M12 3v11m-5-5 5 5 5-5M4 20h16', 'M4 7h10m4 0h2M4 17h2m4 0h10M16 5v4M8 15v4'];
+function icon(path: string) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'path');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '18', height: '18', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
+  for (const [k, v] of Object.entries({ d: path, fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) line.setAttribute(k, v);
+  svg.append(line);
+  return svg;
+}
+
 let generation = 0;
 state.render = async () => {
   const mine = ++generation;
   const [title, view, needsProject] = VIEWS[state.view]!;
   const nav = document.getElementById('nav')!;
-  nav.replaceChildren(...VIEWS.map(([label, , needs], i) => h('li', {}, button(label, () => go(i), { disabled: needs && !state.open, 'aria-current': i === state.view ? 'page' : 'false' }))));
+  nav.replaceChildren(...VIEWS.map(([label, , needs], i) => {
+    const item = button(label, () => go(i), { disabled: needs && !state.open, 'aria-current': i === state.view ? 'page' : 'false' });
+    item.prepend(icon(ICONS[i]!));
+    return h('li', {}, item);
+  }));
   document.getElementById('title')!.textContent = title;
   document.getElementById('current')!.textContent = state.open ? 'Projekt: ' + state.open.name : 'Kein Projekt geöffnet';
   const root = h('div');

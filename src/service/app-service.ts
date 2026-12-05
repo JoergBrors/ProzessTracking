@@ -7,7 +7,7 @@ import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations
 import { validate } from '../domain/validate.js';
 import { canonical, kindOf, todayKey } from '../domain/values.js';
 import { backupAll, backupProject, listSets, mirrorSet, projectDir } from './backup.js';
-import { readPtdb, readUntrusted, writePtdb } from './ptdb.js';
+import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
 import { excelRows, xlsx } from './xlsx.js';
 import { Repository } from './repository.js';
 
@@ -28,12 +28,17 @@ export class AppService {
   private readonly defaultRoot: string;
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private queue: Promise<unknown> = Promise.resolve();
-  private readonly errors = new Map<string, string>();
+  private readonly debounceMs: number;
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, debounceMs = DEBOUNCE_MS) {
+    this.debounceMs = debounceMs;
     this.repo = new Repository(join(dataDir, 'prozesstracking.db'));
     this.defaultRoot = join(dataDir, 'Backups');
   }
+
+  // Failures survive a restart until the next success.
+  private error(key: string): string | null { return this.repo.meta('error:' + key) || null; }
+  private setError(key: string, message: string | null) { this.repo.setMeta('error:' + key, message ?? ''); }
 
   get backupRoot() { return this.repo.meta('backup_root') ?? this.defaultRoot; }
 
@@ -53,7 +58,7 @@ export class AppService {
   overview() {
     const today = todayKey();
     return {
-      fullBackupError: this.errors.get('full') ?? null,
+      fullBackupError: this.error('full'),
       projects: this.repo.list().map((info) => {
         const data = this.repo.data(info.uuid);
         const m = data.rows.map((r) => metrics(data, r, today));
@@ -71,7 +76,7 @@ export class AppService {
           objects: data.rows.length,
           progress: m.length ? Math.round(m.reduce((a, x) => a + x.progress, 0) / m.length) : 0,
           openSteps, blockedSteps, overdue,
-          backupError: this.errors.get(info.uuid) ?? null,
+          backupError: this.error(info.uuid),
           mirrorState: this.mirrorState(info.uuid),
         };
       }),
@@ -80,12 +85,12 @@ export class AppService {
 
   private mirrorState(uuid: string): string | null {
     if (!this.mirrorRoot) return null;
-    return this.errors.get('mirror:' + uuid) ?? (this.repo.meta('mirror:' + uuid) ? 'In Zielordner geschrieben (Synchronisierung nicht prüfbar)' : 'Noch nicht in den Zielordner geschrieben');
+    return this.error('mirror:' + uuid) ?? (this.repo.meta('mirror:' + uuid) ? 'In Zielordner geschrieben (Synchronisierung nicht prüfbar)' : 'Noch nicht in den Zielordner geschrieben');
   }
 
   open(uuid: unknown) {
     const id = text(uuid, 36);
-    return { info: this.repo.info(id), data: this.repo.data(id), backupError: this.errors.get(id) ?? null };
+    return { info: this.repo.info(id), data: this.repo.data(id), backupError: this.error(id) };
   }
 
   private created(uuid: string) { this.changed(uuid); return uuid; }
@@ -113,7 +118,7 @@ export class AppService {
     await this.backup(id);
     this.cancel(id);
     this.repo.remove(id);
-    this.errors.delete(id);
+    this.setError(id, null);
     this.changed();
   }
 
@@ -182,7 +187,7 @@ export class AppService {
   private changed(uuid?: string) {
     for (const key of uuid ? [uuid, 'full'] : ['full']) {
       if (this.timers.has(key)) continue;
-      const timer = setTimeout(() => { this.timers.delete(key); void this.backup(key).catch(() => {}); }, DEBOUNCE_MS);
+      const timer = setTimeout(() => { this.timers.delete(key); void this.backup(key).catch(() => {}); }, this.debounceMs);
       timer.unref();
       this.timers.set(key, timer);
     }
@@ -196,11 +201,12 @@ export class AppService {
       try {
         if (id === 'full') await backupAll(this.repo, this.backupRoot);
         else await backupProject(this.repo, this.backupRoot, id);
-        this.errors.delete(id);
+        this.setError(id, null);
         if (id !== 'full') this.mirror(id);
       } catch (e) {
-        this.errors.set(id, 'Sicherung fehlgeschlagen: ' + (e as Error).message);
-        throw Error(this.errors.get(id));
+        const message = 'Sicherung fehlgeschlagen: ' + (e as Error).message;
+        this.setError(id, message);
+        throw Error(message);
       }
     });
     this.queue = run.catch(() => {});
@@ -213,9 +219,9 @@ export class AppService {
     try {
       mirrorSet(projectDir(this.backupRoot, uuid), this.mirrorRoot, this.repo.info(uuid).name, uuid);
       this.repo.setMeta('mirror:' + uuid, String(this.repo.info(uuid).revision));
-      this.errors.delete('mirror:' + uuid);
+      this.setError('mirror:' + uuid, null);
     } catch (e) {
-      this.errors.set('mirror:' + uuid, 'Zielordner: ' + (e as Error).message + ' Neuer Versuch folgt.');
+      this.setError('mirror:' + uuid, 'Zielordner: ' + (e as Error).message + ' Neuer Versuch folgt.');
     }
   }
 
@@ -223,7 +229,7 @@ export class AppService {
     this.repo.setMeta('mirror_root', path ? resolve(path) : '');
     for (const p of this.repo.list()) {
       this.repo.setMeta('mirror:' + p.uuid, '');
-      this.errors.delete('mirror:' + p.uuid);
+      this.setError('mirror:' + p.uuid, null);
       if (path) await this.backup(p.uuid).catch(() => {});
     }
   }
@@ -322,6 +328,22 @@ export class AppService {
     } finally {
       rmSync(tmp, { force: true });
     }
+  }
+
+  /** Restores settings only. Folders are taken over only if they exist on this computer. */
+  restoreSettings(createdAt: unknown): string[] {
+    const meta = readMeta(this.setFile(join(this.backupRoot, 'full'), createdAt, '.db'));
+    const skipped: string[] = [];
+    const theme = meta.get('theme'), scale = Number(meta.get('font_scale') ?? 100);
+    if (theme) this.setAppearance(theme, scale);
+    for (const [key, label] of [['backup_root', 'Sicherungsordner'], ['mirror_root', 'Zielordner']] as const) {
+      const path = meta.get(key);
+      if (!path) continue;
+      if (existsSync(path) && statSync(path).isDirectory()) this.repo.setMeta(key, path);
+      else skipped.push(label + ' nicht vorhanden: ' + path);
+    }
+    this.changed();
+    return skipped;
   }
 
   close() {

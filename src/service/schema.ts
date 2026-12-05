@@ -27,6 +27,27 @@ export function transaction<T>(db: DatabaseSync, work: () => T): T {
   }
 }
 
+export interface Migration { to: number; up(db: DatabaseSync): void }
+/** One entry per schema step. Empty while version 1 is the only version. */
+export const MIGRATIONS: Migration[] = [];
+
+/** Runs pending steps in one transaction each, after the caller-supplied safety copy. */
+export function migrate(db: DatabaseSync, beforeFirst: (from: number) => void, steps: Migration[] = MIGRATIONS, target = SCHEMA_VERSION): void {
+  const version = () => Number(db.prepare('PRAGMA user_version').get()!['user_version']);
+  const from = version();
+  if (from < 1 || from >= target) return;
+  beforeFirst(from);
+  while (version() < target) {
+    const next = version() + 1;
+    const step = steps.find((m) => m.to === next);
+    if (!step) throw Error('Migrationsschritt fehlt: ' + next);
+    transaction(db, () => {
+      step.up(db);
+      db.exec('PRAGMA user_version = ' + next);
+    });
+  }
+}
+
 export function createSchema(db: DatabaseSync): void {
   transaction(db, () => {
     for (const sql of TABLES) db.exec(sql);

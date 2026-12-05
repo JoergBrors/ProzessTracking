@@ -1,8 +1,9 @@
 import { KINDS, OPS, type Gate, type Kind, type Op, type Step } from '../domain/model.js';
 import { excelPosition, layoutFields } from '../domain/schema-ops.js';
+import { validate } from '../domain/validate.js';
 import { kindOf } from '../domain/values.js';
-import { pt, reload, run, state } from './context.js';
-import { button, field, h, select, table } from './dom.js';
+import { pt, reload, run, state, status } from './context.js';
+import { atField, button, field, h, select, table } from './dom.js';
 import { KIND_LABELS, OP_LABELS } from './labels.js';
 
 export function templateView(root: HTMLElement) {
@@ -14,9 +15,17 @@ export function templateView(root: HTMLElement) {
   root.append(h('section', {}, h('h2', {}, 'Feldnamen und Spalten'),
     h('div', { className: 'grid' }, ...names.map((input, i) => field('Excel ' + excelPosition(data, i), input))),
     h('div', { className: 'toolbar' },
-      button('Namen speichern', () => run(async () => { await pt['renameFields']!(open.uuid, open.revision, names.map((n) => n.value)); await reload(); }, '✓ Feldnamen gespeichert')),
+      button('Namen speichern', async () => {
+        // Point at the first empty or duplicate name.
+        const seen = new Set<string>();
+        const bad = names.find((n) => { const key = n.value.trim().toLocaleLowerCase('de-DE'); const wrong = !key || seen.has(key); seen.add(key); return wrong; });
+        names.forEach((n) => n.removeAttribute('aria-invalid'));
+        if (await atField(bad ?? names[0]!, async () => { await pt['renameFields']!(open.uuid, open.revision, names.map((n) => n.value)); await reload(); })) status('✓ Feldnamen gespeichert');
+      }),
       field('Neue Spalte', newColumn), field('Funktion', newRole),
-      button('+ Spalte', () => run(async () => { await pt['addColumn']!(open.uuid, open.revision, newColumn.value, newRole.value); await reload(); }, '✓ Spalte ergänzt')))));
+      button('+ Spalte', async () => {
+        if (await atField(newColumn, async () => { await pt['addColumn']!(open.uuid, open.revision, newColumn.value, newRole.value); await reload(); })) status('✓ Spalte ergänzt');
+      }))));
 
   const readers: (() => Step)[] = [];
   const cards = data.steps.map((t) => {
@@ -49,6 +58,16 @@ export function templateView(root: HTMLElement) {
   });
   const save = () => run(async () => {
     const steps = readers.map((r) => r());
+    // Validate each rule card on its own first so the message appears at the step concerned.
+    document.querySelectorAll('.step-error').forEach((n) => n.remove());
+    for (const [i, step] of steps.entries()) {
+      try {
+        validate({ ...data, steps: data.steps.map((t) => (t.col === step.col ? step : { ...t, deps: [], gates: [] })) });
+      } catch (e) {
+        cards[i]!.prepend(h('div', { className: 'error step-error', role: 'alert' }, (e as Error).message));
+        cards[i]!.scrollIntoView();
+      }
+    }
     let result = await pt['saveRules']!(open.uuid, open.revision, steps, false);
     if (!result.saved) {
       const warning = (result.conflicts ? result.conflicts + ' Regelverletzungen in vorhandenen Daten. ' : '') + (result.cycle ? 'Fristregeln können sich gegenseitig sperren. ' : '');

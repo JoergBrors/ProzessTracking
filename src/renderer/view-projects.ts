@@ -1,5 +1,5 @@
 import { openProject, pt, reload, run, state } from './context.js';
-import { button, field, h } from './dom.js';
+import { atField, button, field, h } from './dom.js';
 import { importPanel } from './view-import.js';
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString('de-DE') : 'noch nie');
@@ -36,13 +36,14 @@ export async function projectsView(root: HTMLElement) {
     list.replaceChildren(...projects.filter((p: any) => showArchived.checked || !p.archivedAt).map((p: any) => {
       const newName = h('input', { type: 'text', value: p.name, maxLength: 120, 'aria-label': 'Neuer Name für ' + p.name });
       const act = (action: () => Promise<unknown>, done: string) => run(async () => { await action(); await reload(); }, done);
+      const renameIt = () => atField(newName, async () => { await pt['rename']!(p.uuid, newName.value); await reload(); });
       return h('section', { 'data-project': p.name }, h('h3', {}, p.name + (p.archivedAt ? ' (archiviert)' : '')),
         h('p', {}, `${p.objects} Objekte · ${p.progress} % Fortschritt · ${p.openSteps} offene, ${p.blockedSteps} blockierte, ${p.overdue} überfällige Schritte`),
         h('p', { className: 'muted' }, 'Letzte Sicherung: ' + date(p.lastBackupAt) + (p.backupRevision === p.revision ? '' : ' · Änderungen noch nicht gesichert') + (p.mirrorState ? ' · ' + p.mirrorState : '')),
         p.backupError ? h('p', { className: 'error' }, p.backupError) : null,
         h('div', { className: 'toolbar' },
           button('Öffnen', () => switchTo(p.uuid), { className: 'primary', 'aria-label': p.name + ' öffnen' }),
-          newName, button('Umbenennen', () => act(() => pt['rename']!(p.uuid, newName.value), 'Umbenannt')),
+          newName, button('Umbenennen', renameIt),
           button('Duplizieren', () => act(() => pt['duplicate']!(p.uuid), 'Dupliziert')),
           button(p.archivedAt ? 'Reaktivieren' : 'Archivieren', () => act(() => pt['archive']!(p.uuid, !p.archivedAt), 'Gespeichert')),
           button('Löschen …', () => {

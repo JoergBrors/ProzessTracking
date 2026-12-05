@@ -13,7 +13,7 @@
     "test:e2e": "npm run build && playwright test",
     "test": "npm run test:unit && npm run test:e2e",
     "licenses": "node scripts/licenses.mjs",
-    "perf": "npm run build && node scripts/perf-run.mjs",
+    "perf": "npm run build && node scripts/node.mjs scripts/perf.mjs",
     "pack:mac": "scripts/release/package-mac.sh unsigned",
     "pack:win": "npm run build && electron-builder --win --publish never",
     "doctor": "scripts/release/doctor.sh",
