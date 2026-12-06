@@ -108,3 +108,24 @@ test('Mastervorlage: Meilensteine mit Soll und berechneter Prognose', (t) => {
   assert.deepEqual([ms[1][0], ms[1][3]], ['NE4-002', '2027-01-06']);
   assert.deepEqual(checkMaster(sheets).filter((f) => f.severity === 'error'), []);
 });
+
+test('Mastervorlage: Sprints, Board und Zuordnung gehen hin und zurück; Methode Agil', (t) => {
+  const service = new AppService(tempDir());
+  t.after(() => { try { service.close(); } catch { /* closed */ } });
+  const uuid = service.createExample('b');
+  const col = service.repo.data(uuid).headers.indexOf('Begehung');
+  const rel = { v: 1, blocks: [], blockOf: {}, links: [], agile: {
+    sprints: [{ id: 'S1', goal: 'Login', start: '2027-01-04', end: '2027-01-15' }, { id: 'S2', goal: '', start: '2027-01-18', end: '2027-01-29' }],
+    sprintOf: { 'NE4-001': 'S1', 'NE4-002': 'S2' },
+    board: { statusCol: col, columns: [{ name: 'Offen' }, { name: 'In Bearbeitung', wip: 3 }, { name: 'Erledigt', done: true }] } } };
+  service.setRelations(uuid, service.repo.info(uuid).revision, rel);
+  const sheets = masterSheets(service.repo.data(uuid), { id: uuid, name: 'Agil', revision: 1 });
+  assert.equal(sheets['Projekt'][1][2], 'Agil');
+  assert.deepEqual(checkMaster(sheets).filter((f) => f.severity === 'error'), []);
+  const copy = service.importMaster('', sheets);
+  assert.deepEqual(service.repo.data(copy).rel.agile, rel.agile);
+  const broken = { ...sheets, 'Sprints': [...sheets['Sprints'], ['S3', '', '2027-01-20', '2027-02-05']] };
+  assert.ok(checkMaster(broken).some((f) => f.code === 'sprint-overlap'));
+  const wip = { ...sheets, 'Kanban': [['Spalte', 'WIP-Limit'], ['Offen', '0']] };
+  assert.ok(checkMaster(wip).some((f) => f.code === 'wip-limit'));
+});

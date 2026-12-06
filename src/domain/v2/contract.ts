@@ -26,6 +26,8 @@ export const SHEETS: Record<string, { required: boolean; columns: string[] }> = 
   'Themenblöcke': { required: false, columns: ['ID', 'Name', 'Übergeordnete ID', 'Objekte'] },
   'Sprints': { required: false, columns: ['Sprint-ID', 'Ziel', 'Start', 'Ende'] },
   'Kanban': { required: false, columns: ['Spalte', 'WIP-Limit'] },
+  'Kanban-Einstellung': { required: false, columns: ['Statusfeld', 'Fertig-Spalten'] },
+  'Sprint-Zuordnung': { required: false, columns: ['Objekt-ID', 'Sprint-ID'] },
   'Adressaten': { required: false, columns: ['Profil', 'Ansichten', 'Scope'] },
   'Risiken': { required: false, columns: ['ID', 'Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme', 'Verantwortlicher'] },
 };
@@ -187,6 +189,31 @@ export function checkMaster(sheets: Sheets): Finding[] {
       else if (assigned.has(o)) out.push(find('Themenblöcke', 'block-object-twice', `Objekt ${o} steht in ${assigned.get(o)} und ${b['ID']}`));
       else assigned.set(o, b['ID']!);
     }
+  }
+
+  // --- sprints, board and sprint assignment
+  const sprints = T('Sprints').rows;
+  unique('Sprints', 'Sprint-ID', sprints.map((s) => s['Sprint-ID']!));
+  for (const s of sprints) {
+    const a = dateOf(s['Start']!), b = dateOf(s['Ende']!);
+    if (Number.isNaN(a) || Number.isNaN(b)) out.push(find('Sprints', 'sprint-date', `${s['Sprint-ID']}: Start und Ende müssen Daten (JJJJ-MM-TT) sein`));
+    else if (b < a) out.push(find('Sprints', 'sprint-order', `${s['Sprint-ID']}: Ende liegt vor dem Start`));
+  }
+  const dated = sprints.filter((s) => !Number.isNaN(dateOf(s['Start']!)) && !Number.isNaN(dateOf(s['Ende']!))).sort((x, y) => dateOf(x['Start']!) - dateOf(y['Start']!));
+  for (let i = 1; i < dated.length; i++) if (dateOf(dated[i]!['Start']!) <= dateOf(dated[i - 1]!['Ende']!)) out.push(find('Sprints', 'sprint-overlap', `${dated[i - 1]!['Sprint-ID']} und ${dated[i]!['Sprint-ID']} überlappen sich`));
+  const lanes = T('Kanban').rows;
+  unique('Kanban', 'Kanban-Spalte', lanes.map((l) => l['Spalte']!));
+  for (const l of lanes) if (l['WIP-Limit'] && !/^[1-9]\d{0,2}$/.test(l['WIP-Limit'])) out.push(find('Kanban', 'wip-limit', `${l['Spalte']}: WIP-Limit „${l['WIP-Limit']}“ ist keine Zahl von 1 bis 999`));
+  for (const k of T('Kanban-Einstellung').rows) {
+    if (!fields.some((f) => f['Name'] === k['Statusfeld'])) out.push(find('Kanban-Einstellung', 'board-field', `Statusfeld „${k['Statusfeld']}“ gibt es nicht`));
+    for (const n of (k['Fertig-Spalten'] ?? '').split(';').map((x) => x.trim()).filter(Boolean)) if (!lanes.some((l) => l['Spalte'] === n)) out.push(find('Kanban-Einstellung', 'board-done', `Fertig-Spalte „${n}“ gibt es im Board nicht`));
+  }
+  const inSprint = new Set<string>();
+  for (const z of T('Sprint-Zuordnung').rows) {
+    if (!objectIds.has(z['Objekt-ID'])) out.push(find('Sprint-Zuordnung', 'sprint-object', `Objekt ${z['Objekt-ID']} gibt es nicht`));
+    if (!sprints.some((s) => s['Sprint-ID'] === z['Sprint-ID'])) out.push(find('Sprint-Zuordnung', 'sprint-ref', `${z['Objekt-ID']}: Sprint ${z['Sprint-ID']} gibt es nicht`));
+    if (inSprint.has(z['Objekt-ID']!)) out.push(find('Sprint-Zuordnung', 'sprint-twice', `Objekt ${z['Objekt-ID']} steht in mehreren Sprints`));
+    inSprint.add(z['Objekt-ID']!);
   }
 
   // --- rules: typed, references are field ids

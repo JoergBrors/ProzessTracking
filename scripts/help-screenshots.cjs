@@ -178,6 +178,15 @@ async function main() {
   await page.getByLabel('Spalte mit der Dauer (Arbeitstage, 0 = Meilenstein)').selectOption({ index: 4 });
   await shot('schedule.png', [page.getByLabel('Projektstart'), page.getByLabel('Spalte mit der Dauer (Arbeitstage, 0 = Meilenstein)'), button('Terminplan speichern')]);
 
+  // V2: agile view (nothing is saved)
+  await nav('Agil');
+  await page.getByLabel('Statusspalte des Boards').selectOption({ label: 'Begehung' });
+  await page.getByLabel('WIP-Limit der Spalte 2').fill('3');
+  await button('+ Sprint').click();
+  await page.getByLabel('Start von Sprint S1').fill('2027-01-04');
+  await page.getByLabel('Ende von Sprint S1').fill('2027-01-15');
+  await shot('agile.png', [page.getByLabel('Statusspalte des Boards'), page.getByLabel('WIP-Limit der Spalte 2'), button('+ Sprint')]);
+
   await nav('Objekte');
   await page.getByRole('region', { name: 'Objektliste' }).locator('tbody').getByRole('button').nth(3).click();
   const reason = page.getByText(/Voraussetzung: .*Teamzuordnung/).first();

@@ -5,12 +5,25 @@ import { FORMAT_VERSION, type Sheets } from './contract.js';
 import { exprFromNames, exprToNames, type Definitions, type FieldDef } from './definitions.js';
 import type { Kind, Step } from '../model.js';
 import { validate } from '../validate.js';
-import type { Relations } from './relations.js';
+import type { Agile, Relations } from './relations.js';
 import { planOf } from './planning.js';
 
 export interface MasterMeta { id: string; name: string; revision: number }
 const yes = (b: boolean | undefined) => (b ? 'Ja' : 'Nein');
 export const fieldId = (col: number) => 'F' + String(col + 1).padStart(2, '0');
+
+const method = (data: ProjectData) => (data.rel?.agile && (data.rel.plan || data.rel.links.length) ? 'Hybrid' : data.rel?.agile ? 'Agil' : 'Klassisch');
+
+function agileSheets(data: ProjectData): Sheets {
+  const a = data.rel!.agile!, out: Sheets = {};
+  out['Sprints'] = [['Sprint-ID', 'Ziel', 'Start', 'Ende'], ...a.sprints.map((s) => [s.id, s.goal, s.start, s.end])];
+  out['Sprint-Zuordnung'] = [['Objekt-ID', 'Sprint-ID'], ...Object.entries(a.sprintOf)];
+  if (a.board) {
+    out['Kanban'] = [['Spalte', 'WIP-Limit'], ...a.board.columns.map((c) => [c.name, c.wip === undefined ? '' : String(c.wip)])];
+    out['Kanban-Einstellung'] = [['Statusfeld', 'Fertig-Spalten'], [data.headers[a.board.statusCol]!, a.board.columns.filter((c) => c.done).map((c) => c.name).join('; ')]];
+  }
+  return out;
+}
 
 /** Objects with duration 0 are milestones: planned date (cell), forecast (calculated), actual stays empty. */
 function milestones(data: ProjectData): string[][] {
@@ -43,7 +56,7 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
   const layout = data.headers.map((_, col) => [fieldId(col), group.get(col)?.group ?? '', String(col + 1), group.get(col)?.width ?? 'half']);
 
   return {
-    'Projekt': [['Projekt-ID', 'Name', 'Methode', 'Revision', 'Formatversion'], [meta.id, meta.name, 'Klassisch', String(meta.revision), String(FORMAT_VERSION)]],
+    'Projekt': [['Projekt-ID', 'Name', 'Methode', 'Revision', 'Formatversion'], [meta.id, meta.name, method(data), String(meta.revision), String(FORMAT_VERSION)]],
     'Arbeitspakete': [data.headers, ...data.rows],
     'Felddefinitionen': [['Feld-ID', 'Name', 'Typ', 'Pflicht', 'Liste', 'Standardwert', 'Regex-ID', 'Nummernkreis', 'Abhängiges Feld'], ...fields],
     'Wertelisten': [['Liste', 'ID', 'Anzeigewert', 'Übergeordnete ID', 'Aktiv'], ...(defs?.entries ?? []).map((e) => [listName(e.list), e.id, e.display, e.parent ?? '', yes(e.active)])],
@@ -52,6 +65,7 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
     'Formeln': [['ID', 'Zielart', 'Ziel', 'Ausdruck', 'Excel-Beispiel'], ...(defs?.formulas ?? []).map((f) => [f.id, 'Feld', fieldId(f.col), exprToNames(f.expr, data.headers), ''])],
     'Regeln': [['ID', 'Typ', 'Quelle', 'Ziel', 'Bedingung'], ...rules],
     'Abhängigkeiten': [['Vorgänger', 'Nachfolger', 'Typ', 'Versatz AT'], ...(data.rel?.links ?? []).map((l) => [l.from, l.to, l.type, String(l.lag)])],
+    ...(data.rel?.agile ? agileSheets(data) : {}),
     ...(data.rel?.blocks.length ? { 'Themenblöcke': [['ID', 'Name', 'Übergeordnete ID', 'Objekte'], ...data.rel.blocks.map((b) => [b.id, b.name, b.parent ?? '', Object.entries(data.rel!.blockOf).filter(([, x]) => x === b.id).map(([o]) => o).join('; ')])] } : {}),
     'Meilensteine': [['Objekt-ID', 'Bezeichnung', 'Soll', 'Prognose', 'Ist'], ...milestones(data)],
     'Delegationen': [['ID', 'Empfänger', 'Block', 'Ausgangsrevision', 'Status', 'Rückgabe', 'Bearbeitbar', 'Nur lesen', 'Weglassen']],
@@ -113,15 +127,24 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
   const id = fields.findIndex((f) => f[2] === 'Auto-ID');
   const nameCol = headers.indexOf('Name');
   const layout = body('Eingabelayout').map(([fid, group, , width]) => ({ col: colOf(fid!), group: group!, width: width as 'half' | 'wide' })).filter((l) => l.col >= 0);
+  const sprintRows = body('Sprints'), laneRows = body('Kanban'), setting = body('Kanban-Einstellung')[0];
+  const statusCol = setting ? headers.indexOf(setting[0]!) : -1;
+  const doneNames = new Set((setting?.[1] ?? '').split(';').map((x) => x.trim()).filter(Boolean));
+  const agile: Agile | undefined = sprintRows.length || laneRows.length ? {
+    sprints: sprintRows.map(([sid, goal, start, end]) => ({ id: sid!, goal: goal!, start: start!, end: end! })),
+    sprintOf: Object.fromEntries(body('Sprint-Zuordnung').map(([o, sid]) => [o!, sid!])),
+    ...(laneRows.length && statusCol >= 0 ? { board: { statusCol, columns: laneRows.map(([name, wip]) => ({ name: name!, ...(wip ? { wip: Number(wip) } : {}), ...(doneNames.has(name!) ? { done: true } : {}) })) } } : {}),
+  } : undefined;
   const rel: Relations = {
     v: 1,
+    ...(agile ? { agile } : {}),
     blocks: body('Themenblöcke').map(([bid, bname, parent]) => ({ id: bid!, name: bname!, ...(parent ? { parent } : {}) })),
     blockOf: Object.fromEntries(body('Themenblöcke').flatMap(([bid, , , objects]) => (objects ?? '').split(';').map((o) => o.trim()).filter(Boolean).map((o) => [o, bid!]))),
     links: body('Abhängigkeiten').map(([from, to, type, lag]) => ({ from: from!, to: to!, type: type!, lag: Number(lag) })),
   };
   const data = validate({
     version: 1, headers, id, label: nameCol >= 0 && nameCol !== id ? nameCol : id, steps: [...steps.values()], rows, layout, defs,
-    ...(rel.links.length || rel.blocks.length ? { rel } : {}),
+    ...(rel.links.length || rel.blocks.length || rel.agile ? { rel } : {}),
   });
   return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data };
 }

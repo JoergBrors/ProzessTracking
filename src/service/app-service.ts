@@ -16,6 +16,7 @@ import { format as formatNumber, reserve as reserveNumbers } from '../domain/v2/
 import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
 import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
+import { moveProblem } from '../domain/v2/agile.js';
 import { validateRelations } from '../domain/v2/relations.js';
 import { checkMaster, type Sheets } from '../domain/v2/contract.js';
 import { masterSheets, projectFromMaster } from '../domain/v2/master.js';
@@ -280,6 +281,16 @@ export class AppService {
       if (defs === null) delete next.defs; else next.defs = validateDefinitions(defs, d.headers);
       return next;
     });
+  }
+
+  /** V2: moves a Kanban card to another column. The WIP limit is enforced here, not only in the view. */
+  moveCard(uuid: unknown, objectId: unknown, column: unknown) {
+    const id = text(uuid, 36), data = this.repo.data(id), key = text(objectId, 200), to = text(column, 200);
+    const row = data.rows.findIndex((r) => r[data.id]!.trim() === key);
+    if (row < 0) throw Error('Objekt nicht gefunden.');
+    const problem = moveProblem(data, key, to);
+    if (problem) throw Error(problem);
+    return this.setValue(id, row, data.rel!.agile!.board!.statusCol, to);
   }
 
   /** V2: stores the hierarchy of topic blocks and the dependencies between objects (null removes them). */

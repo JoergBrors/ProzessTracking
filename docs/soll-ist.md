@@ -131,4 +131,5 @@ Stand 06.12.2026, Version 0.9.0-rc.6. Nachweise: [Testbericht](test-report.md).
 | Phase D, Teil 2: reservierte Nummern in der Delegation, neue Objekte aus der Rückgabe | T: `docs/v2/08-phase-d2-reservierte-nummern.md`; Schrittregeln für neue Objekte, Historie und Oberfläche zum Schließen offen |
 | Phase E: Themenblöcke (PSP) und Abhängigkeiten zwischen Objekten | T: `docs/v2/09-phase-e-struktur.md`; keine Terminberechnung (Phase F), keine Grafik |
 | Phase F: Terminplanung (Arbeitskalender, EA/AA/EE/AE, Puffer, kritischer Pfad, feste Meilensteine) | T: `docs/v2/10-phase-f-termine.md`; keine Grafik, Kalender nicht in der Mastervorlage |
+| Phase G: Kanban (WIP-Limit im Dienst), Scrum-Sprints, Backlog, Methode Hybrid | T: `docs/v2/11-phase-g-agil.md`; keine Story Points, kein Burndown, kein Ziehen und Ablegen |
 | Phasen C bis H | offen (nicht begonnen) |

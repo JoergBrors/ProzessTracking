@@ -148,6 +148,20 @@ export const CHAPTERS: Chapter[] = [
       marks: ['Projektstart', 'Spalte mit der Dauer', 'Terminplan speichern'] }],
   },
   {
+    id: 'agile', title: 'Agil: Kanban, Sprints und Backlog',
+    goal: 'Sie arbeiten mit einem Kanban-Board und Sprints, allein oder zusammen mit der klassischen Planung (hybrid).',
+    requirements: 'Ein geöffnetes Projekt. Das Board liest eine Spalte mit Statuswerten, zum Beispiel „Begehung“.',
+    steps: ['Öffnen Sie „Agil“.', 'Wählen Sie unter „Board einrichten“ die „Statusspalte des Boards“. Die vorhandenen Werte werden zu Spalten; ergänzen Sie mit „+ Spalte“ weitere, tragen Sie ein WIP-Limit ein und markieren Sie, welche Spalte als fertig gilt.',
+      'Legen Sie mit „+ Sprint“ Sprints an (Ziel, Start, Ende) und ordnen Sie Objekte unter „Zuordnung der Objekte zu Sprints“ zu. Objekte ohne Sprint bilden den Backlog.', 'Wählen Sie „Agil-Einstellungen speichern“.',
+      'Auf dem Board verschieben Sie eine Karte mit „Verschieben nach …“. Ist das WIP-Limit der Zielspalte erreicht, wird die Karte abgewiesen.'],
+    example: 'Das Team darf höchstens drei Gebäude gleichzeitig „In Bearbeitung“ haben. Die vierte Karte lässt sich erst verschieben, wenn eine fertig ist.',
+    result: 'Das Board zeigt die Karten je Spalte; die Übersicht der Sprints zeigt Stand, Anzahl und Fortschritt, dazu den Backlog und den Durchschnitt fertiger Objekte je beendetem Sprint.',
+    errors: [['Eine Karte lässt sich nicht verschieben.', 'Das WIP-Limit der Zielspalte ist erreicht, oder der Wert passt nicht zu den Regeln des Feldes. Die Meldung nennt den Grund.'],
+      ['Sprints werden abgelehnt.', 'Start und Ende müssen Daten sein, das Ende darf nicht vor dem Start liegen, und Sprints dürfen sich nicht überlappen.']],
+    shots: [{ file: 'agile.png', alt: 'Ansicht Agil mit Board-Einrichtung und Sprints', caption: 'Board und Sprints einrichten',
+      marks: ['Statusspalte des Boards', 'WIP-Limit', 'Sprint anlegen'] }],
+  },
+  {
     id: 'objects', title: 'Objekte bearbeiten',
     goal: 'Sie erfassen Werte und dokumentieren den Fortschritt je Gebäude.',
     requirements: 'Ein geöffnetes Projekt.',
@@ -351,6 +365,7 @@ export const TIPS = {
   fielddefs: ['Felddefinitionen', 'Legt fest, was in einem Feld stehen darf: Typ, Auswahlliste, Muster, Nummernkreis oder Formel. Felder ohne Eintrag verhalten sich wie bisher.', 'fields'],
   structure: ['Struktur', 'Themenblöcke gliedern die Objekte wie ein Projektstrukturplan. Abhängigkeiten legen fest, welches Objekt vor einem anderen fertig oder begonnen sein muss. Zyklen werden abgelehnt.', 'structure'],
   schedule: ['Termine', 'Berechnet aus Dauer, Abhängigkeiten und Arbeitskalender Start, Ende, Puffer und den kritischen Pfad. Die Werte in den Zellen ändern sich dadurch nicht.', 'schedule'],
+  agile: ['Agil', 'Kanban-Board mit WIP-Limit, Scrum-Sprints und Backlog. Karten ändern den Wert der Statusspalte; Sprints dürfen sich nicht überlappen.', 'agile'],
   counters: ['Nummernkreis', 'Vergibt Objekt-IDs nach einem Schema, zum Beispiel AP-2027-0001. Eine vergebene Nummer wird nie wieder verwendet.', 'fields'],
   deadline: ['Terminregel', 'Die Voraussetzung gilt erst ab einigen Kalendertagen vor einem Datum. Beispiel: zwei Tage vor der Montage muss ein Team zugeordnet sein.', 'deadlines'],
   compare: ['Vergleichsdatum', 'Nur für die Prüfung „Datum spätestens am Vergleichsdatum“.', 'deadlines'],
@@ -383,10 +398,10 @@ export const TOUR: { title: string; text: string; view: number; chapter: string 
   { title: 'Eingabelayout anpassen', view: 4, chapter: 'layout', text: 'Verschieben Sie ein Feld mit den Pfeilen oder vergeben Sie eine Gruppe.' },
   { title: 'Objekt bearbeiten', view: 2, chapter: 'objects', text: 'Wählen Sie ein Objekt und setzen Sie „Begehung“ auf „Erledigt“.' },
   { title: 'Dashboard verstehen', view: 1, chapter: 'dashboard', text: 'Sehen Sie, wie viele Objekte abgeschlossen und blockiert sind.' },
-  { title: 'Excel exportieren', view: 8, chapter: 'share', text: 'Mit „Excel exportieren …“ speichern Sie die Werte in eine neue Datei.' },
-  { title: 'Sichern und wiederherstellen', view: 8, chapter: 'restore', text: 'Wählen Sie „Jetzt sichern“, dann „Prüfen“ und „Als unabhängige Kopie importieren“.' },
+  { title: 'Excel exportieren', view: 9, chapter: 'share', text: 'Mit „Excel exportieren …“ speichern Sie die Werte in eine neue Datei.' },
+  { title: 'Sichern und wiederherstellen', view: 9, chapter: 'restore', text: 'Wählen Sie „Jetzt sichern“, dann „Prüfen“ und „Als unabhängige Kopie importieren“.' },
 ];
 export const TOUR_PROJECT = 'Einführung (Demo)';
 
 /** Which chapter F1 opens, by view index. */
-export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'dependencies', 'layout', 'fields', 'structure', 'schedule', 'restore', 'settings', 'start'];
+export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'dependencies', 'layout', 'fields', 'structure', 'schedule', 'agile', 'restore', 'settings', 'start'];

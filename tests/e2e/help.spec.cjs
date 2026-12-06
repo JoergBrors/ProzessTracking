@@ -45,7 +45,7 @@ test('Hilfe: Kapitel, Suche, alle Bilder laden offline, F1 öffnet das passende 
       pictures++;
     }
   }
-  expect(pictures).toBe(24);
+  expect(pictures).toBe(25);
   for (const name of ['Eigene Erklärungen je Projekt', 'Objekte delegieren', 'Abhängigkeiten verstehen', 'Tabelle: Eingabe wie in Excel', 'Karten für kleine Bildschirme']) expect(names).toContain(name);
 
   await page.getByLabel('Hilfe durchsuchen').fill('führende Nullen');
@@ -861,6 +861,8 @@ test('Mastervorlage: exportieren und als neues Projekt importieren', async () =>
   const { app, page, paths, errors } = await launch({ save_master: 'master.xlsx' });
   await button(page, 'Demo B anlegen').click();
   await nav(page, 'Sicherungen');
+  // The native confirm() of the privacy notice is answered in the page: Playwright sometimes misses the dialog event of an Electron window and the click then hangs.
+  await page.evaluate(() => { window.confirm = () => true; });
   await button(page, 'Mastervorlage exportieren …').click();
   await expect(page.locator('#status')).toContainText('Exportiert');
   expect(fs.statSync(paths.save_master).size).toBeGreaterThan(1000);
@@ -961,6 +963,33 @@ test('Termine: Planung speichern, Abhängigkeit verschiebt den Nachfolger, kriti
   await expect(row('NE4-001')).toContainText('07.01.2027');
   await expect(row('NE4-002')).toContainText('08.01.2027');
   await expect(page.getByRole('status').filter({ hasText: 'Projektende' })).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Agil: Board einrichten, WIP-Limit blockiert das Verschieben, Sprint anlegen und zuordnen', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await nav(page, 'Agil');
+  await page.getByLabel('Statusspalte des Boards').selectOption({ label: 'Montage' });
+  const names = await page.getByLabel(/^Name der Spalte/).evaluateAll((els) => els.map((e) => e.value));
+  const work = names.indexOf('In Bearbeitung') + 1;
+  expect(work).toBeGreaterThan(0);
+  await page.getByLabel('WIP-Limit der Spalte ' + work).fill('1');
+  await page.getByLabel(new RegExp('^Spalte ' + (names.indexOf('Erledigt') + 1) + ' gilt als fertig')).check();
+  await button(page, '+ Sprint').click();
+  await page.getByLabel('Sprint für NE4-001').selectOption('S1');
+  await button(page, 'Agil-Einstellungen speichern').click();
+  await expect(page.locator('#status')).toContainText('Agil-Einstellungen gespeichert');
+
+  const lane = (name) => page.getByRole('region', { name: 'Spalte ' + name, exact: true });
+  await expect(lane('In Bearbeitung')).toContainText('Limit überschritten');
+  const card = lane('Offen').getByLabel(/^Karte .* verschieben nach$/).first();
+  await card.selectOption('In Bearbeitung');
+  await expect(page.locator('#alert')).toContainText('WIP-Limit');
+  const done = await lane('Erledigt').getByLabel(/^Karte .* verschieben nach$/).count();
+  expect(done).toBeGreaterThan(0);
+  await expect(page.getByRole('region', { name: 'Sprint-Übersicht' })).toContainText('S1');
   expect(errors).toEqual([]);
   await app.close();
 });

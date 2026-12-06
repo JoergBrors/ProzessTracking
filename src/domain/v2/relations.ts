@@ -18,9 +18,19 @@ export interface PlanConfig {
 }
 export const defaultPlan = (start: string): PlanConfig => ({ start, durationCol: null, dateCol: null, defaultDays: 1, workdays: [1, 2, 3, 4, 5], holidays: [] });
 
+/** Scrum: time-boxed sprints; an object belongs to at most one sprint, objects without one form the backlog. */
+export interface Sprint { id: string; goal: string; start: string; end: string }
+/** Kanban: columns are the values of one status column; a column may have a WIP limit and may count as done. */
+export interface BoardColumn { name: string; wip?: number; done?: boolean }
+export interface Board { statusCol: number; columns: BoardColumn[] }
+export interface Agile { sprints: Sprint[]; sprintOf: Record<string, string>; board?: Board }
+export const emptyAgile = (): Agile => ({ sprints: [], sprintOf: {} });
+export const AGILE_LIMITS = { sprints: 200, columns: 20, wip: 999, text: 200 };
+
 export interface Relations {
   v: 1;
   plan?: PlanConfig;
+  agile?: Agile;
   blocks: Block[];
   /** Object id to block id. An object is in at most one block. */
   blockOf: Record<string, string>;
@@ -63,6 +73,7 @@ export function validateRelations(input: unknown, objectIds: Iterable<string>, c
   if (r.blocks.length > REL_LIMITS.blocks || r.links.length > REL_LIMITS.links) fail('zu viele Einträge');
   const known = new Set(objectIds);
   if (r.plan !== undefined) validatePlan(r.plan, columns);
+  if (r.agile !== undefined) validateAgile(r.agile, known, columns);
   const ids = new Set<string>();
   for (const b of r.blocks) {
     if (!b || !isId(b.id) || typeof b.name !== 'string' || !b.name.trim() || b.name.length > REL_LIMITS.name || (b.parent !== undefined && !isId(b.parent))) fail('Themenblock');
@@ -91,6 +102,39 @@ export function validateRelations(input: unknown, objectIds: Iterable<string>, c
     accepted.push(l);
   }
   return r;
+}
+
+function validateAgile(a: Agile, objects: Set<string>, columns?: number): void {
+  const fail = (m: string): never => { throw new Error('Ungültige Agil-Einstellung: ' + m); };
+  const date = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T00:00:00Z')) && new Date(Date.parse(s + 'T00:00:00Z')).toISOString().slice(0, 10) === s;
+  if (!a || !Array.isArray(a.sprints) || !a.sprintOf || typeof a.sprintOf !== 'object' || Array.isArray(a.sprintOf)) return fail('Format');
+  if (a.sprints.length > AGILE_LIMITS.sprints) fail('zu viele Sprints');
+  const ids = new Set<string>();
+  for (const s of a.sprints) {
+    if (!s || !isId(s.id) || typeof s.goal !== 'string' || s.goal.length > AGILE_LIMITS.text) fail('Sprint');
+    if (!date(s.start) || !date(s.end)) fail(`Sprint ${s.id}: Start und Ende müssen Daten (JJJJ-MM-TT) sein`);
+    if (s.end < s.start) fail(`Sprint ${s.id}: Ende liegt vor dem Start`);
+    if (ids.has(s.id)) fail(`Sprint ${s.id} kommt mehrfach vor`);
+    ids.add(s.id);
+  }
+  const sorted = [...a.sprints].sort((x, y) => x.start.localeCompare(y.start));
+  for (let i = 1; i < sorted.length; i++) if (sorted[i]!.start <= sorted[i - 1]!.end) fail(`Sprint ${sorted[i - 1]!.id} und ${sorted[i]!.id} überlappen sich`);
+  for (const [o, s] of Object.entries(a.sprintOf)) {
+    if (!objects.has(o)) fail(`Objekt ${o} gibt es nicht`);
+    if (!ids.has(s as string)) fail(`Objekt ${o}: Sprint ${s} gibt es nicht`);
+  }
+  const b = a.board;
+  if (b === undefined) return;
+  if (!b || !Number.isInteger(b.statusCol) || b.statusCol < 0 || (columns !== undefined && b.statusCol >= columns) || !Array.isArray(b.columns)) fail('Statusspalte');
+  if (!b.columns.length || b.columns.length > AGILE_LIMITS.columns) fail(`1 bis ${AGILE_LIMITS.columns} Spalten`);
+  const names = new Set<string>();
+  for (const c of b.columns) {
+    if (!c || typeof c.name !== 'string' || !c.name.trim() || c.name.length > 60) fail('Spaltenname');
+    if (names.has(c.name)) fail(`Spalte „${c.name}“ kommt mehrfach vor`);
+    names.add(c.name);
+    if (c.wip !== undefined && (!Number.isInteger(c.wip) || c.wip < 1 || c.wip > AGILE_LIMITS.wip)) fail(`Spalte „${c.name}“: WIP-Limit 1 bis ${AGILE_LIMITS.wip}`);
+    if (c.done !== undefined && typeof c.done !== 'boolean') fail('Fertig-Markierung');
+  }
 }
 
 function validatePlan(p: PlanConfig, columns?: number): void {
