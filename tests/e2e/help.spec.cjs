@@ -76,6 +76,8 @@ test('Erklärungen: Maus, Tastatur, Esc und „Mehr erfahren“', async () => {
   await expect(box).toHaveCount(0);
   await expect(mark).toBeFocused();
 
+  // Scrolling may already have put the pointer on the mark; entering needs a movement from elsewhere.
+  await page.mouse.move(0, 0);
   await mark.hover();
   await expect(box).toBeVisible();
   await page.locator('#title').hover();
