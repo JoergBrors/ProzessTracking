@@ -65,7 +65,16 @@ Die Konfiguration steht in `electron-builder.store.yml`; sie erweitert `electron
 
 ### Trailer für den Store
 
-`npm run trailer` (Windows, Umgebungsvariable `FFMPEG` mit dem Pfad zu `ffmpeg.exe`) nimmt die laufende App mit Beispieldaten auf und schreibt nach `build.noindex/trailer`:
-`trailer-de.mp4` (1920 × 1080, gesprochener Text), `trailer-de.vtt`/`.srt` (Untertitel), `trailer-de-audiodescription.mp4` und `.wav` (Audiodeskription), `trailer-de-audiodescription.vtt` (Text der Beschreibung).
-Die Stimme ist die Offline-Stimme „Microsoft Hedda“. Persönliche Pfade werden im Bild ersetzt. Die Texte stehen im Skript `scripts/trailer.cjs` und müssen bei sichtbaren Änderungen angepasst werden.
-Die Dateien werden nicht eingecheckt. Nur Deutsch; eine englische Fassung fehlt.
+`npm run trailer` (Windows, Umgebungsvariable `FFMPEG` mit dem Pfad zu `ffmpeg.exe`) nimmt die laufende App mit Beispieldaten auf und schreibt nach `build.noindex/trailer`.
+Grundlage sind die Vorgaben des Partner Centers (Trailer, MSIX): MP4 oder MOV, höchstens 2 GB, 1920 × 1080, Vorschaubild als PNG 1920 × 1080, Titel höchstens 255 Zeichen,
+Untertitel als WebVTT (unter 50 MB), Audiodeskription als MP3 (unter 500 MB), empfohlen höchstens 60 Sekunden, keine Altersfreigabe im Bild.
+
+| Datei | Zweck |
+|---|---|
+| `trailer-de.mp4` | Video, H.264 High, AAC-LC Stereo 48 kHz, etwa −16 LUFS, Fast Start, ca. 59 s |
+| `trailer-de-thumbnail.png` | Vorschaubild 1920 × 1080 |
+| `trailer-de.vtt` (und `.srt`) | Untertitel |
+| `trailer-de-audiodescription.mp3` | Audiodeskription, gleiche Länge wie das Video |
+
+Die Stimme ist die Offline-Stimme „Microsoft Hedda“; persönliche Pfade werden im Bild ersetzt. Die Texte stehen in `scripts/trailer.cjs` und sind bei sichtbaren Änderungen anzupassen.
+Die Dateien werden nicht eingecheckt. Nur Deutsch. **Abweichungen:** Die Bitrate liegt tatsächlich bei etwa 6 Mbit/s, weil das Bild fast statisch ist (die Vorgabe nennt 50 Mbit/s für Zwischenformate). Für die Anzeige oben im Eintrag verlangt der Store zusätzlich ein Bild „Super hero art“ (16:9, ohne Text); es ist nicht erzeugt.

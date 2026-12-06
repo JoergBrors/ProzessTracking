@@ -1,8 +1,8 @@
 // Creates the product trailer for the Microsoft Store from the running application with synthetic demo data:
 //   trailer-de.mp4                      video with spoken narration
 //   trailer-de.vtt / .srt               closed captions (German)
-//   trailer-de-audiodescription.mp4     the same video, narration plus audio description of what is shown
-//   trailer-de-audiodescription.wav     the audio description track on its own
+//   trailer-de-audiodescription.mp3     audio description track (what is shown), same length as the video
+//   trailer-de-thumbnail.png            thumbnail 1920x1080
 //   trailer-de-audiodescription.vtt     text of the audio description
 // Needs Windows (offline voice "Microsoft Hedda") and an ffmpeg: set FFMPEG=<path to ffmpeg.exe>.
 // Run: FFMPEG=... npm run trailer   (output: build.noindex/trailer)
@@ -15,7 +15,7 @@ const { _electron } = require('@playwright/test');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, 'build.noindex', 'trailer');
 const ffmpeg = process.env.FFMPEG || 'ffmpeg';
-const W = 1920, H = 1080, PAD = 0.3;
+const W = 1920, H = 1080, PAD = 0.15;
 
 /** Story of the trailer. `say` is spoken and captioned; `describe` is the audio description for people who cannot see the picture. */
 const SCENES = [
@@ -49,9 +49,6 @@ const SCENES = [
   { id: 'backup', say: 'Geprüfte Sicherungen schützen Ihre Daten, auch in einem zweiten Ordner.',
     describe: 'Sicherungsordner und Wiederherstellung.',
     act: async (c) => { await c.nav('Sicherungen'); } },
-  { id: 'help', say: 'Eine eingebaute Hilfe erklärt jedes Feld.',
-    describe: 'Kapitel links, Text mit Bild rechts.',
-    act: async (c) => { await c.nav('Hilfe & Anleitung'); } },
   { id: 'end', say: 'ProzessTracking. Offline, sicher und übersichtlich.',
     describe: 'Der Name ProzessTracking auf dunklem Grund.',
     act: async (c) => {
@@ -186,7 +183,7 @@ async function main() {
   fs.writeFileSync(path.join(out, 'trailer-de-audiodescription.vtt'), vtt(desc));
 
   // 4. Mix: every WAV is delayed to its point in time.
-  const total = SCENES.at(-1).end + 0.5;
+  const total = SCENES.at(-1).end;
   const mix = (items, file) => {
     const args = ['-y', '-loglevel', 'error', '-f', 'lavfi', '-t', String(total), '-i', 'anullsrc=r=44100:cl=mono'];
     items.forEach((i) => args.push('-i', i.file));
@@ -194,26 +191,33 @@ async function main() {
     args.push('-filter_complex', parts.join(';') + ';[0:a]' + items.map((_, n) => `[a${n}]`).join('') + `amix=inputs=${items.length + 1}:normalize=0:duration=first[m]`, '-map', '[m]', '-t', String(total), file);
     execFileSync(ffmpeg, args);
   };
-  const narration = path.join(out, 'narration.wav'), description = path.join(out, 'trailer-de-audiodescription.wav'), both = path.join(dir, 'both.wav');
+  const narration = path.join(dir, 'narration.wav'), description = path.join(dir, 'description.wav');
   const sayItems = SCENES.map((s) => ({ file: s.sayFile, at: s.sayAt })), descItems = SCENES.map((s) => ({ file: s.descFile, at: s.descAt }));
   mix(sayItems, narration);
   mix(descItems, description);
-  mix([...sayItems, ...descItems], both);
 
-  // 5. The two videos.
-  const encode = (audio, file) => execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', video, '-i', audio, '-map', '0:v', '-map', '1:a', '-vf', `scale=${W}:${H},fps=30,format=yuv420p`,
-    '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-shortest', file]);
-  encode(narration, path.join(out, 'trailer-de.mp4'));
-  encode(both, path.join(out, 'trailer-de-audiodescription.mp4'));
-  fs.rmSync(narration);
+  // 5. Files as the Microsoft Store asks for them (Partner Center, trailer requirements):
+  // MP4, 1920x1080, H.264 High progressive, 2 B frames, closed GOP of half the frame rate, CABAC, 50 Mbit/s, 4:2:0;
+  // AAC-LC stereo 48 kHz 384 kbit/s at about -16 LUFS; moov atom in front, no edit lists. Audio description: MP3.
+  const loud = 'loudnorm=I=-16:TP=-1.5:LRA=11';
+  execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', video, '-i', narration, '-map', '0:v', '-map', '1:a', '-vf', `scale=${W}:${H},fps=30,format=yuv420p`,
+    '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'slow', '-bf', '2', '-g', '15', '-flags', '+cgop', '-sc_threshold', '0', '-coder', 'cabac',
+    '-b:v', '50M', '-maxrate', '50M', '-bufsize', '100M', '-c:a', 'aac', '-profile:a', 'aac_low', '-ac', '2', '-ar', '48000', '-b:a', '384k', '-af', loud,
+    '-movflags', '+faststart', '-use_editlist', '0', '-shortest', path.join(out, 'trailer-de.mp4')]);
+  execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', description, '-af', loud, '-ac', '2', '-ar', '48000', '-c:a', 'libmp3lame', '-b:a', '192k', path.join(out, 'trailer-de-audiodescription.mp3')]);
+  // Thumbnail: a still image of the trailer, 1920x1080 PNG.
+  execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-ss', String(SCENES[3].start + 1.5), '-i', video, '-frames:v', '1', '-vf', `scale=${W}:${H}`, path.join(out, 'trailer-de-thumbnail.png')]);
+  fs.rmSync(narration); fs.rmSync(description);
   fs.writeFileSync(path.join(out, 'README.txt'), [
     'ProzessTracking – Trailer für den Microsoft Store (Deutsch, Beispieldaten)', '',
-    'trailer-de.mp4                     Video mit gesprochenem Text',
-    'trailer-de.vtt / trailer-de.srt    Untertitel (Closed Captions) zum Video',
-    'trailer-de-audiodescription.mp4    gleiches Video mit zusätzlicher Audiodeskription',
-    'trailer-de-audiodescription.wav    nur die Audiodeskription (eigene Tonspur)',
-    'trailer-de-audiodescription.vtt    Text der Audiodeskription', '',
-    'Erzeugt mit: npm run trailer. Stimme: Microsoft Hedda (offline). Alle Daten im Bild sind Beispieldaten.', ''].join('\n'));
+    'Upload im Partner Center (Store-Eintrag > Trailer):',
+    'trailer-de.mp4                     Video (MP4, 1920 x 1080, H.264/AAC), gesprochener Text',
+    'trailer-de-thumbnail.png           Vorschaubild (PNG, 1920 x 1080)',
+    'trailer-de.vtt                     Untertitel (Closed Captions, WebVTT)',
+    'trailer-de-audiodescription.mp3    Audiodeskription (MP3)', '',
+    'Titel (höchstens 255 Zeichen): ProzessTracking in 60 Sekunden', '',
+    'Nur zur Information: trailer-de.srt (Untertitel als SRT), trailer-de-audiodescription.vtt (Text der Audiodeskription).',
+    'Erzeugt mit: npm run trailer. Stimme: Microsoft Hedda (offline). Alle Daten im Bild sind Beispieldaten. Keine Altersfreigabe im Bild.', ''].join('\n'));
   console.log('Trailer written to ' + out + ' (' + total.toFixed(1) + ' s)');
 }
 main().catch((e) => { console.error(e); process.exit(1); });
