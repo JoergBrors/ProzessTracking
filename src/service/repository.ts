@@ -75,6 +75,8 @@ export function insertProject(db: DatabaseSync, info: ProjectInfo, input: Projec
   else run('DELETE FROM meta WHERE key = ?', 'entry:' + p);
   if (data.defs) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'defs:' + p, JSON.stringify(data.defs));
   else run('DELETE FROM meta WHERE key = ?', 'defs:' + p);
+  if (data.rel) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'rel:' + p, JSON.stringify(data.rel));
+  else run('DELETE FROM meta WHERE key = ?', 'rel:' + p);
   const object = db.prepare('INSERT INTO object VALUES (?,?,?,?)');
   const cell = db.prepare('INSERT INTO cell VALUES (?,?,?,?)');
   data.rows.forEach((row, i) => {
@@ -129,6 +131,8 @@ export function readData(db: DatabaseSync, uuid: string): ProjectData {
   if (typeof entry === 'string') data.entry = JSON.parse(entry);
   const defs = db.prepare('SELECT value FROM meta WHERE key = ?').get('defs:' + uuid)?.['value'];
   if (typeof defs === 'string') data.defs = JSON.parse(defs);
+  const rel = db.prepare('SELECT value FROM meta WHERE key = ?').get('rel:' + uuid)?.['value'];
+  if (typeof rel === 'string') data.rel = JSON.parse(rel);
   return validate(data);
 }
 
@@ -211,7 +215,7 @@ export class Repository {
   remove(uuid: string) {
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
-      this.db.prepare('DELETE FROM meta WHERE key IN (?, ?)').run('help:' + uuid, 'entry:' + uuid);
+      this.db.prepare('DELETE FROM meta WHERE key IN (?, ?, ?, ?)').run('help:' + uuid, 'entry:' + uuid, 'defs:' + uuid, 'rel:' + uuid);
     });
   }
 

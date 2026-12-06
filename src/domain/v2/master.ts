@@ -5,6 +5,7 @@ import { FORMAT_VERSION, type Sheets } from './contract.js';
 import { exprFromNames, exprToNames, type Definitions, type FieldDef } from './definitions.js';
 import type { Kind, Step } from '../model.js';
 import { validate } from '../validate.js';
+import type { Relations } from './relations.js';
 
 export interface MasterMeta { id: string; name: string; revision: number }
 const yes = (b: boolean | undefined) => (b ? 'Ja' : 'Nein');
@@ -41,7 +42,8 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
     'Regex-Regeln': [['ID', 'Muster', 'Fehler', 'Excel-Formel als Text'], ...(defs?.regexes ?? []).map((r) => [r.id, r.pattern, r.error, `=REGEXTEST(A1;"${r.pattern}")`])],
     'Formeln': [['ID', 'Zielart', 'Ziel', 'Ausdruck', 'Excel-Beispiel'], ...(defs?.formulas ?? []).map((f) => [f.id, 'Feld', fieldId(f.col), exprToNames(f.expr, data.headers), ''])],
     'Regeln': [['ID', 'Typ', 'Quelle', 'Ziel', 'Bedingung'], ...rules],
-    'Abhängigkeiten': [['Vorgänger', 'Nachfolger', 'Typ', 'Versatz AT']],
+    'Abhängigkeiten': [['Vorgänger', 'Nachfolger', 'Typ', 'Versatz AT'], ...(data.rel?.links ?? []).map((l) => [l.from, l.to, l.type, String(l.lag)])],
+    ...(data.rel?.blocks.length ? { 'Themenblöcke': [['ID', 'Name', 'Übergeordnete ID', 'Objekte'], ...data.rel.blocks.map((b) => [b.id, b.name, b.parent ?? '', Object.entries(data.rel!.blockOf).filter(([, x]) => x === b.id).map(([o]) => o).join('; ')])] } : {}),
     'Meilensteine': [['Objekt-ID', 'Bezeichnung', 'Soll', 'Prognose', 'Ist']],
     'Delegationen': [['ID', 'Empfänger', 'Block', 'Ausgangsrevision', 'Status', 'Rückgabe', 'Bearbeitbar', 'Nur lesen', 'Weglassen']],
     'Historie': [['Revision', 'Ereignis', 'Objekt']],
@@ -102,8 +104,15 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
   const id = fields.findIndex((f) => f[2] === 'Auto-ID');
   const nameCol = headers.indexOf('Name');
   const layout = body('Eingabelayout').map(([fid, group, , width]) => ({ col: colOf(fid!), group: group!, width: width as 'half' | 'wide' })).filter((l) => l.col >= 0);
+  const rel: Relations = {
+    v: 1,
+    blocks: body('Themenblöcke').map(([bid, bname, parent]) => ({ id: bid!, name: bname!, ...(parent ? { parent } : {}) })),
+    blockOf: Object.fromEntries(body('Themenblöcke').flatMap(([bid, , , objects]) => (objects ?? '').split(';').map((o) => o.trim()).filter(Boolean).map((o) => [o, bid!]))),
+    links: body('Abhängigkeiten').map(([from, to, type, lag]) => ({ from: from!, to: to!, type: type!, lag: Number(lag) })),
+  };
   const data = validate({
     version: 1, headers, id, label: nameCol >= 0 && nameCol !== id ? nameCol : id, steps: [...steps.values()], rows, layout, defs,
+    ...(rel.links.length || rel.blocks.length ? { rel } : {}),
   });
   return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data };
 }

@@ -1,4 +1,5 @@
 import type { Definitions } from './v2/definitions.js';
+import type { Relations } from './v2/relations.js';
 
 export type Kind = 'status' | 'text' | 'number' | 'date' | 'yesno' | 'approval';
 export type Op = 'filled' | 'equals' | 'done' | 'positive' | 'dateOrder';
@@ -33,6 +34,8 @@ export interface ProjectData {
   entry?: EntryLayout;
   /** V2: field types, lists, formulas, number ranges (optional; projects without it behave as in v1). */
   defs?: Definitions;
+  /** V2: hierarchy of topic blocks and dependencies between objects (optional). */
+  rel?: Relations;
 }
 export const STATUS = ['Offen', 'In Bearbeitung', 'Erledigt', 'Nicht erforderlich'];
 export const KINDS: Kind[] = ['status', 'text', 'number', 'date', 'yesno', 'approval'];

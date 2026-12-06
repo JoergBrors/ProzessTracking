@@ -120,6 +120,20 @@ export const CHAPTERS: Chapter[] = [
       marks: ['Typ des Feldes', 'Liste', 'Muster'] }],
   },
   {
+    id: 'structure', title: 'Struktur: Themenblöcke und Abhängigkeiten',
+    goal: 'Sie gliedern die Objekte in verschachtelte Themenblöcke und legen fest, welches Objekt von einem anderen abhängt.',
+    requirements: 'Ein geöffnetes Projekt mit Objekten.',
+    steps: ['Öffnen Sie „Struktur“.', 'Geben Sie einen Namen ein und wählen Sie „+ Themenblock“. Mit „Obergruppe“ verschachteln Sie Blöcke; die Gliederungsnummern (1, 1.1, 2 …) ergeben sich aus der Reihenfolge.',
+      'Ordnen Sie unter „Zuordnung der Objekte“ jedem Objekt höchstens einen Themenblock zu.', 'Wählen Sie unter „Abhängigkeiten zwischen Objekten“ Vorgänger, Art, Nachfolger und Versatz in Arbeitstagen, dann „+ Abhängigkeit“.',
+      'Wählen Sie „Struktur speichern“.'],
+    example: 'Der Block Straße 1 enthält den Block Montage. Gebäude 2 darf erst beginnen, wenn Gebäude 1 fertig ist: Art „Ende → Anfang (EA)“, Versatz 2.',
+    result: 'Die Struktur wird mit dem Projekt gesichert, geteilt und in die Mastervorlage geschrieben. Termine werden daraus noch nicht berechnet.',
+    errors: [['Eine Abhängigkeit wird abgelehnt.', 'Ein Objekt kann nicht von sich selbst abhängen, und die Abhängigkeiten dürfen keinen Kreis bilden. Die Meldung nennt die beiden Objekte.'],
+      ['Ein Block lässt sich nicht verschachteln.', 'Höchstens 10 Ebenen; ein Block kann nicht unter sich selbst liegen.']],
+    shots: [{ file: 'structure.png', alt: 'Ansicht Struktur mit Themenblöcken, Obergruppe und Schaltfläche zum Hinzufügen', caption: 'Themenblöcke gliedern',
+      marks: ['Name des Themenblocks', 'Obergruppe', 'Themenblock hinzufügen'] }],
+  },
+  {
     id: 'objects', title: 'Objekte bearbeiten',
     goal: 'Sie erfassen Werte und dokumentieren den Fortschritt je Gebäude.',
     requirements: 'Ein geöffnetes Projekt.',
@@ -321,6 +335,7 @@ export const TIPS = {
   deps: ['Vorgänger', 'Diese Schritte müssen erledigt sein, bevor dieser Schritt beginnen darf.', 'template'],
   gate: ['Wertregel', 'Eine Voraussetzung aus einem Feld, zum Beispiel „GEE = Ja“.', 'template'],
   fielddefs: ['Felddefinitionen', 'Legt fest, was in einem Feld stehen darf: Typ, Auswahlliste, Muster, Nummernkreis oder Formel. Felder ohne Eintrag verhalten sich wie bisher.', 'fields'],
+  structure: ['Struktur', 'Themenblöcke gliedern die Objekte wie ein Projektstrukturplan. Abhängigkeiten legen fest, welches Objekt vor einem anderen fertig oder begonnen sein muss. Zyklen werden abgelehnt.', 'structure'],
   counters: ['Nummernkreis', 'Vergibt Objekt-IDs nach einem Schema, zum Beispiel AP-2027-0001. Eine vergebene Nummer wird nie wieder verwendet.', 'fields'],
   deadline: ['Terminregel', 'Die Voraussetzung gilt erst ab einigen Kalendertagen vor einem Datum. Beispiel: zwei Tage vor der Montage muss ein Team zugeordnet sein.', 'deadlines'],
   compare: ['Vergleichsdatum', 'Nur für die Prüfung „Datum spätestens am Vergleichsdatum“.', 'deadlines'],
@@ -353,10 +368,10 @@ export const TOUR: { title: string; text: string; view: number; chapter: string 
   { title: 'Eingabelayout anpassen', view: 4, chapter: 'layout', text: 'Verschieben Sie ein Feld mit den Pfeilen oder vergeben Sie eine Gruppe.' },
   { title: 'Objekt bearbeiten', view: 2, chapter: 'objects', text: 'Wählen Sie ein Objekt und setzen Sie „Begehung“ auf „Erledigt“.' },
   { title: 'Dashboard verstehen', view: 1, chapter: 'dashboard', text: 'Sehen Sie, wie viele Objekte abgeschlossen und blockiert sind.' },
-  { title: 'Excel exportieren', view: 6, chapter: 'share', text: 'Mit „Excel exportieren …“ speichern Sie die Werte in eine neue Datei.' },
-  { title: 'Sichern und wiederherstellen', view: 6, chapter: 'restore', text: 'Wählen Sie „Jetzt sichern“, dann „Prüfen“ und „Als unabhängige Kopie importieren“.' },
+  { title: 'Excel exportieren', view: 7, chapter: 'share', text: 'Mit „Excel exportieren …“ speichern Sie die Werte in eine neue Datei.' },
+  { title: 'Sichern und wiederherstellen', view: 7, chapter: 'restore', text: 'Wählen Sie „Jetzt sichern“, dann „Prüfen“ und „Als unabhängige Kopie importieren“.' },
 ];
 export const TOUR_PROJECT = 'Einführung (Demo)';
 
 /** Which chapter F1 opens, by view index. */
-export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'dependencies', 'layout', 'fields', 'restore', 'settings', 'start'];
+export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'dependencies', 'layout', 'fields', 'structure', 'restore', 'settings', 'start'];

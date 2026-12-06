@@ -45,7 +45,7 @@ test('Hilfe: Kapitel, Suche, alle Bilder laden offline, F1 öffnet das passende 
       pictures++;
     }
   }
-  expect(pictures).toBe(22);
+  expect(pictures).toBe(23);
   for (const name of ['Eigene Erklärungen je Projekt', 'Objekte delegieren', 'Abhängigkeiten verstehen', 'Tabelle: Eingabe wie in Excel', 'Karten für kleine Bildschirme']) expect(names).toContain(name);
 
   await page.getByLabel('Hilfe durchsuchen').fill('führende Nullen');
@@ -903,6 +903,37 @@ test('Delegation mit reservierten Nummern: reservieren, neues Objekt aus der Rü
   const rows = await page.evaluate(async (id) => (await window.pt.open(id)).data.rows, uuid);
   expect(rows.length).toBe(51);
   expect(rows[50][1]).toBe('Neue Straße');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Struktur: Themenblöcke verschachteln, Objekte zuordnen, Abhängigkeit speichern, Zyklus abgelehnt', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await nav(page, 'Struktur');
+  for (const name of ['Straße 1', 'Montage']) {
+    await page.getByLabel('Name des neuen Themenblocks').fill(name);
+    await button(page, '+ Themenblock').click();
+  }
+  await page.getByLabel('Obergruppe von Themenblock 2').selectOption({ index: 1 });
+  await expect(page.getByLabel('Name von Themenblock 1.1')).toHaveValue('Montage');
+  await page.getByLabel('Themenblock für NE4-001').selectOption({ index: 2 });
+
+  await page.getByLabel('Vorgänger-Objekt').selectOption('NE4-001');
+  await page.getByLabel('Nachfolger-Objekt').selectOption('NE4-002');
+  await button(page, '+ Abhängigkeit').click();
+  await expect(page.getByRole('region', { name: 'Abhängigkeiten' })).toContainText('NE4-002');
+  await page.getByLabel('Vorgänger-Objekt').selectOption('NE4-002');
+  await page.getByLabel('Nachfolger-Objekt').selectOption('NE4-001');
+  await button(page, '+ Abhängigkeit').click();
+  await expect(page.locator('#alert')).toContainText('Zyklus');
+
+  await button(page, 'Struktur speichern').click();
+  await expect(page.locator('#status')).toContainText('Struktur gespeichert');
+  const rel = await page.evaluate(async () => { const p = (await window.pt.overview()).projects[0]; return (await window.pt.open(p.uuid)).data.rel; });
+  expect(rel.links).toEqual([{ from: 'NE4-001', to: 'NE4-002', type: 'EA', lag: 0 }]);
+  expect(rel.blocks.map((b) => b.name)).toEqual(['Straße 1', 'Montage']);
+  expect(rel.blockOf['NE4-001']).toBe(rel.blocks[1].id);
   expect(errors).toEqual([]);
   await app.close();
 });

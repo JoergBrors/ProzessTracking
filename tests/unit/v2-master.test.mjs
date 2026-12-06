@@ -72,3 +72,23 @@ test('Import: Vertragsverletzung und fremde Form werden abgewiesen, es entsteht 
   assert.throws(() => service.importMaster('', [1]), /Ungültige Mastervorlage/);
   assert.equal(service.overview().projects.length, before);
 });
+
+test('Mastervorlage: Struktur (Themenblöcke und Abhängigkeiten) geht hin und zurück', (t) => {
+  const service = new AppService(tempDir());
+  t.after(() => { try { service.close(); } catch { /* closed */ } });
+  const uuid = service.createExample('b');
+  const rel = { v: 1, blocks: [{ id: 'b1', name: 'Straße 1' }, { id: 'b2', name: 'Montage', parent: 'b1' }], blockOf: { 'NE4-001': 'b2', 'NE4-002': 'b1' },
+    links: [{ from: 'NE4-001', to: 'NE4-002', type: 'EA', lag: 2 }, { from: 'NE4-002', to: 'NE4-003', type: 'AA', lag: -1 }] };
+  service.setRelations(uuid, service.repo.info(uuid).revision, rel);
+  const data = service.repo.data(uuid);
+  const sheets = masterSheets(data, { id: uuid, name: 'Mit Struktur', revision: 1 });
+  assert.deepEqual(checkMaster(sheets).filter((f) => f.severity === 'error'), []);
+  assert.equal(sheets['Abhängigkeiten'].length, 3);
+  const copy = service.importMaster('', sheets);
+  assert.deepEqual(service.repo.data(copy).rel, rel);
+  // The checker catches a cycle and an unknown object in the blocks.
+  const broken = { ...sheets, 'Abhängigkeiten': [...sheets['Abhängigkeiten'], ['NE4-003', 'NE4-001', 'EA', '0']] };
+  assert.ok(checkMaster(broken).some((f) => f.code === 'cycle'));
+  const blocks = { ...sheets, 'Themenblöcke': [sheets['Themenblöcke'][0], ['b1', 'Straße 1', '', 'NE4-001; NE4-777']] };
+  assert.ok(checkMaster(blocks).some((f) => f.code === 'block-object'));
+});

@@ -16,6 +16,7 @@ import { format as formatNumber, reserve as reserveNumbers } from '../domain/v2/
 import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
 import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
+import { validateRelations } from '../domain/v2/relations.js';
 import { checkMaster, type Sheets } from '../domain/v2/contract.js';
 import { masterSheets, projectFromMaster } from '../domain/v2/master.js';
 import { excelRows, workbook, xlsx } from './xlsx.js';
@@ -277,6 +278,15 @@ export class AppService {
     return this.update(uuid, revision, (d) => {
       const next = { ...d };
       if (defs === null) delete next.defs; else next.defs = validateDefinitions(defs, d.headers);
+      return next;
+    });
+  }
+
+  /** V2: stores the hierarchy of topic blocks and the dependencies between objects (null removes them). */
+  setRelations(uuid: unknown, revision: unknown, rel: unknown) {
+    return this.update(uuid, revision, (d) => {
+      const next = { ...d };
+      if (rel === null) delete next.rel; else next.rel = validateRelations(rel, d.rows.map((r) => r[d.id]!.trim()));
       return next;
     });
   }

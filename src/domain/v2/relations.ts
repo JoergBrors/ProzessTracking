@@ -1,0 +1,113 @@
+// V2 phase E: hierarchy (work breakdown structure, "Themenblöcke") and dependencies between objects. Pure domain code.
+// Objects are referenced by their object id (the ID column); object ids are never changed after creation, so references stay valid.
+import { LINK_TYPES } from './contract.js';
+
+export interface Block { id: string; name: string; parent?: string }
+export interface Link { from: string; to: string; type: string; lag: number }
+export interface Relations {
+  v: 1;
+  blocks: Block[];
+  /** Object id to block id. An object is in at most one block. */
+  blockOf: Record<string, string>;
+  links: Link[];
+}
+export const emptyRelations = (): Relations => ({ v: 1, blocks: [], blockOf: {}, links: [] });
+export const REL_LIMITS = { blocks: 1000, links: 20000, depth: 10, name: 120, lag: 3650 };
+
+const isId = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(s);
+
+/** True if adding the edge from → to would close a cycle (to already reaches from). */
+export function wouldCycle(links: { from: string; to: string }[], from: string, to: string): boolean {
+  if (from === to) return true;
+  const next = new Map<string, string[]>();
+  for (const l of links) next.set(l.from, [...(next.get(l.from) ?? []), l.to]);
+  const seen = new Set<string>();
+  const stack = [to];
+  while (stack.length) {
+    const n = stack.pop()!;
+    if (n === from) return true;
+    if (seen.has(n)) continue;
+    seen.add(n);
+    stack.push(...(next.get(n) ?? []));
+  }
+  return false;
+}
+
+/** Depth of a block (top level = 1). */
+export function depthOf(blocks: Block[], id: string): number {
+  let d = 0;
+  for (let b = blocks.find((x) => x.id === id); b && d <= REL_LIMITS.depth + 1; b = b.parent ? blocks.find((x) => x.id === b!.parent) : undefined) d++;
+  return d;
+}
+
+/** Throws an Error with a readable message for the first problem; `objectIds` are the ids of all objects of the project. */
+export function validateRelations(input: unknown, objectIds: Iterable<string>): Relations {
+  const r = input as Relations;
+  const fail = (m: string): never => { throw new Error('Ungültige Struktur: ' + m); };
+  if (!r || r.v !== 1 || !Array.isArray(r.blocks) || !Array.isArray(r.links) || !r.blockOf || typeof r.blockOf !== 'object' || Array.isArray(r.blockOf)) return fail('Format');
+  if (r.blocks.length > REL_LIMITS.blocks || r.links.length > REL_LIMITS.links) fail('zu viele Einträge');
+  const known = new Set(objectIds);
+  const ids = new Set<string>();
+  for (const b of r.blocks) {
+    if (!b || !isId(b.id) || typeof b.name !== 'string' || !b.name.trim() || b.name.length > REL_LIMITS.name || (b.parent !== undefined && !isId(b.parent))) fail('Themenblock');
+    if (ids.has(b.id)) fail(`Themenblock ${b.id} kommt mehrfach vor`);
+    ids.add(b.id);
+  }
+  for (const b of r.blocks) {
+    if (b.parent !== undefined && !ids.has(b.parent)) fail(`Themenblock „${b.name}“: Obergruppe gibt es nicht`);
+    if (depthOf(r.blocks, b.id) > REL_LIMITS.depth) fail(`Themenblock „${b.name}“: zu tief verschachtelt oder zyklisch (höchstens ${REL_LIMITS.depth} Ebenen)`);
+  }
+  for (const [obj, block] of Object.entries(r.blockOf)) {
+    if (!known.has(obj)) fail(`Objekt ${obj} gibt es nicht`);
+    if (!ids.has(block as string)) fail(`Objekt ${obj}: Themenblock ${block} gibt es nicht`);
+  }
+  const seen = new Set<string>();
+  const accepted: Link[] = [];
+  for (const l of r.links) {
+    if (!l || typeof l.from !== 'string' || typeof l.to !== 'string') fail('Abhängigkeit');
+    if (!known.has(l.from) || !known.has(l.to)) fail(`Abhängigkeit ${l.from} → ${l.to}: Objekt gibt es nicht`);
+    if (!LINK_TYPES.includes(l.type)) fail(`Abhängigkeit ${l.from} → ${l.to}: Typ „${l.type}“ unbekannt`);
+    if (!Number.isInteger(l.lag) || Math.abs(l.lag) > REL_LIMITS.lag) fail(`Abhängigkeit ${l.from} → ${l.to}: Versatz muss eine ganze Zahl bis ${REL_LIMITS.lag} sein`);
+    const key = l.from + '>' + l.to;
+    if (seen.has(key)) fail(`Abhängigkeit ${l.from} → ${l.to} kommt mehrfach vor`);
+    seen.add(key);
+    if (wouldCycle(accepted, l.from, l.to)) fail(`Abhängigkeit ${l.from} → ${l.to} erzeugt einen Zyklus`);
+    accepted.push(l);
+  }
+  return r;
+}
+
+/** Outline numbers in the order of `blocks`: "1", "1.1", "2" …; objects get no number. */
+export function outline(blocks: Block[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (parent: string | undefined, prefix: string) => {
+    blocks.filter((b) => b.parent === parent).forEach((b, i) => { const n = prefix ? `${prefix}.${i + 1}` : String(i + 1); out.set(b.id, n); walk(b.id, n); });
+  };
+  walk(undefined, '');
+  return out;
+}
+
+/** All blocks below `id` (not including it). */
+export function descendants(blocks: Block[], id: string): string[] {
+  const out: string[] = [];
+  const walk = (p: string) => blocks.filter((b) => b.parent === p).forEach((b) => { out.push(b.id); walk(b.id); });
+  walk(id);
+  return out;
+}
+
+/** Objects in a block, including those in sub-blocks. */
+export function objectsIn(r: Relations, id: string): string[] {
+  const set = new Set([id, ...descendants(r.blocks, id)]);
+  return Object.entries(r.blockOf).filter(([, b]) => set.has(b)).map(([o]) => o);
+}
+
+/** Removes a block; its sub-blocks move up one level and its objects become unassigned. */
+export function removeBlock(r: Relations, id: string): Relations {
+  const gone = r.blocks.find((b) => b.id === id);
+  if (!gone) return r;
+  return {
+    ...r,
+    blocks: r.blocks.filter((b) => b.id !== id).map((b) => (b.parent === id ? (gone.parent ? { ...b, parent: gone.parent } : { id: b.id, name: b.name }) : b)),
+    blockOf: Object.fromEntries(Object.entries(r.blockOf).filter(([, b]) => b !== id)),
+  };
+}

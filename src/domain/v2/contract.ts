@@ -23,6 +23,7 @@ export const SHEETS: Record<string, { required: boolean; columns: string[] }> = 
   'Delegationen': { required: true, columns: ['ID', 'Empfänger', 'Block', 'Ausgangsrevision', 'Status', 'Rückgabe', 'Bearbeitbar', 'Nur lesen', 'Weglassen'] },
   'Historie': { required: true, columns: ['Revision', 'Ereignis', 'Objekt'] },
   'Eingabelayout': { required: true, columns: ['Feld-ID', 'Gruppe', 'Reihenfolge', 'Breite'] },
+  'Themenblöcke': { required: false, columns: ['ID', 'Name', 'Übergeordnete ID', 'Objekte'] },
   'Sprints': { required: false, columns: ['Sprint-ID', 'Ziel', 'Start', 'Ende'] },
   'Kanban': { required: false, columns: ['Spalte', 'WIP-Limit'] },
   'Adressaten': { required: false, columns: ['Profil', 'Ansichten', 'Scope'] },
@@ -173,6 +174,20 @@ export function checkMaster(sheets: Sheets): Finding[] {
   const state = new Map<string, number>();
   const cyclic = (n: string): boolean => { if (state.get(n) === 1) return true; if (state.get(n) === 2) return false; state.set(n, 1); for (const m of next.get(n) ?? []) if (cyclic(m)) return true; state.set(n, 2); return false; };
   if ([...next.keys()].some(cyclic)) out.push(find('Abhängigkeiten', 'cycle', 'Die Abhängigkeiten enthalten einen Zyklus'));
+
+  // --- topic blocks (work breakdown structure): tree without cycles, every object in at most one block
+  const blocks = T('Themenblöcke').rows, blockIds = new Set(blocks.map((b) => b['ID']));
+  unique('Themenblöcke', 'Themenblock-ID', blocks.map((b) => b['ID']!));
+  const assigned = new Map<string, string>();
+  for (const b of blocks) {
+    if (b['Übergeordnete ID'] && !blockIds.has(b['Übergeordnete ID'])) out.push(find('Themenblöcke', 'block-parent', `${b['ID']}: Obergruppe ${b['Übergeordnete ID']} gibt es nicht`));
+    for (let up = b, n = 0; up && n <= blocks.length; n++, up = blocks.find((x) => x['ID'] === up!['Übergeordnete ID'])!) if (n === blocks.length) { out.push(find('Themenblöcke', 'block-cycle', `${b['ID']}: Die Obergruppen bilden einen Zyklus`)); break; }
+    for (const o of (b['Objekte'] ?? '').split(';').map((x) => x.trim()).filter(Boolean)) {
+      if (!objectIds.has(o)) out.push(find('Themenblöcke', 'block-object', `${b['ID']}: Objekt ${o} gibt es nicht`));
+      else if (assigned.has(o)) out.push(find('Themenblöcke', 'block-object-twice', `Objekt ${o} steht in ${assigned.get(o)} und ${b['ID']}`));
+      else assigned.set(o, b['ID']!);
+    }
+  }
 
   // --- rules: typed, references are field ids
   const fieldIds = new Set(fields.map((f) => f['Feld-ID']));

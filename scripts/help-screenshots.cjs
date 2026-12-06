@@ -133,7 +133,7 @@ async function main() {
   await page.getByLabel('NE4-004 zum Delegieren auswählen').check();
   await page.getByRole('button', { name: /Ausgewählte delegieren/ }).click();
   const panel2 = page.getByRole('region', { name: 'Delegation' });
-  await shot('delegate.png', [panel2.locator('.grid'), page.getByRole('button', { name: 'Excel zum Delegieren speichern …' }), page.getByRole('button', { name: /Ausgewählte delegieren/ }), page.getByRole('button', { name: 'Delegation zurücklesen …' })], { height: 1500 });
+  await shot('delegate.png', [panel2.locator('.grid').first(), page.getByRole('button', { name: 'Excel zum Delegieren speichern …' }), page.getByRole('button', { name: /Ausgewählte delegieren/ }), page.getByRole('button', { name: 'Delegation zurücklesen …' })], { height: 1500 });
   await panel2.getByRole('button', { name: 'Abbrechen' }).click();
 
   await nav('Eingabelayout');
@@ -162,6 +162,15 @@ async function main() {
   await page.getByLabel('Liste für Straße').selectOption({ index: 1 });
   await page.getByLabel('Muster für Straße').selectOption({ index: 1 });
   await shot('fields.png', [page.getByLabel('Typ für Straße'), page.getByLabel('Liste für Straße'), page.getByLabel('Muster für Straße')]);
+
+  // V2: structure (nothing is saved)
+  await nav('Struktur');
+  for (const name of ['Straße 1', 'Montage']) {
+    await page.getByLabel('Name des neuen Themenblocks').fill(name);
+    await button('+ Themenblock').click();
+  }
+  await page.getByLabel('Obergruppe von Themenblock 2').selectOption({ index: 1 });
+  await shot('structure.png', [page.getByLabel('Name von Themenblock 1', { exact: true }), page.getByLabel('Obergruppe von Themenblock 1.1', { exact: true }), button('+ Themenblock')]);
 
   await nav('Objekte');
   await page.getByRole('region', { name: 'Objektliste' }).locator('tbody').getByRole('button').nth(3).click();
