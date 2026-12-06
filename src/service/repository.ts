@@ -1,0 +1,210 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import type { Gate, ProjectData, Step } from '../domain/model.js';
+import { validate } from '../domain/validate.js';
+import { APPLICATION_ID, checkDatabase, createSchema, migrate, transaction } from './schema.js';
+
+export interface ProjectInfo {
+  uuid: string; name: string; revision: number; createdAt: string; updatedAt: string;
+  archivedAt: string | null; originUuid: string | null; lastBackupAt: string | null; backupRevision: number | null;
+}
+
+const toInfo = (r: any): ProjectInfo => ({
+  uuid: r.uuid, name: r.name, revision: r.revision, createdAt: r.created_at, updatedAt: r.updated_at,
+  archivedAt: r.archived_at, originUuid: r.origin_uuid, lastBackupAt: r.last_backup_at, backupRevision: r.backup_revision,
+});
+
+export function cleanName(name: unknown): string {
+  const n = typeof name === 'string' ? name.trim() : '';
+  if (!n || n.length > 120) throw Error('Projektname: 1 bis 120 Zeichen.');
+  return n;
+}
+
+/** Writes a complete project. Must run inside a transaction. */
+export function insertProject(db: DatabaseSync, info: ProjectInfo, input: ProjectData): void {
+  const data = validate(input);
+  const statements = new Map<string, ReturnType<DatabaseSync['prepare']>>();
+  const run = (sql: string, ...args: SQLInputValue[]) => {
+    let statement = statements.get(sql);
+    if (!statement) statements.set(sql, (statement = db.prepare(sql)));
+    statement.run(...args);
+  };
+  const p = info.uuid;
+  run('INSERT INTO project VALUES (?,?,?,?,?,?,?,?,?,?,?)', p, info.name, info.archivedAt, info.revision, info.createdAt,
+    info.updatedAt, info.originUuid, data.id, data.label, info.lastBackupAt, info.backupRevision);
+  const fields = data.headers.map(() => randomUUID());
+  data.headers.forEach((name, i) => {
+    const excel = data.excelColumns?.[i];
+    const at = data.layout?.findIndex((l) => l.col === i) ?? -1;
+    const layout = at < 0 ? undefined : data.layout![at];
+    run('INSERT INTO field VALUES (?,?,?,?,?,?,?,?,?)', fields[i]!, p, i, name, excel?.index ?? null, excel?.header ?? null,
+      layout ? at : null, layout?.group ?? null, layout?.width ?? null);
+  });
+  data.steps.forEach((t, i) => run('INSERT INTO step VALUES (?,?,?,?,?,?)', p, fields[t.col]!, i, t.required ? 1 : 0, t.kind ?? null, t.gates ? 1 : 0));
+  for (const t of data.steps) {
+    t.deps.forEach((d, i) => run('INSERT INTO dependency VALUES (?,?,?,?)', p, fields[t.col]!, i, fields[d]!));
+    (t.gates ?? []).forEach((g, i) => run('INSERT INTO gate VALUES (?,?,?,?,?,?,?,?,?)', p, fields[t.col]!, i, fields[g.source]!, g.op,
+      g.expected ?? null, g.compare == null ? null : fields[g.compare] ?? null, g.whenDate == null ? null : fields[g.whenDate]!,
+      Number.isInteger(g.days) ? g.days! : null));
+  }
+  if (data.help) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'help:' + p, JSON.stringify(data.help));
+  else run('DELETE FROM meta WHERE key = ?', 'help:' + p);
+  if (data.entry) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'entry:' + p, JSON.stringify(data.entry));
+  else run('DELETE FROM meta WHERE key = ?', 'entry:' + p);
+  const object = db.prepare('INSERT INTO object VALUES (?,?,?,?)');
+  const cell = db.prepare('INSERT INTO cell VALUES (?,?,?,?)');
+  data.rows.forEach((row, i) => {
+    const uuid = randomUUID();
+    object.run(uuid, p, i, row[data.id]!.trim());
+    row.forEach((value, c) => cell.run(p, uuid, fields[c]!, value));
+  });
+}
+
+export function readInfo(db: DatabaseSync, uuid: string): ProjectInfo {
+  const r = db.prepare('SELECT * FROM project WHERE uuid = ?').get(uuid);
+  if (!r) throw Error('Projekt nicht gefunden.');
+  return toInfo(r);
+}
+
+export function readData(db: DatabaseSync, uuid: string): ProjectData {
+  const all = (sql: string) => db.prepare(sql).all(uuid) as any[];
+  const project = db.prepare('SELECT * FROM project WHERE uuid = ?').get(uuid) as any;
+  if (!project) throw Error('Projekt nicht gefunden.');
+  const fields = all('SELECT * FROM field WHERE project_uuid = ? ORDER BY position');
+  const index = new Map<string, number>(fields.map((f, i) => [f.uuid, i]));
+  const at = (id: string) => index.get(id)!;
+  const deps = all('SELECT * FROM dependency WHERE project_uuid = ? ORDER BY position');
+  const gates = all('SELECT * FROM gate WHERE project_uuid = ? ORDER BY position');
+  const steps: Step[] = all('SELECT * FROM step WHERE project_uuid = ? ORDER BY position').map((t) => {
+    const step: Step = { col: at(t.field_uuid), required: !!t.required, deps: deps.filter((d) => d.field_uuid === t.field_uuid).map((d) => at(d.depends_on)) };
+    if (t.kind) step.kind = t.kind;
+    if (t.has_gates) {
+      step.gates = gates.filter((g) => g.field_uuid === t.field_uuid).map((g) => {
+        const gate: Gate = { source: at(g.source_uuid), op: g.op, whenDate: g.when_uuid ? at(g.when_uuid) : null };
+        if (g.expected !== null) gate.expected = g.expected;
+        if (g.compare_uuid) gate.compare = at(g.compare_uuid);
+        if (g.days !== null) gate.days = g.days;
+        return gate;
+      });
+    }
+    return step;
+  });
+  const objects = all('SELECT uuid FROM object WHERE project_uuid = ? ORDER BY position');
+  const rowOf = new Map<string, string[]>(objects.map((o) => [o.uuid, Array<string>(fields.length).fill('')]));
+  for (const c of all('SELECT * FROM cell WHERE project_uuid = ?')) rowOf.get(c.object_uuid)![at(c.field_uuid)] = c.value;
+  const data: ProjectData = {
+    version: 1, headers: fields.map((f) => f.name), id: project.id_position, label: project.label_position,
+    steps, rows: objects.map((o) => rowOf.get(o.uuid)!),
+  };
+  if (fields.every((f) => f.excel_index !== null)) data.excelColumns = fields.map((f) => ({ index: f.excel_index, header: f.excel_header }));
+  const layout = fields.map((f, col) => ({ f, col })).filter((x) => x.f.layout_position !== null).sort((a, b) => a.f.layout_position - b.f.layout_position);
+  if (layout.length) data.layout = layout.map(({ f, col }) => ({ col, group: f.layout_group, width: f.layout_width }));
+  const help = db.prepare('SELECT value FROM meta WHERE key = ?').get('help:' + uuid)?.['value'];
+  if (typeof help === 'string') data.help = JSON.parse(help);
+  const entry = db.prepare('SELECT value FROM meta WHERE key = ?').get('entry:' + uuid)?.['value'];
+  if (typeof entry === 'string') data.entry = JSON.parse(entry);
+  return validate(data);
+}
+
+export class Repository {
+  readonly db: DatabaseSync;
+
+  /** Never recreates or overwrites an existing database it cannot read. */
+  constructor(path: string) {
+    const fresh = !existsSync(path);
+    this.db = new DatabaseSync(path);
+    try {
+      // secure_delete overwrites removed rows, so deleted projects do not linger in free pages.
+      this.db.exec('PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF; PRAGMA secure_delete = ON');
+      if (fresh) createSchema(this.db);
+      else if (this.db.prepare('PRAGMA application_id').get()!['application_id'] === APPLICATION_ID) {
+        // A consistent copy next to the database before any schema change.
+        migrate(this.db, (from) => this.db.prepare('VACUUM INTO ?').run(`${path}.vor-migration-v${from}-${Date.now()}`));
+      }
+      checkDatabase(this.db);
+      this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL');
+    } catch (e) {
+      this.db.close();
+      throw e;
+    }
+  }
+
+  close() { this.db.close(); }
+
+  list(): ProjectInfo[] {
+    return this.db.prepare('SELECT * FROM project ORDER BY name COLLATE NOCASE, created_at').all().map(toInfo);
+  }
+  info(uuid: string) { return readInfo(this.db, uuid); }
+  data(uuid: string) { return readData(this.db, uuid); }
+
+  create(name: string, data: ProjectData, originUuid: string | null = null): ProjectInfo {
+    const now = new Date().toISOString();
+    const info: ProjectInfo = { uuid: randomUUID(), name: cleanName(name), revision: 1, createdAt: now, updatedAt: now, archivedAt: null, originUuid, lastBackupAt: null, backupRevision: null };
+    transaction(this.db, () => insertProject(this.db, info, data));
+    return info;
+  }
+
+  /** Brings back a project that no longer exists, with its identity, so that repeating a restore adds nothing. */
+  restore(info: ProjectInfo, data: ProjectData): void {
+    transaction(this.db, () => insertProject(this.db, { ...info, lastBackupAt: null, backupRevision: null }, data));
+  }
+
+  /** Replaces content but keeps identity; the revision keeps increasing. */
+  replace(uuid: string, name: string, data: ProjectData, expectedRevision?: number): ProjectInfo {
+    return transaction(this.db, () => {
+      const old = readInfo(this.db, uuid);
+      if (expectedRevision !== undefined && old.revision !== expectedRevision) throw Error('Das Projekt wurde inzwischen geändert. Bitte Ansicht neu laden.');
+      const info = { ...old, name: cleanName(name), revision: old.revision + 1, updatedAt: new Date().toISOString() };
+      this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
+      insertProject(this.db, info, data);
+      return info;
+    });
+  }
+
+  private touch(uuid: string) {
+    const result = this.db.prepare('UPDATE project SET revision = revision + 1, updated_at = ? WHERE uuid = ?').run(new Date().toISOString(), uuid);
+    if (!result.changes) throw Error('Projekt nicht gefunden.');
+  }
+
+  rename(uuid: string, name: string) {
+    transaction(this.db, () => {
+      this.db.prepare('UPDATE project SET name = ? WHERE uuid = ?').run(cleanName(name), uuid);
+      this.touch(uuid);
+    });
+  }
+
+  setArchived(uuid: string, archived: boolean) {
+    transaction(this.db, () => {
+      this.db.prepare('UPDATE project SET archived_at = ? WHERE uuid = ?').run(archived ? new Date().toISOString() : null, uuid);
+      this.touch(uuid);
+    });
+  }
+
+  remove(uuid: string) {
+    transaction(this.db, () => {
+      this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
+      this.db.prepare('DELETE FROM meta WHERE key IN (?, ?)').run('help:' + uuid, 'entry:' + uuid);
+    });
+  }
+
+  setCell(uuid: string, row: number, col: number, value: string) {
+    transaction(this.db, () => {
+      const result = this.db.prepare(`UPDATE cell SET value = ? WHERE object_uuid = (SELECT uuid FROM object WHERE project_uuid = ? AND position = ?)
+        AND field_uuid = (SELECT uuid FROM field WHERE project_uuid = ? AND position = ?)`).run(value, uuid, row, uuid, col);
+      if (result.changes !== 1) throw Error('Objekt oder Feld nicht gefunden.');
+      this.touch(uuid);
+    });
+  }
+
+  markBackup(uuid: string, revision: number, at: string) {
+    this.db.prepare('UPDATE project SET last_backup_at = ?, backup_revision = ? WHERE uuid = ?').run(at, revision, uuid);
+  }
+
+  meta(key: string): string | null {
+    return (this.db.prepare('SELECT value FROM meta WHERE key = ?').get(key)?.['value'] as string) ?? null;
+  }
+  setMeta(key: string, value: string) {
+    this.db.prepare('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+  }
+}

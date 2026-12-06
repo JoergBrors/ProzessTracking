@@ -1,0 +1,41 @@
+// Keeps the user help in step with the interface: a renamed button or a new view fails here.
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { CHAPTERS, FAQ, QUICKSTART, TIPS, TOUR, VIEW_CHAPTER } from '../../dist/renderer/help-content.js';
+
+const root = new URL('../../', import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), 'utf8');
+// Everything that can show a label: views, menu and dialogs, but not the help itself.
+const sources = ['src/renderer', 'src/main', 'src/domain', 'src/service'].flatMap((dir) => readdirSync(new URL(dir, root))
+  .filter((f) => f.endsWith('.ts') && f !== 'help-content.ts').map((f) => read(join(dir, f).replaceAll('\\', '/')))).join('\n');
+// Quoted in the help but not a fixed label: example data, field names, column names, composed texts.
+const EXAMPLES = new Set(['Ausbau', 'Montage', 'Ausbau / Montage', 'GEE', 'GEE = Ja', 'Planung', 'Montagetermin', 'Teamzuordnung', 'Gebäude', 'Team 02', 'Fotodokumentation',
+  'Ausbauliste', 'GEE liegt vor', 'Begehung', 'Erledigt', 'Demo B', 'Gespeichert', 'Doppelte Objekt-ID', 'aus einem anderen Projekt', 'Einführung (Demo)', 'Weitere 100 anzeigen', 'Montage beginnen', 'Montage erledigt setzen', 'Montagetermin: heute eintragen']);
+// 'Weitere 100 anzeigen' is composed from the step size and the rest, so it is no fixed label.
+
+test('jeder in der Hilfe genannte Knopf- und Feldname kommt in der Anwendung vor', () => {
+  const text = JSON.stringify([CHAPTERS, QUICKSTART, FAQ, TIPS, TOUR]);
+  const quoted = [...new Set([...text.matchAll(/„([^“”"]+)(?:“|”|\\")/g)].map((m) => m[1]))];
+  assert.ok(quoted.length > 40, 'labels found: ' + quoted.length);
+  const missing = quoted.filter((label) => !EXAMPLES.has(label)).filter((label) => {
+    const core = label.replace(/\s*…$/, '').replace(/[.:]$/, '');
+    return !sources.includes(core);
+  });
+  assert.deepEqual(missing, [], 'Hilfe nennt Bezeichnungen, die es nicht (mehr) gibt');
+});
+
+test('jede Ansicht hat ein Kapitel, jedes Kapitel ein vorhandenes Bild mit Beschreibung', () => {
+  const ids = new Set(CHAPTERS.map((c) => c.id));
+  const app = read('src/renderer/app.ts');
+  const from = app.indexOf('const VIEWS');
+  // One entry per view: ['Title', function, needsProject].
+  const views = app.slice(from, app.indexOf('];', app.indexOf('= [', from))).match(/View, (true|false)]/g);
+  assert.equal(VIEW_CHAPTER.length, views.length, 'neue Ansicht ohne Hilfekapitel');
+  for (const id of [...VIEW_CHAPTER, ...TOUR.map((s) => s.chapter), ...Object.values(TIPS).map((t) => t[2])]) assert.ok(ids.has(id), id);
+  for (const chapter of CHAPTERS) {
+    assert.ok(chapter.shots.length, chapter.id);
+    for (const shot of chapter.shots) assert.ok(existsSync(new URL('src/renderer/help/' + shot.file, root)) && shot.alt && shot.marks.length, shot.file);
+  }
+});

@@ -1,0 +1,93 @@
+import { pt, run, showError, state } from './context.js';
+import { button, h } from './dom.js';
+import { closeTip, HELP_VIEW, helpView, openHelp, startTour } from './help.js';
+import { VIEW_CHAPTER } from './help-content.js';
+import { dashboardView, objectsView } from './view-objects.js';
+import { projectsView } from './view-projects.js';
+import { applyAppearance, backupsView, settingsView } from './view-system.js';
+import { layoutView, templateView } from './view-template.js';
+
+const VIEWS: [string, (root: HTMLElement) => unknown, boolean][] = [
+  ['Projekte', projectsView, false], ['Dashboard', dashboardView, true], ['Objekte', objectsView, true], ['Prozessvorlage', templateView, true],
+  ['Eingabelayout', layoutView, true], ['Sicherungen', backupsView, false], ['Einstellungen', settingsView, false],
+  ['Hilfe & Anleitung', helpView, false],
+];
+
+// 24x24 stroke icons, identical on both systems.
+const ICONS = ['M3 6h6l2 2h10v11H3z', 'M4 20V10m8 10V4m8 16v-7', 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', 'M6 4v6m0 0h12v6m0 0v4M6 10v10',
+  'M4 4h7v16H4zm9 0h7v7h-7zm0 9h7v7h-7z', 'M12 3v11m-5-5 5 5 5-5M4 20h16', 'M4 7h10m4 0h2M4 17h2m4 0h10M16 5v4M8 15v4', 'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 4h.01M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20'];
+function icon(path: string) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'path');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '18', height: '18', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
+  for (const [k, v] of Object.entries({ d: path, fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) line.setAttribute(k, v);
+  svg.append(line);
+  return svg;
+}
+
+let generation = 0;
+state.render = async () => {
+  const mine = ++generation;
+  closeTip();
+  const [title, view, needsProject] = VIEWS[state.view]!;
+  const nav = document.getElementById('nav')!;
+  nav.replaceChildren(...VIEWS.map(([label, , needs], i) => {
+    const item = button(label, () => go(i), { disabled: needs && !state.open, 'aria-current': i === state.view ? 'page' : 'false' });
+    item.prepend(icon(ICONS[i]!));
+    return h('li', {}, item);
+  }));
+  document.getElementById('title')!.textContent = title;
+  document.getElementById('current')!.textContent = state.open ? 'Projekt: ' + state.open.name : 'Kein Projekt geöffnet';
+  const root = h('div');
+  try {
+    // Store build: a backup folder outside the app package is needed, otherwise uninstalling deletes the data.
+    const settings = await pt['settings']!();
+    if (settings.dataLoss) {
+      root.append(h('section', { id: 'store-notice', className: 'notice', role: 'region', 'aria-label': 'Hinweis zur Datensicherung' },
+        h('strong', {}, 'Wichtig: Beim Deinstallieren werden Ihre Daten gelöscht.'),
+        h('p', {}, 'In der Store-Fassung liegen die Programmdaten im App-Paket. Wählen Sie einen Sicherungsordner außerhalb, zum Beispiel in Ihren Dokumenten oder in OneDrive.'),
+        button('Sicherungsordner wählen …', () => run(async () => { if (await pt['chooseBackupRoot']!()) await state.render(); }), { className: 'primary' })));
+    }
+    await view(needsProject && !state.open ? h('div') : root);
+  } catch (e) {
+    showError(e);
+  }
+  if (mine === generation) document.getElementById('main')!.replaceChildren(root);
+};
+
+let navigation = 0;
+async function go(view: number) {
+  if (VIEWS[view]![2] && !state.open) return;
+  const mine = ++navigation;
+  showError(null);
+  state.view = view;
+  await state.render();
+  // A newer navigation owns the focus: a slow earlier one must not take it back.
+  if (mine === navigation) document.getElementById('title')!.focus();
+}
+
+pt.onCommand((command) => {
+  if (command.startsWith('view:')) void go(Number(command.slice(5)));
+  else if (command === 'help') void openHelp(VIEW_CHAPTER[state.view]!);
+  else if (command === 'tour') void startTour();
+  else if (command === 'search') void go(2).then(() => document.getElementById('search')?.focus());
+  else if (command === 'backup' && state.open) void run(() => pt['backupNow']!(state.open!.uuid), '✓ Sicherung erstellt');
+});
+
+// Deadlines depend on the calendar day: refresh a window that stays open overnight.
+let day = new Date().toDateString();
+setInterval(() => {
+  if (new Date().toDateString() !== day) { day = new Date().toDateString(); void state.render(); }
+}, 60_000);
+
+await run(async () => applyAppearance(await pt['settings']!()));
+await state.render();
+// Store build, first start: ask where the backups should go, because uninstalling deletes the program data.
+// The window is shown first; the question follows a moment later.
+setTimeout(() => void run(async () => {
+  const first = await pt['settings']!();
+  let asked = false;
+  try { asked = localStorage.getItem('pt.storeAsked') === '1'; localStorage.setItem('pt.storeAsked', '1'); } catch { /* ask again next time */ }
+  if (first.dataLoss && !asked && confirm('Willkommen bei ProzessTracking! Bei der Installation aus dem Microsoft Store werden die Programmdaten beim Deinstallieren gelöscht. Wählen Sie jetzt einen Ordner für Ihre Sicherungen, zum Beispiel in Ihren Dokumenten oder in OneDrive.\n\nJetzt einen Ordner wählen?')) await pt['chooseBackupRoot']!();
+}), 400);
+
