@@ -7,6 +7,8 @@ import { atField, button, field, h, select, table } from './dom.js';
 import { fieldGuide } from '../domain/guide.js';
 import { tip, tipped } from './help.js';
 import { dependencyTable, flowDiagram } from './view-flow.js';
+import { cardFields, extraColumns } from '../domain/entry.js';
+import type { EntryLayout } from '../domain/model.js';
 import { KIND_LABELS, OP_LABELS } from './labels.js';
 
 export function templateView(root: HTMLElement) {
@@ -145,4 +147,44 @@ export function layoutView(root: HTMLElement) {
   root.append(h('section', {}, h('p', {}, 'Nur die Darstellung wird geändert. Excel-Spalten, Werte und Regeln bleiben unverändert. ', tip('layout')),
     table(['Feld', 'Gruppe', 'Breite', 'Reihenfolge'], rows, 'Eingabelayout'),
     button('Standardlayout wiederherstellen', () => { if (confirm('Individuelles Layout zurücksetzen?')) return save(null); })));
+  tableLayout(root);
+}
+
+/** Entry as a table: the default view and which fields are table columns, in which order. */
+function tableLayout(root: HTMLElement) {
+  const open = state.open!, { data } = open;
+  const extras = extraColumns(data);
+  const entry: EntryLayout = data.entry ?? { mode: 'form', columns: extras };
+  const chosen = entry.columns.filter((c) => extras.includes(c));
+  const ordered = [...chosen, ...extras.filter((c) => !chosen.includes(c))];
+  const save = (next: EntryLayout | null, focus?: string) => run(async () => {
+    await pt['setEntry']!(open.uuid, open.revision, next);
+    await reload();
+    if (focus) document.querySelector<HTMLElement>(`[aria-label="${CSS.escape(focus)}"]:not(:disabled)`)?.focus();
+  }, '✓ Tabellenlayout gespeichert');
+  const mode = select([['form', 'Formular (ein Objekt)'], ['table', 'Tabelle (viele Objekte wie in Excel)'], ['cards', 'Karten (ein Objekt je Karte)']], entry.mode, { 'aria-label': 'Standardansicht beim Öffnen von Objekten' });
+  mode.onchange = () => { void save({ ...entry, columns: chosen, mode: mode.value as EntryLayout['mode'] }); };
+  const detail = select([['groups', 'Gruppen (Formular)'], ['list', 'Feldliste (alle Felder untereinander)']], entry.detail ?? 'groups', { 'aria-label': 'Standardansicht der Details' });
+  detail.onchange = () => { void save({ ...entry, columns: chosen, detail: detail.value as 'groups' | 'list' }); };
+  const narrow = h('input', { type: 'checkbox', checked: entry.narrowCards !== false, 'aria-label': 'Bei schmalem Fenster automatisch Karten verwenden' });
+  narrow.onchange = () => { void save({ ...entry, columns: chosen, narrowCards: narrow.checked }); };
+  const onCard = new Set(cardFields(data));
+  const rows = ordered.map((col) => {
+    const name = data.headers[col]!, at = chosen.indexOf(col);
+    const shown = h('input', { type: 'checkbox', checked: at >= 0, 'aria-label': name + ' in der Tabelle anzeigen' });
+    shown.onchange = () => { void save({ ...entry, columns: shown.checked ? [...chosen, col] : chosen.filter((c) => c !== col) }); };
+    const move = (delta: number, label: string) => button(delta < 0 ? '←' : '→', () => {
+      const next = chosen.slice();
+      [next[at], next[at + delta]] = [next[at + delta]!, next[at]!];
+      return save({ ...entry, columns: next }, name + ' ' + label);
+    }, { 'aria-label': name + ' ' + label, disabled: at < 0 || at + delta < 0 || at + delta >= chosen.length });
+    const card = h('input', { type: 'checkbox', checked: onCard.has(col), 'aria-label': name + ' auf der Karte anzeigen' });
+    card.onchange = () => { void save({ ...entry, columns: chosen, card: card.checked ? [...onCard, col] : [...onCard].filter((c) => c !== col) }); };
+    return [shown, name, at >= 0 ? String(at + 1) : '–', card, h('span', {}, move(-1, 'Spalte nach links'), ' ', move(1, 'Spalte nach rechts'))];
+  });
+  root.append(h('section', { id: 'table-layout' }, h('h2', {}, 'Tabelle (Eingabe wie in Excel) ', tip('gridmode')),
+    h('p', { className: 'muted' }, 'Objekt-ID und Name stehen immer vorn. Hier legen Sie fest, welche Felder als Spalten der Tabelle erscheinen und in welcher Reihenfolge. Jeder Benutzer kann die Spalten zusätzlich für sich ändern.'),
+    field('Standardansicht der Objektliste', mode), field('Standardansicht der Details', detail), h('label', { className: 'check' }, narrow, 'Bei schmalem Fenster automatisch Karten verwenden'),
+    table(['In Tabelle', 'Feld', 'Position', 'Auf Karte', 'Reihenfolge'], rows, 'Tabellenspalten'),
+    button('Tabellenlayout zurücksetzen', () => { if (confirm('Tabellenlayout zurücksetzen?')) return save(null); }, { disabled: !data.entry })));
 }

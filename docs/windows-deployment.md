@@ -48,3 +48,17 @@ Der Deinstaller kehrt zurück, bevor er fertig ist. App vorher beenden.
 | AppLocker / WDAC / SmartScreen-Richtlinie | Das unsignierte Paket kann blockiert werden. |
 | Überwachter Ordnerzugriff (Defender) | Export oder Zielordner unter „Dokumente“ kann abgewiesen werden; die App meldet „Zugriff verweigert“. |
 | PowerShell eingeschränkt | Der Installer nutzt dann `tasklist` (Verhalten von electron-builder; auf ARM64 immer so). |
+
+## Microsoft Store (MSIX)
+
+`npm run pack:store` erzeugt `build.noindex/store/ProzessTracking-Store-<Version>-x64.appx` (CI: Artefakte `store-msix-x64` und `store-msix-arm64`).
+Die Konfiguration steht in `electron-builder.store.yml`; sie erweitert `electron-builder.yml`.
+
+- **Identität:** Die Werte aus dem Partner Center (Name `JoergBrors.ProzessTracking`, Herausgeber-CN, Anzeigename „Joerg Brors“) sind eingetragen.
+- **Signatur:** Das Paket wird unsigniert gebaut. Der Store signiert bei der Einreichung selbst.
+- **Version:** MSIX braucht `a.b.c.0`. Aus `0.9.0-rc.5` wird `0.9.0.0`; die Store-Version muss bei jeder Einreichung steigen.
+- **Daten:** In einer MSIX-App werden Schreibzugriffe auf `%LOCALAPPDATA%` in einen paketeigenen Bereich umgeleitet und beim Deinstallieren
+  gelöscht. Die vom Nutzer gewählten Sicherungsordner liegen außerhalb und bleiben erhalten. In der Store-Fassung daher die Sicherung in
+  einem eigenen Ordner empfehlen. Vor der Einreichung prüfen: Daten nach Update und Deinstallation.
+- **Nicht geprüft:** Installation, Start unter Store-Bedingungen und die Zertifizierung (Windows App Cert Kit) sind noch nicht getestet.
+- Veröffentlichung im Store nur mit Ihrer Freigabe.

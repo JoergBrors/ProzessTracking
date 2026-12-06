@@ -69,3 +69,36 @@ details.group{border:1px solid var(--line);border-radius:.6rem;padding:0 .8rem;m
 ul.plain{margin:0;padding-left:1.1rem}.dep{font-size:.85rem}
 @media(forced-colors:active){.flow .node rect{fill:Canvas;stroke:CanvasText}.flow .node.blocked rect{stroke:Highlight;stroke-width:4}.flow .edge{stroke:CanvasText}.flow .arrowhead{fill:CanvasText}.flow text{fill:CanvasText}}
 .flow svg{width:100%;height:auto}.flow text{font-size:13px}
+.objects thead th{position:sticky;top:0;background:var(--surface);z-index:1}
+.flow .node.clickable{cursor:pointer}.flow .node.clickable:hover rect{stroke-width:3}.flow .node.selected rect{stroke:var(--accent);stroke-width:4}.flow .node:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.stepinfo{margin-top:.5rem}.stepinfo h3{margin:.2rem 0}
+@media(forced-colors:active){.flow .node.selected rect{stroke:Highlight}}
+#list-rows{width:6.5rem}
+.colgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:.3rem .8rem;margin:.4rem 0}.colpick span{cursor:pointer}.objects td span{display:inline-block;max-width:20rem;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.sort{background:none;border:0;border-radius:.3rem;font:inherit;font-weight:700;padding:.1rem .3rem;min-height:0;cursor:pointer;color:inherit;white-space:nowrap}
+.sort::after{content:" \2195\FE0E";color:var(--muted);font-weight:400}.sort[data-dir=asc]::after{content:" \25B2\FE0E";color:var(--accent);font-weight:700}.sort[data-dir=desc]::after{content:" \25BC\FE0E";color:var(--accent);font-weight:700}
+.sort:hover{background:var(--bg)}
+/* table entry */
+.grid .cell{width:100%;min-width:7.5rem;min-height:1.9rem;padding:.1rem .35rem;border-radius:.3rem}.grid td{padding:.1rem .25rem}.grid .cell:disabled{opacity:1}
+.cell.st-done{background:var(--good-bg);border-color:var(--good)}.cell.st-active{background:var(--warn-bg);border-color:var(--warn)}.cell.st-blocked{background:var(--bad-bg);border-color:var(--bad)}
+.cell[aria-invalid=true]{outline:3px solid var(--bad)}
+button[aria-pressed=true][data-mode]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+@media(forced-colors:active){button[aria-pressed=true][data-mode]{border:3px solid Highlight}.cell.st-blocked{border:2px solid Highlight}}
+/* cards */
+.cards{list-style:none;margin:0;padding:0;display:grid;gap:.7rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr))}
+.objcard{margin:0;display:flex;flex-direction:column;gap:.35rem}.objcard.current{outline:2px solid var(--accent)}
+.objcard header{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}.cardid{font-size:1.05rem}.objcard header .pill{margin-left:auto}
+.bar{height:.55rem;background:var(--line);border-radius:.3rem;overflow:hidden}.bar span{display:block;height:100%;background:var(--accent)}.barlabel{margin:0;font-size:.85rem}
+.facts{display:grid;grid-template-columns:max-content 1fr;gap:.15rem .8rem;margin:.2rem 0}.facts dt{color:var(--muted)}.facts dd{margin:0;overflow-wrap:anywhere}
+.next p{margin:.2rem 0}.actions{margin-top:auto}.actions button{min-height:2.8rem;flex:1 1 9rem}
+@media(forced-colors:active){.bar{border:1px solid CanvasText}.bar span{background:Highlight}.objcard.current{outline-color:Highlight}}
+/* process stays in view */
+.flowpin{position:sticky;top:0;z-index:3;background:var(--surface);padding:.2rem 0 .4rem;margin-bottom:.4rem}
+.flowpin .flow{max-height:34vh}.flowpin .stepinfo{max-height:22vh;overflow:auto}
+.flowstrip{list-style:none;margin:.3rem 0 0;padding:0;display:none;flex-wrap:wrap;gap:.3rem}.flowpin details:not([open])+.flowstrip{display:flex}
+.chip{min-height:1.8rem;padding:.1rem .6rem;border-radius:1rem;font-weight:600;font-size:.85rem}.chip small{font-weight:400;color:var(--muted)}
+.chip.done{background:var(--good-bg);border-color:var(--good)}.chip.active{background:var(--warn-bg);border-color:var(--warn)}.chip.blocked{background:var(--bad-bg);border-color:var(--bad)}
+.detailbar{margin:.4rem 0}button[aria-pressed=true]{outline-offset:1px}.detailbar button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.fieldlist td:nth-child(3){min-width:12rem}
+@media(max-height:620px){.flowpin{position:static}}
+@media(forced-colors:active){.chip.blocked{border:2px solid Highlight}.detailbar button[aria-pressed=true]{border:3px solid Highlight}}

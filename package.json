@@ -18,6 +18,7 @@
     "handbook": "npm run build && node scripts/handbook.mjs",
     "perf": "npm run build && node scripts/node.mjs scripts/perf.mjs",
     "pack:mac": "scripts/release/package-mac.sh unsigned",
+    "pack:store": "npm run build && electron-builder --win appx --x64 --config electron-builder.store.yml --publish never",
     "pack:win": "npm run build && electron-builder --win --publish never",
     "doctor": "scripts/release/doctor.sh",
     "signing-check": "scripts/release/signing-check.sh"

@@ -176,3 +176,14 @@ test('visueller Vergleich je Plattform', async () => {
   }
   await app.close();
 });
+
+test('Menü: übersichtlich, mit „Über ProzessTracking“ (Version, Herausgeber, Quelle) und Symbol', async () => {
+  const { app, errors } = await launch();
+  const tops = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map((i) => i.label));
+  expect(tops.filter((t) => ['Datei', 'Bearbeiten', 'Ansicht', 'Hilfe'].includes(t))).toEqual(['Datei', 'Bearbeiten', 'Ansicht', 'Hilfe']);
+  expect(tops).not.toContain('Navigation');
+  expect(tops).not.toContain('Darstellung');
+  expect(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.flatMap((i) => i.submenu?.items ?? []).some((i) => i.label === 'Über ProzessTracking'))).toBe(true);
+  expect(require('node:fs').existsSync(require('node:path').join(__dirname, '..', '..', 'dist', 'icon.png'))).toBe(true);
+  await app.close();
+});

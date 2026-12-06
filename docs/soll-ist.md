@@ -73,6 +73,15 @@ Stand 06.12.2026, Version 0.9.0-rc.5. Nachweise: [Testbericht](test-report.md).
 | Geführte Einführung in neun Schritten, überspringbar, verändert nichts Produktives | T | |
 | Demoprojekte A, B, C, D (Praxisprojekt, ca. 300 WE), zurücksetzbar, Excel-Dateien | T | D nach der Prozessvorlage des Eigentümers, Daten erfunden |
 | Abhängigkeiten sichtbar (Diagramm, Tabelle, Verlauf je Objekt) | T | `graph.test.mjs`, End-to-End |
+| Schritt im Verlauf anklicken: Fehlendes sehen, zum Feld springen, Schritt beginnen | T | End-to-End, auch per Tastatur |
+| Sichtbare Zeilen der Objektliste frei einstellbar, passt sich Schriftgröße und Zoom an | T | End-to-End; bleibt nach Neustart erhalten |
+| Objektliste filtern (Felder, Schrittstände) und Spalten wählen | T | `filter.test.mjs`, End-to-End |
+| Kartenansicht für kleine Bildschirme mit Schnellaktion für den nächsten Schritt, Felder im Eingabelayout, automatische Umschaltung | T | End-to-End, `entry.test.mjs` |
+| Details getrennt von der Objektliste (Gruppen / Feldliste, Standard im Eingabelayout); Prozessverlauf bleibt sichtbar und klappt zur Kurzleiste ein | T | End-to-End (inkl. axe), `entry.test.mjs` |
+| Tabelleneingabe wie in Excel (Zellen, Tastatur, Einfügen von Blöcken, Regelprüfung je Zelle) | T | End-to-End, `entry.test.mjs` |
+| Wert für mehrere Objekte setzen, je Objekt geprüft | T | End-to-End |
+| Standardansicht und Tabellenspalten im Eingabelayout festlegen | T | End-to-End; bleibt bei Sicherung, Kopie, Weitergabe |
+| Objektliste per Spaltenüberschrift sortieren | T | `filter.test.mjs`, End-to-End, auch per Tastatur (`aria-sort`) |
 | Lange Objektlisten: ID in einer Zeile, Nachladen, Suche mit Sprung | T | 250 Objekte im End-to-End-Test |
 | Handbuch PDF, HTML, Schnellstart, FAQ aus einer Quelle | U | erzeugt; PDF-Layout nicht angesehen |
 | Eigene Erklärungen je Projekt | T | |

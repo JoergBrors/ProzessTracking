@@ -27,6 +27,27 @@ vorausgewählt); regelwidrig → abgewiesen mit Grund. Zugeordnet wird über Obj
 aus dem delegiert wurde. Vor dem Übernehmen wird gesichert. Das ist kein Mehrbenutzerbetrieb und keine automatische
 Zusammenführung von Projektdateien (Issue #3): Jede Änderung wird angezeigt und bestätigt.
 
+## Tabelleneingabe
+Neben dem Formular gibt es die Tabelle: Zellen speichern einzeln über denselben Weg wie das Formular (`setValue`), die
+Regeln gelten also unverändert; was nicht zulässig ist, bleibt stehen und wird gemeldet. Einfügen aus Excel schreibt
+Zelle für Zelle, ebenfalls einzeln geprüft. Während der Bearbeitung behalten die Zeilen ihre Reihenfolge, auch wenn
+sie Filter oder Sortierung nicht mehr entsprechen. `ProjectData.entry` (Standardansicht, Spalten in Reihenfolge) liegt wie
+die Hilfetexte in `meta` (`entry:<uuid>`), ohne Schemaänderung. Die Wahl des Benutzers (Ansicht, Spalten) liegt im
+lokalen Speicher des Rechners und hat Vorrang vor dem Eingabelayout.
+
+## Karten
+Dritte Ansicht neben Formular und Tabelle, für kleine Bildschirme und Touch: eine Karte je Objekt mit dem nächsten
+Pflichtschritt in Prozessreihenfolge (`nextStep`) und einer Schnellaktion, die nur erscheint, wenn die Regeln sie jetzt
+erlauben, und über denselben Speicherweg läuft wie Formular und Tabelle. Bei schmalem Fenster (unter 760 px) ist sie
+Standard, solange der Benutzer nichts gewählt hat und das Eingabelayout es nicht ausschließt (`narrowCards`). Auch bei
+200 % Zoom wird das Fenster schmal; die eigene Wahl des Benutzers hat deshalb immer Vorrang.
+
+## Ansicht von Liste und Details
+Die Ansicht der Objektliste (Formular, Tabelle, Karten) und die der Details (Gruppen, Feldliste) sind unabhängig
+wählbar, jeweils mit Standard im Eingabelayout (`entry.detail`) und eigener Wahl je Computer. Der Prozessverlauf steht
+oben im Detail und bleibt beim Scrollen sichtbar (`position: sticky`, auf niedrigen Fenstern abgeschaltet); eingeklappt
+bleibt eine Kurzleiste der Schritte außerhalb der Überschrift, damit keine bedienbaren Elemente in der Überschrift stehen.
+
 ## Verworfen
 Handbuch als getrennt gepflegtes Dokument (läuft auseinander); neue Tabellen für Erklärungen (bricht ältere
 Versionen); Kennwortschutz (täuscht Sicherheit vor).

@@ -17,7 +17,7 @@ export function select(options: [string | number, string][], value: unknown, pro
   s.value = String(value ?? '');
   return s;
 }
-export const table = (headers: string[], rows: Child[][], label: string) => h('div', { className: 'scroll', tabIndex: 0, role: 'region', 'aria-label': label },
+export const table = (headers: (string | Node)[], rows: Child[][], label: string) => h('div', { className: 'scroll', tabIndex: 0, role: 'region', 'aria-label': label },
   h('table', {}, h('thead', {}, h('tr', {}, ...headers.map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...rows.map((r) => h('tr', {}, ...r.map((c) => h('td', {}, c)))))));
 export const pill = (text: string) => h('span', { className: 'pill ' + (['Abgeschlossen', 'Erledigt'].includes(text) ? 'good' : ['Blockiert', 'Ungültiger Wert'].includes(text) ? 'bad' : text === 'In Bearbeitung' ? 'warn' : '') }, text);
 

@@ -137,13 +137,34 @@ async function main() {
   await panel2.getByRole('button', { name: 'Abbrechen' }).click();
 
   await nav('Eingabelayout');
+  const tableSection = page.locator('#table-layout');
+  await shot('tablelayout.png', [page.getByLabel('Standardansicht beim Öffnen von Objekten'), page.getByRole('region', { name: 'Tabellenspalten' })], { height: 1400, clip: tableSection });
+  await nav('Objekte');
+  await button('Tabelle').click();
+  await page.getByLabel('Sichtbare Zeilen').fill('6');
+  await page.getByLabel('NE4-002 zum Delegieren auswählen').check();
+  await page.getByLabel('NE4-003 zum Delegieren auswählen').check();
+  await page.waitForTimeout(300);
+  await shot('grid.png', [page.getByRole('group', { name: 'Ansicht der Objekte' }), page.getByRole('region', { name: 'Objektliste' }), page.getByRole('button', { name: /Wert für Auswahl setzen/ })], { height: 1300 });
+  await button('Karten').click();
+  await page.getByLabel('Objekt suchen').fill('NE4-008');
+  await page.waitForTimeout(300);
+  await shot('cards.png', [page.getByRole('group', { name: 'Ansicht der Objekte' }), page.getByRole('article', { name: 'Objekt NE4-008' }), page.getByRole('article', { name: 'Objekt NE4-008' }).locator('.actions')], { height: 1300 });
+  await page.getByLabel('Objekt suchen').fill('');
+  await button('Formular').click();
+  await nav('Eingabelayout');
   await shot('layout.png', [page.getByLabel('Gruppe für Straße'), page.getByLabel('Breite für Straße'), page.getByRole('button', { name: 'Straße nach unten' })]);
 
   await nav('Objekte');
-  await page.getByRole('region', { name: 'Objektliste' }).getByRole('button').nth(3).click();
+  await page.getByRole('region', { name: 'Objektliste' }).locator('tbody').getByRole('button').nth(3).click();
   const reason = page.getByText(/Voraussetzung: .*Teamzuordnung/).first();
   await page.getByRole('region', { name: 'Objektliste' }).evaluate((e) => (e.style.maxHeight = '14rem'));
-  await shot('flow.png', [page.locator('details.group', { hasText: 'Prozessverlauf dieses Objekts' }).locator('.flow'), page.locator('details.group .node.blocked').first()], { height: 1100, clip: page.locator('details.group', { hasText: 'Prozessverlauf dieses Objekts' }) });
+  await page.locator('details.group .node.blocked').first().click();
+  const flowBox = page.locator('details.group', { hasText: 'Prozessverlauf dieses Objekts' });
+  await shot('flow.png', [flowBox.locator('.flow'), flowBox.locator('.node.blocked').first(), flowBox.locator('.stepinfo')], { height: 1100, clip: flowBox });
+  // The process flow has its own picture; fold it here so that the form fits.
+  await page.locator('details.group > summary', { hasText: 'Prozessverlauf dieses Objekts' }).click();
+  await page.waitForTimeout(200);
   await shot('object.png', [page.getByLabel('Objekt suchen'), page.getByRole('region', { name: 'Objektliste' }), page.getByRole('region', { name: 'Objektdetails' }), reason], { height: 2200 });
 
   await nav('Dashboard');

@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { merge, type Returned } from '../domain/delegation.js';
 import { demoData } from '../domain/demo.js';
-import type { ProjectData, Step } from '../domain/model.js';
+import type { EntryLayout, ProjectData, Step } from '../domain/model.js';
 import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } from '../domain/schema-ops.js';
 import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations } from '../domain/rules.js';
 import { validate } from '../domain/validate.js';
@@ -210,6 +210,16 @@ export class AppService {
       const fields = Array.isArray(h?.fields) ? h.fields.filter((f) => f.text?.trim() || f.values?.trim()) : [];
       if (h?.intro?.trim() || fields.length) next.help = { intro: String(h.intro ?? '').trim(), fields };
       else delete next.help;
+      return next;
+    });
+  }
+
+  setEntry(uuid: unknown, revision: unknown, entry: unknown) {
+    return this.update(uuid, revision, (d) => {
+      const next = { ...d };
+      const e = entry as EntryLayout | null;
+      if (e) next.entry = { mode: e.mode, columns: e.columns, ...(e.card ? { card: e.card } : {}), ...(e.narrowCards === false ? { narrowCards: false } : {}), ...(e.detail ? { detail: e.detail } : {}) };
+      else delete next.entry;
       return next;
     });
   }

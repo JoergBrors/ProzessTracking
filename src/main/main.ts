@@ -82,7 +82,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
   };
   const forward = ['settings', 'setAppearance', 'overview', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
     'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing', 'restoreSettings',
-    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'previewDelegation', 'applyDelegation'];
+    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'previewDelegation', 'applyDelegation'];
   const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));
   Object.assign(handlers, {
     backupNow: (key: string) => service('backup', key),
@@ -149,34 +149,45 @@ function registerIpc(service: ReturnType<typeof startService>) {
   }
 }
 
+const SOURCE_URL = 'https://github.com/JoergBrors/ProzessTracking';
+const AUTHOR = 'JoergBrors';
+const aboutText = () => `Version ${app.getVersion()}
+von ${AUTHOR}
+Quelle: ${SOURCE_URL}`;
+app.setAboutPanelOptions({ applicationName: 'ProzessTracking', applicationVersion: app.getVersion(), version: '', copyright: 'von ' + AUTHOR, website: SOURCE_URL, iconPath: join(dist, 'icon.png') });
+if (process.platform === 'win32') app.setAppUserModelId('app.prozesstracking.ProzessTracking');
+
 function buildMenu() {
   const send = (command: string) => () => window?.webContents.send('pt:command', command);
   const views = ['Projekte', 'Dashboard', 'Objekte', 'Prozessvorlage', 'Eingabelayout', 'Sicherungen', 'Einstellungen'];
+  const about: MenuItemConstructorOptions = process.platform === 'darwin'
+    ? { label: 'Über ProzessTracking', role: 'about' }
+    : { label: 'Über ProzessTracking', click: () => { void dialog.showMessageBox(window!, { type: 'info', title: 'Über ProzessTracking', message: 'ProzessTracking', detail: aboutText(), buttons: ['OK'], noLink: true }); } };
   const template: MenuItemConstructorOptions[] = [
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : [{ label: 'Datei', submenu: [{ role: 'quit' as const, label: 'Beenden' }] }]),
     { label: 'Bearbeiten', submenu: [
       { role: 'undo', label: 'Rückgängig' }, { role: 'redo', label: 'Wiederholen' }, { type: 'separator' },
       { role: 'cut', label: 'Ausschneiden' }, { role: 'copy', label: 'Kopieren' }, { role: 'paste', label: 'Einfügen' }, { role: 'selectAll', label: 'Alles auswählen' },
     ] },
-    { label: 'Navigation', submenu: [
+    { label: 'Ansicht', submenu: [
       ...views.map((label, i) => ({ label, accelerator: 'CmdOrCtrl+' + (i + 1), click: send('view:' + i) })),
       { type: 'separator' as const }, { label: 'Objekt suchen', accelerator: 'CmdOrCtrl+F', click: send('search') },
       { label: 'Jetzt sichern', accelerator: 'CmdOrCtrl+S', click: send('backup') },
+      { type: 'separator' as const }, { role: 'zoomIn', label: 'Vergrößern' }, { role: 'zoomOut', label: 'Verkleinern' }, { role: 'resetZoom', label: 'Originalgröße' }, { role: 'togglefullscreen', label: 'Vollbild' },
     ] },
-    { label: 'Darstellung', submenu: [{ role: 'zoomIn', label: 'Vergrößern' }, { role: 'zoomOut', label: 'Verkleinern' }, { role: 'resetZoom', label: 'Originalgröße' }, { role: 'togglefullscreen', label: 'Vollbild' }] },
     { label: 'Hilfe', role: 'help', submenu: [
       { label: 'Hilfe zu dieser Ansicht', accelerator: 'F1', click: send('help') },
       { label: 'Hilfe & Anleitung', click: send('view:7') },
       { label: 'Einführung starten', click: send('tour') },
+      ...(process.platform === 'darwin' ? [] : [{ type: 'separator' as const }, about]),
     ] },
-    { label: 'Fenster', submenu: [{ role: 'minimize', label: 'Minimieren' }, { role: 'close', label: 'Schließen' }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function createWindow() {
   window = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 640, minHeight: 480, title: 'ProzessTracking', show: false,
+    width: 1280, height: 860, minWidth: 640, minHeight: 480, title: 'ProzessTracking', show: false, icon: join(dist, 'icon.png'),
     webPreferences: { preload: join(dist, 'preload/preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false },
   });
   window.once('ready-to-show', () => window?.show());

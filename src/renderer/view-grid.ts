@@ -1,0 +1,168 @@
+// Entering values in a table like in Excel, and setting one value for many objects.
+import { parseClipboard } from '../domain/entry.js';
+import { STATUS, type ProjectData } from '../domain/model.js';
+import { canChange } from '../domain/rules.js';
+import { stepState } from '../domain/graph.js';
+import { canonical, dateKey, kindOf, numberValue } from '../domain/values.js';
+import { pt, showError, state, status, type Open } from './context.js';
+import { button, field, h, select } from './dom.js';
+
+/** The editor for one value: a list for status and yes/no, a date or number field, otherwise text. */
+export function makeEditor(data: ProjectData, row: string[], col: number): HTMLInputElement | HTMLSelectElement {
+  const step = data.steps.find((t) => t.col === col), kind = step ? kindOf(step) : 'text', value = row[col] ?? '';
+  if (step && kind === 'status') {
+    const input = select([...new Set([...STATUS, value])].map((v) => [v, v]), value);
+    for (const o of input.options) o.disabled = o.value !== value && !canChange(data, row, col, o.value);
+    return input;
+  }
+  if (step && (kind === 'yesno' || kind === 'approval')) return select([...new Set(['', 'Ja', 'Nein', value])].map((v) => [v, v || '– auswählen –']), value);
+  const input = h('input', { type: step && (kind === 'date' || kind === 'number') ? kind : 'text' });
+  if (kind === 'number') { input.step = 'any'; input.value = Number.isFinite(numberValue(value)) ? String(numberValue(value)) : ''; }
+  else input.value = step && kind === 'date' ? dateKey(value) || '' : value;
+  return input;
+}
+
+/** Saves one value through the same path as the form: the rules decide. */
+export async function saveCell(open: Open, row: number, col: number, raw: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const data = open.data, step = data.steps.find((t) => t.col === col);
+  try {
+    const next = step ? canonical(kindOf(step), raw) : raw;
+    const result = await pt['setValue']!(open.uuid, row, col, next);
+    open.revision = result.revision;
+    data.rows[row]![col] = next;
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
+}
+
+const ORIGINAL = 'original';
+
+/** One editable cell. The colour shows the state of the step, the value is always readable as text as well. */
+export function gridCell(open: Open, row: number, col: number, saved: () => void): HTMLElement {
+  const data = open.data, r = data.rows[row]!;
+  const input = makeEditor(data, r, col);
+  const step = data.steps.find((t) => t.col === col);
+  input.className = 'cell' + (step ? ' st-' + stepState(data, r, col) : '');
+  input.dataset['row'] = String(row);
+  input.dataset['col'] = String(col);
+  input.dataset[ORIGINAL] = input.value;
+  input.setAttribute('aria-label', data.headers[col] + ' für ' + r[data.id]);
+  input.disabled = col === data.id;
+  input.onchange = async () => {
+    status('Speichern …');
+    showError(null);
+    const result = await saveCell(open, row, col, input.value);
+    if (result.ok) {
+      status('✓ Gespeichert (Revision ' + open.revision + ')');
+      saved();
+    } else {
+      input.value = input.dataset[ORIGINAL]!;
+      input.setAttribute('aria-invalid', 'true');
+      showError(Error(data.headers[col] + ' bei ' + r[data.id] + ': ' + result.message));
+      status('⚠ Nicht gespeichert');
+    }
+  };
+  return input;
+}
+
+const cellOf = (td: Element | null | undefined) => td?.querySelector<HTMLElement>('.cell') ?? null;
+const move = (from: HTMLElement, rows: number): HTMLElement | null => {
+  const td = from.closest('td'), tr = td?.parentElement;
+  if (!td || !tr) return null;
+  const at = [...tr.children].indexOf(td);
+  let next: Element | null = tr;
+  for (let n = 0; n < Math.abs(rows) && next; n++) next = rows > 0 ? next.nextElementSibling : next.previousElementSibling;
+  return cellOf(next?.children[at]);
+};
+
+/**
+ * Keyboard and paste like a spreadsheet, for all cells of the table at once:
+ * Enter moves down, Shift+Enter up, Ctrl+arrows jump (plain arrows too in text and number cells),
+ * Ctrl+D fills down, Esc takes back an edit, and pasting a block of cells fills them one by one.
+ */
+export function gridBehaviour(scroller: HTMLElement, open: Open, saved: () => void) {
+  scroller.addEventListener('keydown', (e) => {
+    const cell = (e.target as HTMLElement).closest<HTMLElement>('.cell');
+    if (!cell) return;
+    const typing = cell instanceof HTMLInputElement && (cell.type === 'text' || cell.type === 'number');
+    const go = (rows: number) => { const to = move(cell, rows); if (to) { e.preventDefault(); to.focus(); (to as HTMLInputElement).select?.(); } };
+    if (e.key === 'Enter') go(e.shiftKey ? -1 : 1);
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.ctrlKey || typing)) go(e.key === 'ArrowDown' ? 1 : -1);
+    else if (e.key === 'Escape') { (cell as HTMLInputElement).value = cell.dataset[ORIGINAL]!; }
+    else if (e.ctrlKey && e.key.toLowerCase() === 'd') {
+      const above = move(cell, -1) as HTMLInputElement | null;
+      if (above) { e.preventDefault(); (cell as HTMLInputElement).value = above.value; cell.dispatchEvent(new Event('change')); }
+    }
+  });
+  scroller.addEventListener('paste', async (e) => {
+    const cell = (e.target as HTMLElement).closest<HTMLElement>('.cell');
+    const text = e.clipboardData?.getData('text') ?? '';
+    if (!cell || !/[\t\n]/.test(text.replace(/\n$/, ''))) return; // a single value pastes as usual
+    e.preventDefault();
+    const block = parseClipboard(text), td = cell.closest('td')!, at = [...td.parentElement!.children].indexOf(td);
+    const targets: { row: number; col: number; value: string; where: string }[] = [];
+    let outside = 0, tr: Element | null = td.parentElement;
+    for (const line of block) {
+      if (!tr) { outside++; continue; }
+      line.forEach((value, k) => {
+        const target = cellOf(tr!.children[at + k]);
+        if (target && !(target as HTMLInputElement).disabled) targets.push({ row: Number(target.dataset['row']), col: Number(target.dataset['col']), value, where: open.data.rows[Number(target.dataset['row'])]![open.data.id]! });
+      });
+      tr = tr.nextElementSibling;
+    }
+    status('Einfügen …');
+    let done = 0;
+    const rejected: string[] = [];
+    for (const t of targets) {
+      const before = open.data.rows[t.row]![t.col];
+      const result = await saveCell(open, t.row, t.col, t.value);
+      if (result.ok) { if (open.data.rows[t.row]![t.col] !== before) done++; } else rejected.push(`${t.where} ${open.data.headers[t.col]}: ${result.message}`);
+    }
+    saved();
+    status(`✓ ${done} Werte eingefügt` + (rejected.length ? `, ${rejected.length} abgewiesen` : ''));
+    const notes = [...rejected.slice(0, 5), rejected.length > 5 ? `… und ${rejected.length - 5} weitere` : '', outside ? `${outside} Zeilen lagen unterhalb der Tabelle und wurden ignoriert.` : ''].filter(Boolean);
+    if (notes.length) showError(Error('Nicht eingefügt:\n' + notes.join('\n')));
+  });
+}
+
+/** One value for all selected objects. Every object is checked against the rules on its own. */
+export function bulkPanel(root: HTMLElement, rows: number[], saved: () => void) {
+  const open = state.open!, data = open.data;
+  const fields = data.headers.map((name, col) => [col, name] as [number, string]).filter(([col]) => col !== data.id);
+  const which = select(fields, data.steps[0]?.col ?? fields[0]![0], { 'aria-label': 'Feld für alle ausgewählten Objekte' });
+  const editorBox = h('span');
+  const editor = (): HTMLInputElement | HTMLSelectElement => {
+    const col = Number(which.value), blank = data.rows[0]!.map(() => '');
+    // Status choices are not limited by one object's rules here: each object is checked when it is set.
+    const control = makeEditor({ ...data, steps: data.steps.map((t) => ({ ...t, deps: [], gates: [] })) }, blank, col);
+    for (const o of (control as HTMLSelectElement).options ?? []) o.disabled = false;
+    control.setAttribute('aria-label', 'Neuer Wert');
+    return control;
+  };
+  let control = editor();
+  editorBox.append(control);
+  which.onchange = () => { control = editor(); editorBox.replaceChildren(control); };
+  root.replaceChildren(h('section', { 'aria-label': 'Mehrfach setzen' },
+    h('h2', { id: 'bulk-title', tabIndex: -1 }, 'Wert für ' + rows.length + ' Objekt(e) setzen'),
+    h('p', { className: 'muted' }, 'Jedes Objekt wird einzeln gegen die Regeln geprüft. Was nicht zulässig ist, bleibt unverändert und wird genannt.'),
+    h('div', { className: 'toolbar' }, field('Feld', which), field('Neuer Wert', editorBox),
+      button('Für alle setzen', async () => {
+        const col = Number(which.value), value = control.value;
+        if (!confirm(`„${data.headers[col]}“ bei ${rows.length} Objekt(en) auf „${value || 'leer'}“ setzen?`)) return;
+        status('Setzen …');
+        showError(null);
+        let done = 0;
+        const rejected: string[] = [];
+        for (const row of rows) {
+          const result = await saveCell(open, row, col, value);
+          if (result.ok) done++; else rejected.push(`${data.rows[row]![data.id]}: ${result.message}`);
+        }
+        saved();
+        status(`✓ ${done} von ${rows.length} gesetzt`);
+        if (rejected.length) showError(Error(`${rejected.length} nicht gesetzt:\n` + rejected.slice(0, 6).join('\n') + (rejected.length > 6 ? `\n… und ${rejected.length - 6} weitere` : '')));
+        root.replaceChildren();
+      }, { className: 'primary' }),
+      button('Abbrechen', () => root.replaceChildren()))));
+  document.getElementById('bulk-title')!.focus();
+}

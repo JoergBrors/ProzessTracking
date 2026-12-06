@@ -6,6 +6,17 @@ export interface ExcelColumn { index: number; header: string }
 export interface LayoutItem { col: number; group: string; width: 'half' | 'wide' }
 /** The project's own explanations. `values` describes what individual values mean, one per line. */
 export interface ProjectHelp { intro: string; fields: { col: number; text: string; values: string }[] }
+/** How objects are entered: as a form or a table, and which fields are table columns, in which order. */
+export interface EntryLayout {
+  mode: 'form' | 'table' | 'cards';
+  columns: number[];
+  /** Fields shown on a card; without it the first three. */
+  card?: number[];
+  /** On a narrow window use cards (default: yes). */
+  narrowCards?: boolean;
+  /** How the details of one object are shown: field groups (default) or one list of all fields. */
+  detail?: 'groups' | 'list';
+}
 /** Project data format v1, identical to the browser PoC and its JSON backup. */
 export interface ProjectData {
   version: 1;
@@ -17,6 +28,7 @@ export interface ProjectData {
   excelColumns?: ExcelColumn[];
   layout?: LayoutItem[];
   help?: ProjectHelp;
+  entry?: EntryLayout;
 }
 export const STATUS = ['Offen', 'In Bearbeitung', 'Erledigt', 'Nicht erforderlich'];
 export const KINDS: Kind[] = ['status', 'text', 'number', 'date', 'yesno', 'approval'];

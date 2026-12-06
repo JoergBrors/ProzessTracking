@@ -16,6 +16,11 @@ export function validate(input: unknown): ProjectData {
   if (s.layout !== undefined && (!Array.isArray(s.layout)
     || s.layout.some((x) => !x || !valid(x.col) || typeof x.group !== 'string' || x.group.length > 80 || !['half', 'wide'].includes(x.width))
     || new Set(s.layout.map((x) => x.col)).size !== s.layout.length)) throw Error('Ungültiges Eingabelayout.');
+  if (s.entry !== undefined && (!s.entry || !['form', 'table', 'cards'].includes(s.entry.mode) || !Array.isArray(s.entry.columns) || s.entry.columns.length > 250
+    || s.entry.columns.some((c) => !valid(c)) || new Set(s.entry.columns).size !== s.entry.columns.length
+    || (s.entry.card !== undefined && (!Array.isArray(s.entry.card) || s.entry.card.length > 20 || s.entry.card.some((c) => !valid(c)) || new Set(s.entry.card).size !== s.entry.card.length))
+    || (s.entry.narrowCards !== undefined && typeof s.entry.narrowCards !== 'boolean')
+    || (s.entry.detail !== undefined && !['groups', 'list'].includes(s.entry.detail)))) throw Error('Ungültige Tabelleneinstellung.');
   if (s.help !== undefined && (!s.help || typeof s.help.intro !== 'string' || s.help.intro.length > 8000 || !Array.isArray(s.help.fields)
     || s.help.fields.some((f) => !f || !valid(f.col) || typeof f.text !== 'string' || f.text.length > 4000 || typeof f.values !== 'string' || f.values.length > 4000)
     || new Set(s.help.fields.map((f) => f.col)).size !== s.help.fields.length)) throw Error('Ungültige Erklärungen (höchstens 4000 Zeichen je Feld).');
