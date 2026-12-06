@@ -116,3 +116,11 @@ Stand 06.12.2026, Version 0.9.0-rc.6. Nachweise: [Testbericht](test-report.md).
 | Tastatur, Kontrast, Zoom, Screenreader, visuell | Screenreader F, sonst T |
 | Installations-, Start-, Upgrade-Tests, Signaturstatus | T (unsigniert) |
 | Dokumentation | T |
+
+## V2 (Epic #5), Phase A
+| Punkt | Stand |
+|---|---|
+| Ist-Analyse, Review des Konzeptbranches | geschrieben: `docs/v2/00-ist-analyse-und-review.md` |
+| Datenmodell und Migration | Entwurf: `docs/v2/01-datenmodell-und-migration.md`, ADR 0018 und 0020; **nicht umgesetzt** |
+| Excel-Vertrag | Entwurf mit ausführbarer Prüfung (`checkMaster`), T auf der Strukturfixture; keine XLSX-Datei geprüft (F) |
+| Phasen B bis H | offen (nicht begonnen) |
