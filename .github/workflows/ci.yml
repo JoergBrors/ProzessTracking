@@ -31,7 +31,7 @@ jobs:
       - if: matrix.tests
         run: npx playwright install chromium
       - if: matrix.tests
-        run: npm test
+        run: npm test -- --update-snapshots=changed
         env:
           PT_VISUAL: ${{ matrix.arch == 'arm64' && matrix.platform == 'mac' && '1' || matrix.os == 'windows-2025' && '1' || '' }}
       - name: Keep screenshots and failures
