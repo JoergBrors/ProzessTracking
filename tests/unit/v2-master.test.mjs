@@ -151,3 +151,31 @@ test('Mastervorlage: Adressaten und Risiken gehen hin und zurück; unbekannter S
   const wrong = { ...sheets, 'Risiken': [sheets['Risiken'][0], ['R1', 'x', 'Sehr hoch', 'Hoch', '', '']] };
   assert.ok(checkMaster(wrong).some((f) => f.code === 'risk-level'));
 });
+
+test('Mastervorlage: Planungskalender (Start, Spalten, Arbeitstage, Feiertage) geht hin und zurück und wird geprüft', (t) => {
+  const service = new AppService(tempDir());
+  t.after(() => { try { service.close(); } catch { /* closed */ } });
+  const uuid = service.createExample('b');
+  const h = service.repo.data(uuid).headers;
+  const plan = { start: '2027-01-04', durationCol: h.indexOf('Bemerkungen'), dateCol: h.indexOf('Montagetermin'), defaultDays: 2, workdays: [1, 2, 3, 4, 6], holidays: ['2027-01-06', '2027-05-01'] };
+  const rel = { v: 1, blocks: [], blockOf: {}, links: [{ from: 'NE4-001', to: 'NE4-002', type: 'EA', lag: 0 }], plan };
+  service.setRelations(uuid, service.repo.info(uuid).revision, rel);
+  const sheets = masterSheets(service.repo.data(uuid), { id: uuid, name: 'Plan', revision: 1 });
+  assert.equal(sheets['Planung'][5][1], 'Mo;Di;Mi;Do;Sa');
+  assert.deepEqual(checkMaster(sheets).filter((f) => f.severity === 'error'), []);
+  assert.deepEqual(service.repo.data(service.importMaster('', sheets)).rel, rel);
+  // no duration/date column: empty cells come back as null
+  const bare = { ...rel, plan: { ...plan, durationCol: null, dateCol: null, holidays: [] } };
+  service.setRelations(uuid, service.repo.info(uuid).revision, bare);
+  const s2 = masterSheets(service.repo.data(uuid), { id: uuid, name: 'Plan', revision: 1 });
+  assert.deepEqual(service.repo.data(service.importMaster('', s2)).rel.plan, bare.plan);
+  const code = (sh) => checkMaster(sh).map((f) => f.code);
+  const set = (key, value) => ({ ...sheets, 'Planung': sheets['Planung'].map((r) => (r[0] === key ? [key, value] : r)) });
+  assert.ok(code(set('Projektstart', '2027-02-30')).includes('plan-start'));
+  assert.ok(code(set('Dauerfeld', 'Gibt es nicht')).includes('plan-field'));
+  assert.ok(code(set('Standarddauer', 'x')).includes('plan-default'));
+  assert.ok(code(set('Arbeitstage', 'Mo;Mo')).includes('plan-workdays'));
+  assert.ok(code(set('Arbeitstage', 'Montag')).includes('plan-workdays'));
+  assert.ok(code({ ...sheets, 'Feiertage': [['Datum'], ['2027-01-06'], ['2027-01-06']] }).includes('duplicate-id'));
+  assert.ok(code({ ...sheets, 'Feiertage': [['Datum'], ['bald']] }).includes('holiday-date'));
+});

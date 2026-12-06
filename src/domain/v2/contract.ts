@@ -24,6 +24,8 @@ export const SHEETS: Record<string, { required: boolean; columns: string[] }> = 
   'Historie': { required: true, columns: ['Revision', 'Ereignis', 'Objekt'] },
   'Eingabelayout': { required: true, columns: ['Feld-ID', 'Gruppe', 'Reihenfolge', 'Breite'] },
   'Themenblöcke': { required: false, columns: ['ID', 'Name', 'Übergeordnete ID', 'Objekte'] },
+  'Planung': { required: false, columns: ['Einstellung', 'Wert'] },
+  'Feiertage': { required: false, columns: ['Datum'] },
   'Sprints': { required: false, columns: ['Sprint-ID', 'Ziel', 'Start', 'Ende'] },
   'Kanban': { required: false, columns: ['Spalte', 'WIP-Limit'] },
   'Kanban-Einstellung': { required: false, columns: ['Statusfeld', 'Fertig-Spalten'] },
@@ -36,6 +38,8 @@ export const LIST_TYPES = ['Einzelauswahl', 'Status', 'Referenz'];
 export const RULE_TYPES = ['Pflicht', 'Voraussetzung', 'Eindeutigkeit', 'Abhängige Auswahl'];
 export const LINK_TYPES = ['EA', 'AA', 'EE', 'AE'];
 export const REGEX_MAX = 200;
+/** Working days in the sheet `Planung`, Monday first. */
+export const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
 const find = (sheet: string, code: string, message: string, severity: Finding['severity'] = 'error'): Finding => ({ severity, code, sheet, message });
 const table = (rows: string[][] | undefined) => {
@@ -43,7 +47,11 @@ const table = (rows: string[][] | undefined) => {
   const head = first.map((h) => String(h).trim());
   return { head, rows: body.map((r) => Object.fromEntries(head.map((h, i) => [h, String(r[i] ?? '').trim()]))) as Record<string, string>[] };
 };
-const dateOf = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(s + 'T00:00:00Z') : NaN);
+/** Strict: 2027-02-30 is not a date (Date.parse alone would roll it over to March). */
+const dateOf = (s: string) => {
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(s + 'T00:00:00Z') : NaN;
+  return Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== s ? NaN : t;
+};
 const DAY = 86400000;
 
 export { evalFormula } from './formula.js';
@@ -190,6 +198,21 @@ export function checkMaster(sheets: Sheets): Finding[] {
       else assigned.set(o, b['ID']!);
     }
   }
+
+  // --- planning: project start, duration and date field, standard duration, working days, holidays
+  const planning = Object.fromEntries(T('Planung').rows.map((p) => [p['Einstellung'], p['Wert'] ?? '']));
+  if (sheets['Planung']) {
+    const day = (s: string | undefined) => dateOf(s ?? '');
+    if (Number.isNaN(day(planning['Projektstart']))) out.push(find('Planung', 'plan-start', `Projektstart „${planning['Projektstart'] ?? ''}“ ist kein Datum (JJJJ-MM-TT)`));
+    for (const key of ['Dauerfeld', 'Terminfeld']) if (planning[key] && !fields.some((f) => f['Name'] === planning[key])) out.push(find('Planung', 'plan-field', `${key} „${planning[key]}“ gibt es nicht`));
+    if (!/^\d{1,4}$/.test(planning['Standarddauer'] ?? '') || Number(planning['Standarddauer']) > 3650) out.push(find('Planung', 'plan-default', `Standarddauer „${planning['Standarddauer'] ?? ''}“ ist keine Zahl von 0 bis 3650`));
+    const wd = (planning['Arbeitstage'] ?? '').split(';').map((x) => x.trim()).filter(Boolean);
+    if (!wd.length || wd.some((d) => !WEEKDAYS.includes(d)) || new Set(wd).size !== wd.length) out.push(find('Planung', 'plan-workdays', `Arbeitstage „${planning['Arbeitstage'] ?? ''}“: erlaubt sind ${WEEKDAYS.join(';')} ohne Wiederholung`));
+  }
+  const holidays = T('Feiertage').rows.map((x) => x['Datum']!);
+  for (const d of holidays) if (Number.isNaN(dateOf(d))) out.push(find('Feiertage', 'holiday-date', `„${d}“ ist kein Datum (JJJJ-MM-TT)`));
+  unique('Feiertage', 'Feiertag', holidays);
+  if (holidays.length && !sheets['Planung']) out.push(find('Feiertage', 'holiday-no-plan', 'Feiertage ohne Blatt Planung haben keine Wirkung', 'warn'));
 
   // --- sprints, board and sprint assignment
   const sprints = T('Sprints').rows;

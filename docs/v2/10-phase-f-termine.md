@@ -9,7 +9,7 @@
 **Excel:** Blatt `Meilensteine` wird aus Objekten mit Dauer 0 gefüllt (Soll = Terminzelle, Prognose = berechnet, Ist leer).
 
 ## Nicht umgesetzt / nicht geprüft
-- Die Planungskonfiguration (Kalender, Spalten) steht **nicht** in der Mastervorlage und geht beim Import verloren; sie bleibt in `.ptdb` und Sicherung. Offen: Blatt dafür im Vertrag.
+- Die Planungskonfiguration (Projektstart, Dauer-/Terminspalte, Standarddauer, Arbeitstage, Feiertage) steht in den optionalen Blättern `Planung` und `Feiertage` der Mastervorlage und geht hin und zurück; `checkMaster` prüft Datum, Spalten und Arbeitstage.
 - Keine Gantt-/Netzplan-Grafik, keine Ressourcen, keine Ist-Termine und kein Neuplanen aus Ist-Daten; kein „Spätestes Ende“ für normale Aufgaben (nur feste Meilensteine).
 - Unterschiedliche Kalender je Objekt und Teilzeit-Tage gibt es nicht. Feiertage müssen von Hand gepflegt werden.
 - Terminregeln der Prozessschritte (Frist-Gates) sind unabhängig von dieser Berechnung.

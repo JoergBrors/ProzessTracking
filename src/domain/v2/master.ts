@@ -1,16 +1,25 @@
 // V2 phase C: builds the sheets of the master workbook (contract in docs/v2/02-excel-vertrag.md) from one project.
 // Pure domain code; writing the .xlsx is the service's job. `checkMaster` accepts the result when the project is consistent.
 import type { ProjectData } from '../model.js';
-import { FORMAT_VERSION, type Sheets } from './contract.js';
+import { FORMAT_VERSION, WEEKDAYS, type Sheets } from './contract.js';
 import { exprFromNames, exprToNames, type Definitions, type FieldDef } from './definitions.js';
 import type { Kind, Step } from '../model.js';
 import { validate } from '../validate.js';
-import { SECTIONS, type Agile, type Audience, type Relations, type Risk } from './relations.js';
+import { SECTIONS, type Agile, type PlanConfig, type Audience, type Relations, type Risk } from './relations.js';
 import { planOf } from './planning.js';
 
 export interface MasterMeta { id: string; name: string; revision: number }
 const yes = (b: boolean | undefined) => (b ? 'Ja' : 'Nein');
 export const fieldId = (col: number) => 'F' + String(col + 1).padStart(2, '0');
+
+function planSheets(data: ProjectData): Sheets {
+  const p = data.rel!.plan!;
+  return {
+    'Planung': [['Einstellung', 'Wert'], ['Projektstart', p.start], ['Dauerfeld', p.durationCol === null ? '' : data.headers[p.durationCol]!], ['Terminfeld', p.dateCol === null ? '' : data.headers[p.dateCol]!],
+      ['Standarddauer', String(p.defaultDays)], ['Arbeitstage', p.workdays.map((d) => WEEKDAYS[d - 1]).join(';')]],
+    'Feiertage': [['Datum'], ...p.holidays.map((d) => [d])],
+  };
+}
 
 const method = (data: ProjectData) => (data.rel?.agile && (data.rel.plan || data.rel.links.length) ? 'Hybrid' : data.rel?.agile ? 'Agil' : 'Klassisch');
 
@@ -66,6 +75,7 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
     'Regeln': [['ID', 'Typ', 'Quelle', 'Ziel', 'Bedingung'], ...rules],
     'Abhängigkeiten': [['Vorgänger', 'Nachfolger', 'Typ', 'Versatz AT'], ...(data.rel?.links ?? []).map((l) => [l.from, l.to, l.type, String(l.lag)])],
     ...(data.rel?.agile ? agileSheets(data) : {}),
+    ...(data.rel?.plan ? planSheets(data) : {}),
     ...(data.rel?.audiences?.length ? { 'Adressaten': [['Profil', 'Ansichten', 'Scope'], ...data.rel.audiences.map((a) => [a.name, a.sections.join('; '), [a.block ? 'Themenblock=' + a.block : 'Projekt', ...(a.fields.length ? ['Felder=' + a.fields.map((c) => data.headers[c]).join('|')] : [])].join('; ')])] } : {}),
     ...(data.rel?.risks?.length ? { 'Risiken': [['ID', 'Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme', 'Verantwortlicher'], ...data.rel.risks.map((k) => [k.id, k.risk, k.probability, k.impact, k.measure, k.owner])] } : {}),
     ...(data.rel?.blocks.length ? { 'Themenblöcke': [['ID', 'Name', 'Übergeordnete ID', 'Objekte'], ...data.rel.blocks.map((b) => [b.id, b.name, b.parent ?? '', Object.entries(data.rel!.blockOf).filter(([, x]) => x === b.id).map(([o]) => o).join('; ')])] } : {}),
@@ -137,6 +147,13 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
     sprintOf: Object.fromEntries(body('Sprint-Zuordnung').map(([o, sid]) => [o!, sid!])),
     ...(laneRows.length && statusCol >= 0 ? { board: { statusCol, columns: laneRows.map(([name, wip]) => ({ name: name!, ...(wip ? { wip: Number(wip) } : {}), ...(doneNames.has(name!) ? { done: true } : {}) })) } } : {}),
   } : undefined;
+  const settings = Object.fromEntries(body('Planung').map(([k, v]) => [k, v ?? '']));
+  const colByName = (n: string | undefined) => (n ? headers.indexOf(n) : -1);
+  const plan: PlanConfig | undefined = sheets['Planung'] ? {
+    start: settings['Projektstart']!, durationCol: colByName(settings['Dauerfeld']) >= 0 ? colByName(settings['Dauerfeld']) : null, dateCol: colByName(settings['Terminfeld']) >= 0 ? colByName(settings['Terminfeld']) : null,
+    defaultDays: Number(settings['Standarddauer']), workdays: (settings['Arbeitstage'] ?? '').split(';').map((d) => WEEKDAYS.indexOf(d.trim()) + 1).filter((d) => d > 0),
+    holidays: body('Feiertage').map(([d]) => d!),
+  } : undefined;
   const audiences: Audience[] = [];
   body('Adressaten').forEach(([name, views, scope], i) => {
     const parts = (scope ?? '').split(';').map((x) => x.trim()).filter(Boolean);
@@ -150,14 +167,14 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
   const rel: Relations = {
     v: 1,
     ...(audiences.length ? { audiences } : {}), ...(risks.length ? { risks } : {}),
-    ...(agile ? { agile } : {}),
+    ...(agile ? { agile } : {}), ...(plan ? { plan } : {}),
     blocks: body('Themenblöcke').map(([bid, bname, parent]) => ({ id: bid!, name: bname!, ...(parent ? { parent } : {}) })),
     blockOf: Object.fromEntries(body('Themenblöcke').flatMap(([bid, , , objects]) => (objects ?? '').split(';').map((o) => o.trim()).filter(Boolean).map((o) => [o, bid!]))),
     links: body('Abhängigkeiten').map(([from, to, type, lag]) => ({ from: from!, to: to!, type: type!, lag: Number(lag) })),
   };
   const data = validate({
     version: 1, headers, id, label: nameCol >= 0 && nameCol !== id ? nameCol : id, steps: [...steps.values()], rows, layout, defs,
-    ...(rel.links.length || rel.blocks.length || rel.agile || rel.audiences || rel.risks ? { rel } : {}),
+    ...(rel.links.length || rel.blocks.length || rel.agile || rel.plan || rel.audiences || rel.risks ? { rel } : {}),
   });
   return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data };
 }
