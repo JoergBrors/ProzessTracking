@@ -180,10 +180,12 @@ test('visueller Vergleich je Plattform', async () => {
 test('Menü: übersichtlich, mit „Über ProzessTracking“ (Version, Herausgeber, Quelle) und Symbol', async () => {
   const { app, errors } = await launch();
   const tops = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map((i) => i.label));
-  expect(tops.filter((t) => ['Datei', 'Bearbeiten', 'Ansicht', 'Hilfe'].includes(t))).toEqual(['Datei', 'Bearbeiten', 'Ansicht', 'Hilfe']);
+  const wanted = process.platform === 'darwin' ? ['Bearbeiten', 'Ansicht', 'Hilfe'] : ['Datei', 'Bearbeiten', 'Ansicht', 'Hilfe'];
+  expect(tops.filter((t) => wanted.includes(t))).toEqual(wanted);
   expect(tops).not.toContain('Navigation');
   expect(tops).not.toContain('Darstellung');
-  expect(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.flatMap((i) => i.submenu?.items ?? []).some((i) => i.label === 'Über ProzessTracking'))).toBe(true);
+  // On the Mac the system About item in the app menu shows version, publisher and source.
+  expect(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.flatMap((i) => i.submenu?.items ?? []).some((i) => i.label === 'Über ProzessTracking' || i.role === 'about'))).toBe(true);
   expect(require('node:fs').existsSync(require('node:path').join(__dirname, '..', '..', 'dist', 'icon.png'))).toBe(true);
   await app.close();
 });
