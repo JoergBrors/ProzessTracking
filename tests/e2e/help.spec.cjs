@@ -856,3 +856,22 @@ test('Felddefinitionen: Zahlenfeld prüft Eingaben in der Tabelle', async () => 
   await expect(page.locator('#alert')).toContainText('Keine Zahl');
   await app.close();
 });
+
+test('Mastervorlage: exportieren und als neues Projekt importieren', async () => {
+  const { app, page, paths, errors } = await launch({ save_master: 'master.xlsx' });
+  await button(page, 'Demo B anlegen').click();
+  await nav(page, 'Sicherungen');
+  await button(page, 'Mastervorlage exportieren …').click();
+  await expect(page.locator('#status')).toContainText('Exportiert');
+  expect(fs.statSync(paths.save_master).size).toBeGreaterThan(1000);
+
+  await nav(page, 'Projekte');
+  await button(page, 'Mastervorlage importieren …').click();
+  await page.getByLabel('Mastervorlage (.xlsx)').setInputFiles(paths.save_master);
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await expect(page.locator('#status')).toContainText('Mastervorlage importiert');
+  await nav(page, 'Felddefinitionen');
+  await expect(page.getByLabel('Typ für Wohneinheiten')).toHaveValue('Zahl');
+  expect(errors).toEqual([]);
+  await app.close();
+});

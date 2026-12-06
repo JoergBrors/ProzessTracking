@@ -2,7 +2,9 @@
 // Pure domain code; writing the .xlsx is the service's job. `checkMaster` accepts the result when the project is consistent.
 import type { ProjectData } from '../model.js';
 import { FORMAT_VERSION, type Sheets } from './contract.js';
-import { exprToNames } from './definitions.js';
+import { exprFromNames, exprToNames, type Definitions, type FieldDef } from './definitions.js';
+import type { Kind, Step } from '../model.js';
+import { validate } from '../validate.js';
 
 export interface MasterMeta { id: string; name: string; revision: number }
 const yes = (b: boolean | undefined) => (b ? 'Ja' : 'Nein');
@@ -22,7 +24,11 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
     const base = [c.id, c.schema, '', String(c.start), String(c.last), String(c.step), 'Projekt', c.reset];
     return c.reservations.length ? c.reservations.map((r) => [...base, String(r.from), String(r.to), r.delegation]) : [[...base, '', '', '']];
   });
-  const rules = data.steps.flatMap((s) => s.deps.map((dep, i) => [`R${s.col + 1}-${i + 1}`, 'Voraussetzung', fieldId(dep), fieldId(s.col), 'Erledigt']));
+  // A process step is a "Pflicht" rule on its own field (kind and priority in the condition) plus one "Voraussetzung" per predecessor.
+  const rules = data.steps.flatMap((s) => [
+    [`S${s.col + 1}`, 'Pflicht', fieldId(s.col), fieldId(s.col), `Schritt:${s.kind ?? 'status'}:${s.required ? 'muss' : 'kann'}`],
+    ...s.deps.map((dep, i) => [`R${s.col + 1}-${i + 1}`, 'Voraussetzung', fieldId(dep), fieldId(s.col), 'Erledigt']),
+  ]);
   const group = new Map((data.layout ?? []).map((l) => [l.col, l]));
   const layout = data.headers.map((_, col) => [fieldId(col), group.get(col)?.group ?? '', String(col + 1), group.get(col)?.width ?? 'half']);
 
@@ -41,4 +47,63 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
     'Historie': [['Revision', 'Ereignis', 'Objekt']],
     'Eingabelayout': [['Feld-ID', 'Gruppe', 'Reihenfolge', 'Breite'], ...layout],
   };
+}
+
+const KINDS_BACK: Kind[] = ['status', 'text', 'number', 'date', 'yesno', 'approval'];
+
+/** Inverse of `masterSheets` for a workbook that passed `checkMaster`. Gates of steps, history and delegations are not part of the sheets. */
+export function projectFromMaster(sheets: Sheets): { name: string; data: ProjectData } {
+  const body = (n: string) => (sheets[n] ?? []).slice(1).map((r) => r.map((c) => String(c ?? '').trim()));
+  const fields = body('Felddefinitionen');
+  const headers = fields.map((f) => f[1]!);
+  const colOf = (fid: string) => fields.findIndex((f) => f[0] === fid);
+  const arbeit = sheets['Arbeitspakete'] ?? [];
+  const index = (arbeit[0] ?? []).map((h) => String(h).trim());
+  const rows = arbeit.slice(1).filter((r) => r.some((c) => String(c ?? '').trim() !== '')).map((r) => headers.map((h) => String(r[index.indexOf(h)] ?? '')));
+
+  const listNames = [...new Set(body('Wertelisten').map((e) => e[0]!))];
+  const listId = (name: string) => 'L' + (listNames.indexOf(name) + 1);
+  const defsFields: FieldDef[] = [];
+  fields.forEach((f, col) => {
+    const [, , type, mandatory, list, dflt, regex, counter, parent] = f as [string, string, string, string, string, string, string, string, string];
+    const d: FieldDef = { col, type };
+    if (mandatory === 'Ja') d.mandatory = true;
+    if (dflt) d.default = dflt;
+    if (list) d.list = listId(list);
+    if (parent) d.parent = colOf(parent);
+    if (regex) d.regex = regex;
+    if (counter) d.counter = counter;
+    if (Object.keys(d).length > 2 || type !== 'Text') defsFields.push(d);
+  });
+  const counters = new Map<string, Definitions['counters'][number]>();
+  for (const [id, schema, , start, last, step, , reset, from, to, delegation] of body('Nummernkreise') as string[][]) {
+    const c = counters.get(id!) ?? { id: id!, name: id!, schema: schema!, start: Number(start), step: Number(step), last: Number(last), reset: reset as 'Nie' | 'Jährlich', reservations: [] };
+    if (from && to) c.reservations.push({ delegation: delegation!, from: Number(from), to: Number(to), used: [] });
+    counters.set(id!, c);
+  }
+  const defs: Definitions = {
+    v: 1, fields: defsFields,
+    lists: listNames.map((name) => ({ id: listId(name), name })),
+    entries: body('Wertelisten').map(([list, id, display, parent, active]) => ({ id: id!, list: listId(list!), display: display!, ...(parent ? { parent } : {}), active: active === 'Ja' })),
+    regexes: body('Regex-Regeln').map(([id, pattern, error]) => ({ id: id!, pattern: pattern!, error: error! })),
+    formulas: body('Formeln').filter((f) => f[1] === 'Feld').map(([id, , target, expr]) => ({ id: id!, col: colOf(target!), expr: exprFromNames(expr!, headers) })),
+    counters: [...counters.values()],
+  };
+
+  const steps = new Map<number, Step>();
+  for (const [, type, source, target, cond] of body('Regeln') as string[][]) {
+    const col = colOf(target!);
+    if (type === 'Pflicht' && cond?.startsWith('Schritt:')) {
+      const [, kind, prio] = cond.split(':');
+      steps.set(col, { col, required: prio !== 'kann', deps: steps.get(col)?.deps ?? [], kind: KINDS_BACK.includes(kind as Kind) ? (kind as Kind) : 'status', gates: [] });
+    }
+  }
+  for (const [, type, source, target] of body('Regeln') as string[][]) if (type === 'Voraussetzung') steps.get(colOf(target!))?.deps.push(colOf(source!));
+  const id = fields.findIndex((f) => f[2] === 'Auto-ID');
+  const nameCol = headers.indexOf('Name');
+  const layout = body('Eingabelayout').map(([fid, group, , width]) => ({ col: colOf(fid!), group: group!, width: width as 'half' | 'wide' })).filter((l) => l.col >= 0);
+  const data = validate({
+    version: 1, headers, id, label: nameCol >= 0 && nameCol !== id ? nameCol : id, steps: [...steps.values()], rows, layout, defs,
+  });
+  return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data };
 }

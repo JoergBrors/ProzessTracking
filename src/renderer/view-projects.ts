@@ -3,6 +3,20 @@ import { atField, button, field, h } from './dom.js';
 import { startTour, tip } from './help.js';
 import { TOUR_PROJECT } from './help-content.js';
 import { importPanel } from './view-import.js';
+import { openWorkbook } from './xlsx-read.js';
+
+/** Reads every sheet of a master workbook as text rows and lets the service check it against the Excel contract. */
+function masterPanel(root: HTMLElement, name: () => string, done: (uuid: string) => Promise<void>) {
+  const file = h('input', { type: 'file', accept: '.xlsx' });
+  file.onchange = () => run(async () => {
+    const book = await openWorkbook(file.files![0]!);
+    const sheets: Record<string, string[][]> = {};
+    book.sheets.forEach((sheet, i) => { sheets[sheet] = book.read(i).records.map((r) => Array.from(r.values, (v) => String(v ?? ''))); });
+    await done(await pt['importMaster']!(name() === 'Neues Projekt' ? '' : name(), sheets));
+  }, '✓ Mastervorlage importiert');
+  root.replaceChildren(h('section', {}, h('h2', {}, 'Mastervorlage importieren'), field('Mastervorlage (.xlsx)', file), button('Import abbrechen', () => root.replaceChildren())));
+  file.focus();
+}
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString('de-DE') : 'noch nie');
 
@@ -29,6 +43,7 @@ export async function projectsView(root: HTMLElement) {
   root.append(h('section', {}, h('h2', {}, 'Neues Projekt'),
     h('div', { className: 'toolbar' }, field('Projektname', name),
       button('Excel importieren …', () => importPanel(importArea, named, created), { className: 'primary' }),
+      button('Mastervorlage importieren …', () => masterPanel(importArea, named, created)),
       button('Browser-Backup (JSON) übernehmen …', () => run(async () => created(await pt['importJson']!(named())))),
       button('NE4-Demo anlegen', () => run(async () => created(await pt['createDemo']!(name.value.trim() || 'NE4-Demo'))))),
     h('h3', {}, 'Üben mit erfundenen Daten'),

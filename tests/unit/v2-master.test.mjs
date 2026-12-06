@@ -37,3 +37,38 @@ test('Export der Mastervorlage wird abgewiesen, wenn der Vertrag verletzt ist', 
   const sheets = masterSheets(data, { id: uuid, name: 'x', revision: 1 });
   assert.ok(checkMaster(sheets).some((f) => f.code === 'field-type'));
 });
+
+test('Import: Export und Import ergeben dasselbe Projekt (Werte, Definitionen, Schritte, Layout)', (t) => {
+  const dir = tempDir();
+  const service = new AppService(dir);
+  t.after(() => { try { service.close(); } catch { /* closed */ } });
+  const uuid = service.createExample('b');
+  const data = service.repo.data(uuid);
+  const sheets = masterSheets(data, { id: uuid, name: 'Kopie', revision: 1 });
+  const copy = service.importMaster('', sheets);
+  const back = service.repo.data(copy);
+  assert.equal(service.repo.info(copy).name, 'Kopie');
+  assert.deepEqual(back.rows, data.rows);
+  assert.deepEqual(back.headers, data.headers);
+  // List ids are not part of the workbook (lists are named there), so compare by list name; counter names are not either.
+  const byName = (d) => JSON.stringify({ ...d, counters: d.counters.map((c) => ({ ...c, name: '' })), lists: d.lists.map((l) => l.name), fields: d.fields.map((f) => ({ ...f, list: d.lists.find((l) => l.id === f.list)?.name })),
+    entries: d.entries.map((e) => ({ ...e, list: d.lists.find((l) => l.id === e.list)?.name })) });
+  assert.equal(byName(back.defs), byName(data.defs));
+  assert.deepEqual(back.steps.map((s) => ({ col: s.col, required: s.required, deps: [...s.deps].sort(), kind: s.kind })),
+    data.steps.map((s) => ({ col: s.col, required: s.required, deps: [...s.deps].sort(), kind: s.kind })));
+  assert.deepEqual(back.layout, data.layout);
+});
+
+test('Import: Vertragsverletzung und fremde Form werden abgewiesen, es entsteht kein Projekt', (t) => {
+  const dir = tempDir();
+  const service = new AppService(dir);
+  t.after(() => { try { service.close(); } catch { /* closed */ } });
+  const uuid = service.createExample('b');
+  const before = service.overview().projects.length;
+  const sheets = masterSheets(service.repo.data(uuid), { id: uuid, name: 'x', revision: 1 });
+  sheets['Arbeitspakete'][1][4] = 'BA 9';
+  assert.throws(() => service.importMaster('', sheets), /Vertrag/);
+  assert.throws(() => service.importMaster('', { Projekt: 'kein Array' }), /Ungültige Mastervorlage/);
+  assert.throws(() => service.importMaster('', [1]), /Ungültige Mastervorlage/);
+  assert.equal(service.overview().projects.length, before);
+});

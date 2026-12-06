@@ -15,8 +15,8 @@ import { delegationWorkbook, type Mode } from './delegate.js';
 import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
 import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
-import { checkMaster } from '../domain/v2/contract.js';
-import { masterSheets } from '../domain/v2/master.js';
+import { checkMaster, type Sheets } from '../domain/v2/contract.js';
+import { masterSheets, projectFromMaster } from '../domain/v2/master.js';
 import { excelRows, workbook, xlsx } from './xlsx.js';
 import { Repository } from './repository.js';
 
@@ -355,6 +355,18 @@ export class AppService {
 
   /** Creates a project from data mapped by the Excel import in the renderer. */
   createFromImport(name: unknown, data: unknown) { return this.created(this.repo.create(text(name), validate(data)).uuid); }
+
+  /** Creates a project from a master workbook (sheet name to rows). The workbook must satisfy the Excel contract; nothing is created otherwise. */
+  importMaster(name: unknown, sheets: unknown) {
+    const ok = sheets && typeof sheets === 'object' && !Array.isArray(sheets) && Object.keys(sheets).length <= 40
+      && Object.values(sheets).every((rows) => Array.isArray(rows) && rows.length <= 20001 && rows.every((r) => Array.isArray(r) && r.length <= 250 && r.every((c) => typeof c === 'string' && c.length <= 32000)));
+    if (!ok) throw Error('Ungültige Mastervorlage.');
+    const problems = checkMaster(sheets as Sheets).filter((f) => f.severity === 'error');
+    if (problems.length) throw Error(`Die Mastervorlage verletzt den Vertrag (${problems.length} Fehler): ` + problems.slice(0, 5).map((f) => `${f.sheet}: ${f.message}`).join('; '));
+    const made = projectFromMaster(sheets as Sheets);
+    const given = typeof name === 'string' && name.trim() ? name : made.name;
+    return this.created(this.repo.create(text(given), made.data).uuid);
+  }
 
   // --- backups -------------------------------------------------------------
 
