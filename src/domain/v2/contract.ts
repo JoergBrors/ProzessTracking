@@ -2,6 +2,8 @@
 // Pure domain code: input is the content of the sheets (first row = headers), output is a list of findings. No Excel, no I/O.
 // The checker is the executable form of docs/v2/02-excel-vertrag.md and docs/adr/0019-excel-format-contract.md.
 
+import { evalFormula } from './formula.js';
+
 export type Sheets = Record<string, string[][]>;
 export interface Finding { severity: 'error' | 'warn'; code: string; sheet: string; message: string }
 
@@ -26,7 +28,7 @@ export const SHEETS: Record<string, { required: boolean; columns: string[] }> = 
   'Adressaten': { required: false, columns: ['Profil', 'Ansichten', 'Scope'] },
   'Risiken': { required: false, columns: ['ID', 'Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme', 'Verantwortlicher'] },
 };
-export const FIELD_TYPES = ['Auto-ID', 'Text', 'Langtext', 'Zahl', 'Währung', 'Prozent', 'Datum', 'Ja/Nein', 'Einzelauswahl', 'Mehrfachauswahl', 'Status', 'Referenz', 'Formel'];
+export const FIELD_TYPES = ['Auto-ID', 'Text', 'Langtext', 'Zahl', 'Währung', 'Prozent', 'Datum', 'Ja/Nein', 'Einzelauswahl', 'Mehrfachauswahl', 'Status', 'Referenz', 'Formel', 'URL', 'E-Mail'];
 export const LIST_TYPES = ['Einzelauswahl', 'Status', 'Referenz'];
 export const RULE_TYPES = ['Pflicht', 'Voraussetzung', 'Eindeutigkeit', 'Abhängige Auswahl'];
 export const LINK_TYPES = ['EA', 'AA', 'EE', 'AE'];
@@ -41,25 +43,7 @@ const table = (rows: string[][] | undefined) => {
 const dateOf = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(s + 'T00:00:00Z') : NaN);
 const DAY = 86400000;
 
-/** Formula language: numbers, [Field name], + - * / and parentheses. Nothing else is accepted, nothing is executed as code. */
-export function evalFormula(expr: string, value: (field: string) => number | null): number | string {
-  const tokens = expr.match(/\[[^\]]+\]|\d+(?:\.\d+)?|[()+\-*/]|\s+|./g) ?? [];
-  const t = tokens.filter((x) => !/^\s+$/.test(x));
-  let i = 0;
-  const fail = (m: string): never => { throw new Error(m); };
-  const primary = (): number => {
-    const x = t[i++];
-    if (x === undefined) return fail('Ausdruck endet zu früh');
-    if (x === '(') { const v = sum(); if (t[i++] !== ')') fail('Klammer fehlt'); return v; }
-    if (x === '-') return -primary();
-    if (/^\d/.test(x)) return Number(x);
-    if (x.startsWith('[') && x.endsWith(']')) { const v = value(x.slice(1, -1)); if (v === null) fail('Feld fehlt oder ist keine Zahl: ' + x.slice(1, -1)); return v as number; }
-    return fail('Nicht erlaubtes Zeichen: ' + x);
-  };
-  const product = (): number => { let v = primary(); while (t[i] === '*' || t[i] === '/') { const op = t[i++]; const r = primary(); if (op === '/' && r === 0) fail('Division durch null'); v = op === '*' ? v * r : v / r; } return v; };
-  const sum = (): number => { let v = product(); while (t[i] === '+' || t[i] === '-') { const op = t[i++]; const r = product(); v = op === '+' ? v + r : v - r; } return v; };
-  try { const v = sum(); if (i < t.length) return 'Unerwartet: ' + t[i]; return v; } catch (e) { return (e as Error).message; }
-}
+export { evalFormula } from './formula.js';
 
 /** Heuristic against catastrophic backtracking: nested quantifiers and alternation under a quantifier are rejected. */
 export function regexProblem(pattern: string): string | null {

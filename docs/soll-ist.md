@@ -123,4 +123,6 @@ Stand 06.12.2026, Version 0.9.0-rc.6. Nachweise: [Testbericht](test-report.md).
 | Ist-Analyse, Review des Konzeptbranches | geschrieben: `docs/v2/00-ist-analyse-und-review.md` |
 | Datenmodell und Migration | Entwurf: `docs/v2/01-datenmodell-und-migration.md`, ADR 0018 und 0020; **nicht umgesetzt** |
 | Excel-Vertrag | Entwurf mit ausführbarer Prüfung (`checkMaster`), T auf der Strukturfixture; keine XLSX-Datei geprüft (F) |
-| Phasen B bis H | offen (nicht begonnen) |
+| Phase B, Teil 1: Regelkern (Feldtypen, Listen, Formeln, Nummernkreise) | T, nur Domäne: `docs/v2/03-phase-b-regelkern.md`; nicht an die App angeschlossen |
+| Phase B, Teil 2: Schema 2, Speicherung, Designer | offen |
+| Phasen C bis H | offen (nicht begonnen) |
