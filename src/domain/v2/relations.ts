@@ -27,8 +27,22 @@ export interface Agile { sprints: Sprint[]; sprintOf: Record<string, string>; bo
 export const emptyAgile = (): Agile => ({ sprints: [], sprintOf: {} });
 export const AGILE_LIMITS = { sprints: 200, columns: 20, wip: 999, text: 200 };
 
+/** Report sections an audience can receive. */
+export const SECTIONS = ['Kennzahlen', 'Objekte', 'Termine', 'Meilensteine', 'Sprints', 'Board', 'Risiken'] as const;
+export type Section = typeof SECTIONS[number];
+/**
+ * An audience (addressee profile): which sections and which fields an Excel report contains, and for which topic block.
+ * This limits the content of a generated file (data minimization); it is not an access control.
+ */
+export interface Audience { id: string; name: string; sections: Section[]; /** Columns shown in the report; the object id and name are always included. */ fields: number[]; block?: string }
+export const LEVELS = ['Niedrig', 'Mittel', 'Hoch'] as const;
+export interface Risk { id: string; risk: string; probability: string; impact: string; measure: string; owner: string }
+export const REPORT_LIMITS = { audiences: 50, risks: 500, text: 300 };
+
 export interface Relations {
   v: 1;
+  audiences?: Audience[];
+  risks?: Risk[];
   plan?: PlanConfig;
   agile?: Agile;
   blocks: Block[];
@@ -74,6 +88,7 @@ export function validateRelations(input: unknown, objectIds: Iterable<string>, c
   const known = new Set(objectIds);
   if (r.plan !== undefined) validatePlan(r.plan, columns);
   if (r.agile !== undefined) validateAgile(r.agile, known, columns);
+  if (r.audiences !== undefined || r.risks !== undefined) validateReporting(r, columns);
   const ids = new Set<string>();
   for (const b of r.blocks) {
     if (!b || !isId(b.id) || typeof b.name !== 'string' || !b.name.trim() || b.name.length > REL_LIMITS.name || (b.parent !== undefined && !isId(b.parent))) fail('Themenblock');
@@ -102,6 +117,28 @@ export function validateRelations(input: unknown, objectIds: Iterable<string>, c
     accepted.push(l);
   }
   return r;
+}
+
+function validateReporting(r: Relations, columns?: number): void {
+  const fail = (m: string): never => { throw new Error('Ungültige Berichtseinstellung: ' + m); };
+  const audiences = r.audiences ?? [], risks = r.risks ?? [];
+  if (!Array.isArray(audiences) || !Array.isArray(risks) || audiences.length > REPORT_LIMITS.audiences || risks.length > REPORT_LIMITS.risks) fail('Format oder zu viele Einträge');
+  const blocks = new Set(r.blocks.map((b) => b.id)), ids = new Set<string>(), names = new Set<string>();
+  for (const a of audiences) {
+    if (!a || !isId(a.id) || typeof a.name !== 'string' || !a.name.trim() || a.name.length > 80) fail('Profil');
+    if (ids.has(a.id) || names.has(a.name.trim())) fail(`Profil „${a.name}“ kommt mehrfach vor`);
+    ids.add(a.id); names.add(a.name.trim());
+    if (!Array.isArray(a.sections) || a.sections.some((s) => !(SECTIONS as readonly string[]).includes(s)) || new Set(a.sections).size !== a.sections.length) fail(`Profil „${a.name}“: Ansichten`);
+    if (!Array.isArray(a.fields) || a.fields.length > 250 || a.fields.some((c) => !Number.isInteger(c) || c < 0 || (columns !== undefined && c >= columns)) || new Set(a.fields).size !== a.fields.length) fail(`Profil „${a.name}“: Felder`);
+    if (a.block !== undefined && !blocks.has(a.block)) fail(`Profil „${a.name}“: Themenblock gibt es nicht`);
+  }
+  const rid = new Set<string>();
+  for (const k of risks) {
+    if (!k || !isId(k.id) || typeof k.risk !== 'string' || !k.risk.trim() || ![k.risk, k.measure, k.owner].every((t) => typeof t === 'string' && t.length <= REPORT_LIMITS.text)) fail('Risiko');
+    if (!(LEVELS as readonly string[]).includes(k.probability) || !(LEVELS as readonly string[]).includes(k.impact)) fail(`Risiko ${k.id}: Wahrscheinlichkeit und Auswirkung sind Niedrig, Mittel oder Hoch`);
+    if (rid.has(k.id)) fail(`Risiko ${k.id} kommt mehrfach vor`);
+    rid.add(k.id);
+  }
 }
 
 function validateAgile(a: Agile, objects: Set<string>, columns?: number): void {

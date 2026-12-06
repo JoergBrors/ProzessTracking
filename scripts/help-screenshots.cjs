@@ -187,6 +187,13 @@ async function main() {
   await page.getByLabel('Ende von Sprint S1').fill('2027-01-15');
   await shot('agile.png', [page.getByLabel('Statusspalte des Boards'), page.getByLabel('WIP-Limit der Spalte 2'), button('+ Sprint')]);
 
+  // V2: reports and portfolio (nothing is saved)
+  await nav('Berichte');
+  await button('+ Profil').click();
+  await shot('reports.png', [page.getByLabel('Name von Profil 1'), page.getByLabel('Umfang von Profil 1'), button('+ Profil')]);
+  await nav('Portfolio');
+  await shot('portfolio.png', [page.getByRole('region', { name: 'Portfolio der Projekte' }), button('Portfolio als Excel speichern …')]);
+
   await nav('Objekte');
   await page.getByRole('region', { name: 'Objektliste' }).locator('tbody').getByRole('button').nth(3).click();
   const reason = page.getByText(/Voraussetzung: .*Teamzuordnung/).first();

@@ -132,4 +132,5 @@ Stand 06.12.2026, Version 0.9.0-rc.6. Nachweise: [Testbericht](test-report.md).
 | Phase E: Themenblöcke (PSP) und Abhängigkeiten zwischen Objekten | T: `docs/v2/09-phase-e-struktur.md`; keine Terminberechnung (Phase F), keine Grafik |
 | Phase F: Terminplanung (Arbeitskalender, EA/AA/EE/AE, Puffer, kritischer Pfad, feste Meilensteine) | T: `docs/v2/10-phase-f-termine.md`; keine Grafik, Kalender nicht in der Mastervorlage |
 | Phase G: Kanban (WIP-Limit im Dienst), Scrum-Sprints, Backlog, Methode Hybrid | T: `docs/v2/11-phase-g-agil.md`; keine Story Points, kein Burndown, kein Ziehen und Ablegen |
+| Phase H: Adressatenprofile, Excel-Berichte, Risikoliste, Portfolio | T: `docs/v2/12-phase-h-berichte-portfolio.md`; keine Berechtigungen, keine Diagramme, keine Ressourcen/Budgets |
 | Phasen C bis H | offen (nicht begonnen) |

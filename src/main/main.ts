@@ -84,7 +84,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
   };
   const forward = ['settings', 'setAppearance', 'overview', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
     'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing', 'restoreSettings',
-    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'moveCard', 'importMaster', 'previewDelegation', 'applyDelegation'];
+    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'moveCard', 'portfolio', 'importMaster', 'previewDelegation', 'applyDelegation'];
   const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));
   Object.assign(handlers, {
     backupNow: (key: string) => service('backup', key),
@@ -104,6 +104,18 @@ function registerIpc(service: ReturnType<typeof startService>) {
       const path = await pickSave('save_' + format, format === 'master' ? 'ProzessTracking-Master.xlsx' : 'ProzessTracking-Export.' + format);
       if (!path) return false;
       await service('exportProject', uuid, path, format);
+      return true;
+    },
+    exportReport: async (uuid: string, audienceId: string) => {
+      const path = await pickSave('save_report', 'ProzessTracking-Bericht.xlsx');
+      if (!path) return false;
+      await service('exportReport', uuid, audienceId, path);
+      return true;
+    },
+    exportPortfolio: async () => {
+      const path = await pickSave('save_portfolio', 'ProzessTracking-Portfolio.xlsx');
+      if (!path) return false;
+      await service('exportPortfolio', path);
       return true;
     },
     chooseBackupRoot: async () => {
@@ -161,7 +173,7 @@ if (process.platform === 'win32') app.setAppUserModelId('app.prozesstracking.Pro
 
 function buildMenu() {
   const send = (command: string) => () => window?.webContents.send('pt:command', command);
-  const views = ['Projekte', 'Dashboard', 'Objekte', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Struktur', 'Termine', 'Agil', 'Sicherungen', 'Einstellungen'];
+  const views = ['Projekte', 'Dashboard', 'Objekte', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Portfolio', 'Sicherungen', 'Einstellungen'];
   const about: MenuItemConstructorOptions = process.platform === 'darwin'
     ? { label: 'Über ProzessTracking', role: 'about' }
     : { label: 'Über ProzessTracking', click: () => { void dialog.showMessageBox(window!, { type: 'info', title: 'Über ProzessTracking', message: 'ProzessTracking', detail: aboutText(), buttons: ['OK'], noLink: true }); } };
@@ -179,7 +191,7 @@ function buildMenu() {
     ] },
     { label: 'Hilfe', role: 'help', submenu: [
       { label: 'Hilfe zu dieser Ansicht', accelerator: 'F1', click: send('help') },
-      { label: 'Hilfe & Anleitung', click: send('view:7') },
+      { label: 'Hilfe & Anleitung', click: send('view:' + views.length) },
       { label: 'Einführung starten', click: send('tour') },
       ...(process.platform === 'darwin' ? [] : [{ type: 'separator' as const }, about]),
     ] },

@@ -129,3 +129,25 @@ test('Mastervorlage: Sprints, Board und Zuordnung gehen hin und zurück; Methode
   const wip = { ...sheets, 'Kanban': [['Spalte', 'WIP-Limit'], ['Offen', '0']] };
   assert.ok(checkMaster(wip).some((f) => f.code === 'wip-limit'));
 });
+
+test('Mastervorlage: Adressaten und Risiken gehen hin und zurück; unbekannter Scope wird nicht erweitert', (t) => {
+  const service = new AppService(tempDir());
+  t.after(() => { try { service.close(); } catch { /* closed */ } });
+  const uuid = service.createExample('b');
+  const rel = { v: 1, blocks: [{ id: 'b1', name: 'Nord' }], blockOf: { 'NE4-001': 'b1' }, links: [],
+    audiences: [{ id: 'A1', name: 'Management', sections: ['Kennzahlen', 'Risiken'], fields: [1, 2], block: 'b1' }, { id: 'A2', name: 'PMO', sections: ['Kennzahlen', 'Objekte'], fields: [] }],
+    risks: [{ id: 'R1', risk: 'Lieferverzug', probability: 'Mittel', impact: 'Hoch', measure: 'Früh bestellen', owner: 'PL' }] };
+  service.setRelations(uuid, service.repo.info(uuid).revision, rel);
+  const sheets = masterSheets(service.repo.data(uuid), { id: uuid, name: 'Berichte', revision: 1 });
+  assert.deepEqual(checkMaster(sheets).filter((f) => f.severity === 'error'), []);
+  assert.equal(sheets['Adressaten'][1][2], 'Themenblock=b1; Felder=Straße|Hausnummer');
+  const copy = service.repo.data(service.importMaster('', sheets)).rel;
+  assert.deepEqual(copy.audiences, rel.audiences);
+  assert.deepEqual(copy.risks, rel.risks);
+  // A scope the app does not understand must not turn into "whole project": the profile is skipped and the checker warns.
+  const odd = { ...sheets, 'Adressaten': [sheets['Adressaten'][0], ['Backend', 'Kennzahlen', 'Backend-Team']] };
+  assert.ok(checkMaster(odd).some((f) => f.code === 'audience-scope' && f.severity === 'warn'));
+  assert.equal(service.repo.data(service.importMaster('', odd)).rel?.audiences, undefined);
+  const wrong = { ...sheets, 'Risiken': [sheets['Risiken'][0], ['R1', 'x', 'Sehr hoch', 'Hoch', '', '']] };
+  assert.ok(checkMaster(wrong).some((f) => f.code === 'risk-level'));
+});

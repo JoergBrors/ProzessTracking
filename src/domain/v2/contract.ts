@@ -216,6 +216,20 @@ export function checkMaster(sheets: Sheets): Finding[] {
     inSprint.add(z['Objekt-ID']!);
   }
 
+  // --- audiences and risks. Scope is "Projekt" or "Themenblock=<id>", optionally with "; Felder=A|B"; other text is allowed but not understood by the app.
+  const LEVEL = ['Niedrig', 'Mittel', 'Hoch'];
+  unique('Adressaten', 'Profil', T('Adressaten').rows.map((a) => a['Profil']!));
+  for (const a of T('Adressaten').rows) {
+    const parts = (a['Scope'] ?? '').split(';').map((x) => x.trim()).filter(Boolean);
+    if (!parts.length || !parts.every((p) => p === 'Projekt' || /^Themenblock=|^Felder=/.test(p))) { out.push(find('Adressaten', 'audience-scope', `${a['Profil']}: Scope „${a['Scope']}“ wird von der App nicht verstanden; das Profil wird nicht importiert`, 'warn')); continue; }
+    for (const p of parts) {
+      if (p.startsWith('Themenblock=') && !blockIds.has(p.slice(12))) out.push(find('Adressaten', 'audience-block', `${a['Profil']}: Themenblock ${p.slice(12)} gibt es nicht`));
+      if (p.startsWith('Felder=')) for (const n of p.slice(7).split('|').filter(Boolean)) if (!fields.some((f) => f['Name'] === n)) out.push(find('Adressaten', 'audience-field', `${a['Profil']}: Feld „${n}“ gibt es nicht`));
+    }
+  }
+  unique('Risiken', 'Risiko-ID', T('Risiken').rows.map((k) => k['ID']!));
+  for (const k of T('Risiken').rows) for (const col of ['Wahrscheinlichkeit', 'Auswirkung']) if (!LEVEL.includes(k[col]!)) out.push(find('Risiken', 'risk-level', `${k['ID']}: ${col} „${k[col]}“ ist nicht Niedrig, Mittel oder Hoch`));
+
   // --- rules: typed, references are field ids
   const fieldIds = new Set(fields.map((f) => f['Feld-ID']));
   for (const r of rules) {

@@ -3,7 +3,7 @@
 Ausführbar: `checkMaster` in `src/domain/v2/contract.ts`. Beispiel: `tests/fixtures/v2/demo-master.json`. Formatversion **2**. Dies ist die Blatt- und Spaltenfestlegung, **kein** Excel-Export: den schreibt Phase C.
 
 ## Blätter
-Pflicht: `Projekt`, `Arbeitspakete`, `Felddefinitionen`, `Wertelisten`, `Nummernkreise`, `Regex-Regeln`, `Formeln`, `Regeln`, `Abhängigkeiten`, `Meilensteine`, `Delegationen`, `Historie`, `Eingabelayout`. Optional: `Themenblöcke`, `Sprints`, `Kanban`, `Adressaten`, `Risiken`, `Delegation Ursprung`, `Delegation Muster`. Kopfzeilen sind exakt festgelegt (Reihenfolge und Text, siehe `SHEETS`).
+Pflicht: `Projekt`, `Arbeitspakete`, `Felddefinitionen`, `Wertelisten`, `Nummernkreise`, `Regex-Regeln`, `Formeln`, `Regeln`, `Abhängigkeiten`, `Meilensteine`, `Delegationen`, `Historie`, `Eingabelayout`. Optional: `Themenblöcke`, `Kanban-Einstellung`, `Sprint-Zuordnung`, `Sprints`, `Kanban`, `Adressaten`, `Risiken`, `Delegation Ursprung`, `Delegation Muster`. Kopfzeilen sind exakt festgelegt (Reihenfolge und Text, siehe `SHEETS`).
 
 ## Regeln des Vertrags
 1. **Spalte ↔ Feld:** Jede Spalte in `Arbeitspakete` hat genau eine Zeile in `Felddefinitionen` (über den Namen) und umgekehrt. Genau ein Feld ist vom Typ `Auto-ID`.

@@ -16,6 +16,7 @@ import { format as formatNumber, reserve as reserveNumbers } from '../domain/v2/
 import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
 import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
+import { PORTFOLIO_HEAD, portfolioCells, portfolioRow, reportOf } from '../domain/v2/reporting.js';
 import { moveProblem } from '../domain/v2/agile.js';
 import { validateRelations } from '../domain/v2/relations.js';
 import { checkMaster, type Sheets } from '../domain/v2/contract.js';
@@ -281,6 +282,37 @@ export class AppService {
       if (defs === null) delete next.defs; else next.defs = validateDefinitions(defs, d.headers);
       return next;
     });
+  }
+
+  /** V2: one line per active project (not archived). Read-only; computed from the stored data. */
+  portfolio() {
+    const today = todayKey();
+    return this.repo.list().filter((i) => !i.archivedAt).map((i) => ({ uuid: i.uuid, ...portfolioRow(this.repo.data(i.uuid), i.name, today) }));
+  }
+
+  private writeSheets(path: string, sheets: { name: string; rows: string[][] }[]) {
+    const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp';
+    try {
+      writeFileSync(tmp, workbook(sheets));
+      renameSync(tmp, path);
+    } catch (e) {
+      throw Error('Export fehlgeschlagen: ' + explain(e));
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+  }
+
+  /** V2: writes the Excel report of one audience. Only the chosen sections, fields and objects are in the file. */
+  exportReport(uuid: unknown, audienceId: unknown, path: string) {
+    const id = text(uuid, 36), data = this.repo.data(id), info = this.repo.info(id);
+    const audience = data.rel?.audiences?.find((a) => a.id === audienceId);
+    if (!audience) throw Error('Dieses Profil gibt es nicht.');
+    this.writeSheets(path, reportOf(data, audience, info.name, todayKey()));
+  }
+
+  /** V2: the portfolio overview as one Excel sheet. */
+  exportPortfolio(path: string) {
+    this.writeSheets(path, [{ name: 'Portfolio', rows: [PORTFOLIO_HEAD, ...this.portfolio().map(({ uuid: _u, ...row }) => portfolioCells(row))] }]);
   }
 
   /** V2: moves a Kanban card to another column. The WIP limit is enforced here, not only in the view. */

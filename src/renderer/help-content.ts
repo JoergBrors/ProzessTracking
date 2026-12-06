@@ -162,6 +162,30 @@ export const CHAPTERS: Chapter[] = [
       marks: ['Statusspalte des Boards', 'WIP-Limit', 'Sprint anlegen'] }],
   },
   {
+    id: 'reports', title: 'Berichte für Adressaten und Risiken',
+    goal: 'Sie erzeugen für Management, Teams oder Auftraggeber je einen Excel-Bericht mit genau den Angaben, die sie brauchen, und pflegen die Risikoliste.',
+    requirements: 'Ein geöffnetes Projekt. Für einen Bericht je Themenblock legen Sie zuerst in „Struktur“ Themenblöcke an.',
+    steps: ['Öffnen Sie „Berichte“ und wählen Sie „+ Profil“.', 'Geben Sie dem Profil einen Namen und wählen Sie den „Umfang“: das ganze Projekt oder einen Themenblock samt Unterblöcken.',
+      'Haken Sie unter „Abschnitte“ an, was der Bericht enthalten soll (Kennzahlen, Objekte, Termine, Meilensteine, Sprints, Board, Risiken) und welche Felder in der Objektliste stehen. Objekt-ID und Name sind immer dabei.',
+      'Tragen Sie Risiken mit „+ Risiko“ ein: Wahrscheinlichkeit und Auswirkung (Niedrig, Mittel, Hoch) ergeben die Stufe.', 'Wählen Sie „Berichtseinstellungen speichern“. Danach erscheint je Profil „Bericht als Excel speichern …“.'],
+    example: 'Das Profil Management erhält nur Kennzahlen, Meilensteine und Risiken; das Profil Team Nord die Objekte des Themenblocks Nord mit Adresse und Status.',
+    result: 'Die Excel-Datei enthält nur die gewählten Abschnitte, Felder und Objekte, dazu einen Hinweis auf den Stand. Wer die Datei hat, sieht alles darin: der Bericht ist keine Zugriffsbeschränkung.',
+    errors: [['Der Bericht fehlt unter „Termine“ oder „Sprints“.', 'Der Abschnitt erscheint nur, wenn das Projekt eine Planung beziehungsweise Sprints hat.'], ['Das Profil lässt sich nicht speichern.', 'Profilnamen müssen eindeutig sein; jedes Risiko braucht einen Text.']],
+    shots: [{ file: 'reports.png', alt: 'Ansicht Berichte mit einem Profil, Umfang und Abschnitten', caption: 'Profil für einen Bericht einrichten',
+      marks: ['Name des Profils', 'Umfang', 'Profil hinzufügen'] }],
+  },
+  {
+    id: 'portfolio', title: 'Portfolio über alle Projekte',
+    goal: 'Sie sehen die wichtigsten Kennzahlen aller aktiven Projekte in einer Tabelle.',
+    requirements: 'Mindestens ein aktives Projekt. Es muss kein Projekt geöffnet sein.',
+    steps: ['Öffnen Sie „Portfolio“.', 'Lesen Sie je Projekt Methode, Objekte, Fortschritt, blockierte Objekte, berechnetes Projektende, kritische Objekte, hohe Risiken und laufende Sprints.', 'Wählen Sie „Portfolio als Excel speichern …“ für eine Datei mit derselben Tabelle.'],
+    example: 'Sie vergleichen Demo B und das Praxisprojekt: Wo ist der Fortschritt niedrig, wo gibt es hohe Risiken?',
+    result: 'Die Werte werden bei jedem Öffnen neu berechnet und nicht gespeichert. Archivierte Projekte fehlen.',
+    errors: [['Projektende oder Risiken sind leer.', 'Das Projekt hat keine Planung beziehungsweise keine Risiken; richten Sie sie unter „Termine“ und „Berichte“ ein.']],
+    shots: [{ file: 'portfolio.png', alt: 'Ansicht Portfolio mit der Tabelle der Projekte', caption: 'Projekte vergleichen',
+      marks: ['Tabelle der Projekte', 'Portfolio speichern'] }],
+  },
+  {
     id: 'objects', title: 'Objekte bearbeiten',
     goal: 'Sie erfassen Werte und dokumentieren den Fortschritt je Gebäude.',
     requirements: 'Ein geöffnetes Projekt.',
@@ -366,6 +390,8 @@ export const TIPS = {
   structure: ['Struktur', 'Themenblöcke gliedern die Objekte wie ein Projektstrukturplan. Abhängigkeiten legen fest, welches Objekt vor einem anderen fertig oder begonnen sein muss. Zyklen werden abgelehnt.', 'structure'],
   schedule: ['Termine', 'Berechnet aus Dauer, Abhängigkeiten und Arbeitskalender Start, Ende, Puffer und den kritischen Pfad. Die Werte in den Zellen ändern sich dadurch nicht.', 'schedule'],
   agile: ['Agil', 'Kanban-Board mit WIP-Limit, Scrum-Sprints und Backlog. Karten ändern den Wert der Statusspalte; Sprints dürfen sich nicht überlappen.', 'agile'],
+  reports: ['Berichte', 'Ein Profil bestimmt, welche Abschnitte, Felder und Objekte ein Excel-Bericht enthält. Das begrenzt den Inhalt der Datei, ist aber keine Zugriffsbeschränkung.', 'reports'],
+  portfolio: ['Portfolio', 'Kennzahlen aller aktiven Projekte in einer Tabelle. Archivierte Projekte fehlen.', 'portfolio'],
   counters: ['Nummernkreis', 'Vergibt Objekt-IDs nach einem Schema, zum Beispiel AP-2027-0001. Eine vergebene Nummer wird nie wieder verwendet.', 'fields'],
   deadline: ['Terminregel', 'Die Voraussetzung gilt erst ab einigen Kalendertagen vor einem Datum. Beispiel: zwei Tage vor der Montage muss ein Team zugeordnet sein.', 'deadlines'],
   compare: ['Vergleichsdatum', 'Nur für die Prüfung „Datum spätestens am Vergleichsdatum“.', 'deadlines'],
@@ -398,10 +424,10 @@ export const TOUR: { title: string; text: string; view: number; chapter: string 
   { title: 'Eingabelayout anpassen', view: 4, chapter: 'layout', text: 'Verschieben Sie ein Feld mit den Pfeilen oder vergeben Sie eine Gruppe.' },
   { title: 'Objekt bearbeiten', view: 2, chapter: 'objects', text: 'Wählen Sie ein Objekt und setzen Sie „Begehung“ auf „Erledigt“.' },
   { title: 'Dashboard verstehen', view: 1, chapter: 'dashboard', text: 'Sehen Sie, wie viele Objekte abgeschlossen und blockiert sind.' },
-  { title: 'Excel exportieren', view: 9, chapter: 'share', text: 'Mit „Excel exportieren …“ speichern Sie die Werte in eine neue Datei.' },
-  { title: 'Sichern und wiederherstellen', view: 9, chapter: 'restore', text: 'Wählen Sie „Jetzt sichern“, dann „Prüfen“ und „Als unabhängige Kopie importieren“.' },
+  { title: 'Excel exportieren', view: 11, chapter: 'share', text: 'Mit „Excel exportieren …“ speichern Sie die Werte in eine neue Datei.' },
+  { title: 'Sichern und wiederherstellen', view: 11, chapter: 'restore', text: 'Wählen Sie „Jetzt sichern“, dann „Prüfen“ und „Als unabhängige Kopie importieren“.' },
 ];
 export const TOUR_PROJECT = 'Einführung (Demo)';
 
 /** Which chapter F1 opens, by view index. */
-export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'dependencies', 'layout', 'fields', 'structure', 'schedule', 'agile', 'restore', 'settings', 'start'];
+export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'dependencies', 'layout', 'fields', 'structure', 'schedule', 'agile', 'reports', 'portfolio', 'restore', 'settings', 'start'];

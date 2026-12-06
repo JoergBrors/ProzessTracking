@@ -5,7 +5,7 @@ import { openProject, pt, run, state } from './context.js';
 import { button, field, h } from './dom.js';
 import { CHAPTERS, FAQ, QUICKSTART, TIPS, TOUR, TOUR_PROJECT, type Chapter, type TipKey } from './help-content.js';
 
-export const HELP_VIEW = 11;
+export const HELP_VIEW = 13;
 let chapter = 'start';
 let query = '';
 

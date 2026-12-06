@@ -45,7 +45,7 @@ test('Hilfe: Kapitel, Suche, alle Bilder laden offline, F1 öffnet das passende 
       pictures++;
     }
   }
-  expect(pictures).toBe(25);
+  expect(pictures).toBe(27);
   for (const name of ['Eigene Erklärungen je Projekt', 'Objekte delegieren', 'Abhängigkeiten verstehen', 'Tabelle: Eingabe wie in Excel', 'Karten für kleine Bildschirme']) expect(names).toContain(name);
 
   await page.getByLabel('Hilfe durchsuchen').fill('führende Nullen');
@@ -991,5 +991,45 @@ test('Agil: Board einrichten, WIP-Limit blockiert das Verschieben, Sprint anlege
   expect(done).toBeGreaterThan(0);
   await expect(page.getByRole('region', { name: 'Sprint-Übersicht' })).toContainText('S1');
   expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Berichte und Portfolio: Profil mit Risiko speichern, Bericht und Portfolio als Excel schreiben', async () => {
+  const { app, page, paths, errors } = await launch({ save_report: 'bericht.xlsx', save_portfolio: 'portfolio.xlsx' });
+  await button(page, 'Demo B anlegen').click();
+  await nav(page, 'Berichte');
+  await page.evaluate(() => { window.confirm = () => true; });
+  await button(page, '+ Profil').click();
+  await page.getByLabel('Name von Profil 1').fill('Management');
+  await page.getByLabel('Risiken für Profil 1').check();
+  await page.getByLabel('Straße für Profil 1').check();
+  await button(page, '+ Risiko').click();
+  await page.getByLabel('Risiko R1').fill('Lieferverzug Glasfaser');
+  await page.getByLabel('Wahrscheinlichkeit von R1').selectOption('Hoch');
+  await page.getByLabel('Auswirkung von R1').selectOption('Hoch');
+  await expect(page.getByText('Stufe hoch')).toBeVisible();
+  await button(page, 'Berichtseinstellungen speichern').click();
+  await expect(page.locator('#status')).toContainText('Berichtseinstellungen gespeichert');
+  await button(page, 'Bericht als Excel speichern für Management').click();
+  await expect(page.locator('#status')).toContainText('Bericht gespeichert');
+  const report = fs.readFileSync(paths.save_report).toString('utf8');
+  expect(report).toContain('Lieferverzug Glasfaser');
+  expect(report).toContain('Management');
+  expect(report).not.toContain('Teamzuordnung');
+
+  await nav(page, 'Portfolio');
+  await expect(page.getByRole('region', { name: 'Portfolio der Projekte' })).toContainText('Demo B');
+  await expect(page.getByRole('region', { name: 'Portfolio der Projekte' })).toContainText('1'); // one high risk
+  await button(page, 'Portfolio als Excel speichern …').click();
+  await expect(page.locator('#status')).toContainText('Portfolio gespeichert');
+  expect(fs.readFileSync(paths.save_portfolio).toString('utf8')).toContain('Demo B');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Menü „Hilfe & Anleitung“ öffnet die Hilfe (nicht eine andere Ansicht)', async () => {
+  const { app, page } = await launch();
+  await menu(app, 'Hilfe & Anleitung');
+  await expect(page.locator('#title')).toHaveText('Hilfe & Anleitung');
   await app.close();
 });
