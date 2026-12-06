@@ -25,13 +25,17 @@ Die Veröffentlichung nach der Zertifizierung bleibt ein Handgriff im Partner Ce
 - Pflicht-Prüfer: der Eigentümer. „Selbstfreigabe verhindern“ ist **aus**: Der Eigentümer darf seinen eigenen Lauf freigeben (bei nur einer Person gewollt).
 - Branch-Regel der Umgebung: **nur Tags `v*`**, nicht `main`. Ein Lauf des Jobs `store` ist deshalb nur von einem Tag aus möglich, nie von einem Branch.
 - „Administratoren dürfen umgehen“ ist **an** (anders als bei `release-signing`). Empfehlung: abschalten, wenn die Freigabe wirklich jedes Mal verlangt werden soll. Das habe ich nicht geändert.
-- **Noch nicht in der Praxis geprüft:** dass der Lauf wirklich auf die Freigabe wartet und danach die Secrets sieht. Das zeigt erst der erste Lauf von einem Tag.
+- **Geprüft am 06.12.2026 (Lauf zu `v0.9.0-rc.6`):** Der Job `store` ist nach `bundle` angelegt worden, die Freigabe ist als „approved by JoergBrors“ in der Umgebung `microsoft-store-production` protokolliert, danach lief der Job und bekam die Secrets. Die Selbstfreigabe durch den Eigentümer hat funktioniert.
 
 ## Store-API-Verbindung
 
 Der Job `store` ruft mit dem Store Developer CLI (`msstore` v0.4.4, Aktion `microsoft/microsoft-store-apppublisher` v1.4, auf Commit festgelegt) nacheinander `apps get`, `submission status` und `submission get` auf und schreibt das Ergebnis in die Job-Zusammenfassung („Store API connection: OK“).
 
-**Status: noch nicht nachgewiesen.** Es gab bisher keinen Lauf mit Zugriff auf die Secrets. Sobald er erfolgt, hier Datum und Lauf eintragen.
+**Status (06.12.2026, Lauf zu `v0.9.0-rc.6`): Anmeldung gelungen, Produkt nicht gefunden.**
+- `msstore reconfigure` meldete „Configuration saved! … It seems to be working!“: Mandant, Client und Secret werden vom Store akzeptiert.
+- `msstore apps get` mit der Produkt-ID aus `STORE_PRODUCT_ID` meldete „Could not find the Application. Please check the ProductId.“ Der Lauf ist an dieser Stelle fehlgeschlagen; es wurde nichts verändert.
+- Mögliche Ursachen (nicht geklärt): Die Microsoft-Entra-Anwendung ist im Partner Center unter Kontoeinstellungen > Benutzerverwaltung nicht (mit passender Rolle) hinzugefügt, die Produkt-ID passt nicht zum Konto, oder das Produkt ist noch nicht für die API sichtbar, weil die erste Einreichung noch nicht abgeschlossen ist.
+- Der Workflow prüft seither getrennt: Anmeldung, dann ob das Produkt in `msstore apps list` steht (ohne Namen oder Kennungen auszugeben), dann `apps get`. Ein neuer Lauf braucht einen neuen Tag.
 
 ## Zweisprachige Texte
 

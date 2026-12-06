@@ -124,14 +124,20 @@ jobs:
         run: |
           [ -n "$STORE_PRODUCT_ID" ] || { echo "::error::Repository variable STORE_PRODUCT_ID is missing"; exit 1; }
           msstore reconfigure --tenantId "$TENANT" --sellerId "$SELLER" --clientId "$CLIENT" --clientSecret "$CLIENT_SECRET"
-          # Nothing from the configuration is printed: tenant and seller stay out of the log.
+          # reconfigure tests the credentials itself; nothing from the configuration is printed (tenant and seller stay out of the log).
+          echo "### Store API authentication: OK" >> "$GITHUB_STEP_SUMMARY"
+          # Is the product visible to this API user? Only the number of lines and the yes/no are reported.
+          msstore apps list > "$RUNNER_TEMP/apps.txt" || true
+          present=$(grep -c "$STORE_PRODUCT_ID" "$RUNNER_TEMP/apps.txt" || true)
+          echo "Apps list: $(grep -c . "$RUNNER_TEMP/apps.txt") lines, product $STORE_PRODUCT_ID listed: $([ "$present" -gt 0 ] && echo yes || echo no)" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$present" -gt 0 ] || { echo "::error::The product is not visible to the API user. Check in the Partner Center: the Microsoft Entra application is added under Account settings > User management with a suitable role, and the product ID matches."; exit 1; }
           msstore apps get "$STORE_PRODUCT_ID" > "$RUNNER_TEMP/app.txt"
           msstore submission status "$STORE_PRODUCT_ID" > "$RUNNER_TEMP/status.txt"
           msstore submission get "$STORE_PRODUCT_ID" > "$RUNNER_TEMP/submission.raw"
           # The CLI may print a banner: keep the JSON object only.
           node -e "const t=require('fs').readFileSync(process.env.RUNNER_TEMP+'/submission.raw','utf8');require('fs').writeFileSync(process.env.RUNNER_TEMP+'/submission.json',t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))"
           {
-            echo "### Store API connection: OK"
+            echo "### Store API connection: OK (product found)"
             echo "Product $STORE_PRODUCT_ID answered (apps get, submission status, submission get)."
             echo '```'; head -c 2000 "$RUNNER_TEMP/status.txt"; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
