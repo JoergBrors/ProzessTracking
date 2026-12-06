@@ -5,19 +5,20 @@ import { VIEW_CHAPTER } from './help-content.js';
 import { dashboardView, objectsView } from './view-objects.js';
 import { projectsView } from './view-projects.js';
 import { applyAppearance, backupsView, settingsView } from './view-system.js';
+import { scheduleView } from './view-schedule.js';
 import { structureView } from './view-structure.js';
 import { fieldsView } from './view-fields.js';
 import { layoutView, templateView } from './view-template.js';
 
 const VIEWS: [string, (root: HTMLElement) => unknown, boolean][] = [
   ['Projekte', projectsView, false], ['Dashboard', dashboardView, true], ['Objekte', objectsView, true], ['Prozessvorlage', templateView, true],
-  ['Eingabelayout', layoutView, true], ['Felddefinitionen', fieldsView, true], ['Struktur', structureView, true], ['Sicherungen', backupsView, false], ['Einstellungen', settingsView, false],
+  ['Eingabelayout', layoutView, true], ['Felddefinitionen', fieldsView, true], ['Struktur', structureView, true], ['Termine', scheduleView, true], ['Sicherungen', backupsView, false], ['Einstellungen', settingsView, false],
   ['Hilfe & Anleitung', helpView, false],
 ];
 
 // 24x24 stroke icons, identical on both systems.
 const ICONS = ['M3 6h6l2 2h10v11H3z', 'M4 20V10m8 10V4m8 16v-7', 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', 'M6 4v6m0 0h12v6m0 0v4M6 10v10',
-  'M4 4h7v16H4zm9 0h7v7h-7zm0 9h7v7h-7z', 'M4 5h16M4 12h16M4 19h10M17 17l2 2 3-4', 'M12 3v5m0 0H6v4m6-4h6v4M6 12v3m12-3v3M3 15h6v5H3zm12 0h6v5h-6z', 'M12 3v11m-5-5 5 5 5-5M4 20h16', 'M4 7h10m4 0h2M4 17h2m4 0h10M16 5v4M8 15v4', 'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 4h.01M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20'];
+  'M4 4h7v16H4zm9 0h7v7h-7zm0 9h7v7h-7z', 'M4 5h16M4 12h16M4 19h10M17 17l2 2 3-4', 'M12 3v5m0 0H6v4m6-4h6v4M6 12v3m12-3v3M3 15h6v5H3zm12 0h6v5h-6z', 'M4 5h16v15H4zM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2', 'M12 3v11m-5-5 5 5 5-5M4 20h16', 'M4 7h10m4 0h2M4 17h2m4 0h10M16 5v4M8 15v4', 'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 4h.01M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20'];
 function icon(path: string) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'path');

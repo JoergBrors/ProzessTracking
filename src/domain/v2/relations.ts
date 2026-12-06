@@ -4,8 +4,23 @@ import { LINK_TYPES } from './contract.js';
 
 export interface Block { id: string; name: string; parent?: string }
 export interface Link { from: string; to: string; type: string; lag: number }
+/** How dates are planned: project start, which columns hold the duration and the date, the working calendar. */
+export interface PlanConfig {
+  start: string;
+  /** Column with the duration in working days (empty = default duration). 0 makes an object a milestone. */
+  durationCol: number | null;
+  /** Column with a date: "not before" for tasks, the fixed date for milestones. */
+  dateCol: number | null;
+  defaultDays: number;
+  /** 1 = Monday … 7 = Sunday */
+  workdays: number[];
+  holidays: string[];
+}
+export const defaultPlan = (start: string): PlanConfig => ({ start, durationCol: null, dateCol: null, defaultDays: 1, workdays: [1, 2, 3, 4, 5], holidays: [] });
+
 export interface Relations {
   v: 1;
+  plan?: PlanConfig;
   blocks: Block[];
   /** Object id to block id. An object is in at most one block. */
   blockOf: Record<string, string>;
@@ -41,12 +56,13 @@ export function depthOf(blocks: Block[], id: string): number {
 }
 
 /** Throws an Error with a readable message for the first problem; `objectIds` are the ids of all objects of the project. */
-export function validateRelations(input: unknown, objectIds: Iterable<string>): Relations {
+export function validateRelations(input: unknown, objectIds: Iterable<string>, columns?: number): Relations {
   const r = input as Relations;
   const fail = (m: string): never => { throw new Error('Ungültige Struktur: ' + m); };
   if (!r || r.v !== 1 || !Array.isArray(r.blocks) || !Array.isArray(r.links) || !r.blockOf || typeof r.blockOf !== 'object' || Array.isArray(r.blockOf)) return fail('Format');
   if (r.blocks.length > REL_LIMITS.blocks || r.links.length > REL_LIMITS.links) fail('zu viele Einträge');
   const known = new Set(objectIds);
+  if (r.plan !== undefined) validatePlan(r.plan, columns);
   const ids = new Set<string>();
   for (const b of r.blocks) {
     if (!b || !isId(b.id) || typeof b.name !== 'string' || !b.name.trim() || b.name.length > REL_LIMITS.name || (b.parent !== undefined && !isId(b.parent))) fail('Themenblock');
@@ -75,6 +91,17 @@ export function validateRelations(input: unknown, objectIds: Iterable<string>): 
     accepted.push(l);
   }
   return r;
+}
+
+function validatePlan(p: PlanConfig, columns?: number): void {
+  const fail = (m: string): never => { throw new Error('Ungültige Terminplanung: ' + m); };
+  const date = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T00:00:00Z')) && new Date(Date.parse(s + 'T00:00:00Z')).toISOString().slice(0, 10) === s;
+  const col = (c: unknown) => c === null || (Number.isInteger(c) && (c as number) >= 0 && (columns === undefined || (c as number) < columns));
+  if (!p || !date(p.start)) fail('Projektstart ist kein gültiges Datum (JJJJ-MM-TT)');
+  if (!col(p.durationCol) || !col(p.dateCol)) fail('Spalte');
+  if (!Number.isInteger(p.defaultDays) || p.defaultDays < 0 || p.defaultDays > 3650) fail('Standarddauer 0 bis 3650 Arbeitstage');
+  if (!Array.isArray(p.workdays) || !p.workdays.length || p.workdays.some((d) => !Number.isInteger(d) || d < 1 || d > 7) || new Set(p.workdays).size !== p.workdays.length) fail('Arbeitstage');
+  if (!Array.isArray(p.holidays) || p.holidays.length > 500 || p.holidays.some((d) => !date(d)) || new Set(p.holidays).size !== p.holidays.length) fail('Feiertage (JJJJ-MM-TT, keine Doppelten, höchstens 500)');
 }
 
 /** Outline numbers in the order of `blocks`: "1", "1.1", "2" …; objects get no number. */

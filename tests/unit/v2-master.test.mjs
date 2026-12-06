@@ -92,3 +92,19 @@ test('Mastervorlage: Struktur (Themenblöcke und Abhängigkeiten) geht hin und z
   const blocks = { ...sheets, 'Themenblöcke': [sheets['Themenblöcke'][0], ['b1', 'Straße 1', '', 'NE4-001; NE4-777']] };
   assert.ok(checkMaster(blocks).some((f) => f.code === 'block-object'));
 });
+
+test('Mastervorlage: Meilensteine mit Soll und berechneter Prognose', (t) => {
+  const service = new AppService(tempDir());
+  t.after(() => { try { service.close(); } catch { /* closed */ } });
+  const uuid = service.createExample('b');
+  const data = service.repo.data(uuid);
+  const dur = data.headers.indexOf('Bemerkungen'); // any free text column serves as duration column here
+  const rows = data.rows.map((r, i) => r.map((v, c) => (c === dur ? (i === 1 ? '0' : '2') : v)));
+  const rel = { v: 1, blocks: [], blockOf: {}, links: [{ from: 'NE4-001', to: 'NE4-002', type: 'EA', lag: 0 }],
+    plan: { start: '2027-01-04', durationCol: dur, dateCol: data.headers.indexOf('Montagetermin'), defaultDays: 1, workdays: [1, 2, 3, 4, 5], holidays: [] } };
+  const sheets = masterSheets({ ...data, rows, rel }, { id: uuid, name: 'Plan', revision: 1 });
+  const ms = sheets['Meilensteine'];
+  assert.equal(ms.length, 2);
+  assert.deepEqual([ms[1][0], ms[1][3]], ['NE4-002', '2027-01-06']);
+  assert.deepEqual(checkMaster(sheets).filter((f) => f.severity === 'error'), []);
+});

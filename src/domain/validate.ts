@@ -27,7 +27,7 @@ export function validate(input: unknown): ProjectData {
     || s.help.fields.some((f) => !f || !valid(f.col) || typeof f.text !== 'string' || f.text.length > 4000 || typeof f.values !== 'string' || f.values.length > 4000)
     || new Set(s.help.fields.map((f) => f.col)).size !== s.help.fields.length)) throw Error('Ungültige Erklärungen (höchstens 4000 Zeichen je Feld).');
   if (s.defs !== undefined) validateDefinitions(s.defs, s.headers);
-  if (s.rel !== undefined) validateRelations(s.rel, s.rows.map((r) => String(r?.[s.id] ?? '').trim()));
+  if (s.rel !== undefined) validateRelations(s.rel, s.rows.map((r) => String(r?.[s.id] ?? '').trim()), s.headers.length);
   if (!valid(s.id) || !valid(s.label) || !s.steps.length || new Set(s.steps.map((t) => t?.col)).size !== s.steps.length
     || s.steps.some((t) => !t || !valid(t.col) || t.col === s.id || t.col === s.label || typeof t.required !== 'boolean' || !Array.isArray(t.deps))) {
     throw Error('Ungültige Spaltenzuordnung.');

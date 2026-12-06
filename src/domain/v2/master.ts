@@ -6,10 +6,19 @@ import { exprFromNames, exprToNames, type Definitions, type FieldDef } from './d
 import type { Kind, Step } from '../model.js';
 import { validate } from '../validate.js';
 import type { Relations } from './relations.js';
+import { planOf } from './planning.js';
 
 export interface MasterMeta { id: string; name: string; revision: number }
 const yes = (b: boolean | undefined) => (b ? 'Ja' : 'Nein');
 export const fieldId = (col: number) => 'F' + String(col + 1).padStart(2, '0');
+
+/** Objects with duration 0 are milestones: planned date (cell), forecast (calculated), actual stays empty. */
+function milestones(data: ProjectData): string[][] {
+  const plan = planOf(data), col = data.rel?.plan?.dateCol;
+  if (!plan) return [];
+  const rowOf = new Map(data.rows.map((r) => [r[data.id]!.trim(), r]));
+  return plan.rows.filter((r) => r.endIndex === r.startIndex).map((r) => [r.id, plan.labels[r.id] ?? '', col == null ? '' : rowOf.get(r.id)?.[col] ?? '', r.start, '']);
+}
 
 export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
   const defs = data.defs;
@@ -44,7 +53,7 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
     'Regeln': [['ID', 'Typ', 'Quelle', 'Ziel', 'Bedingung'], ...rules],
     'Abhängigkeiten': [['Vorgänger', 'Nachfolger', 'Typ', 'Versatz AT'], ...(data.rel?.links ?? []).map((l) => [l.from, l.to, l.type, String(l.lag)])],
     ...(data.rel?.blocks.length ? { 'Themenblöcke': [['ID', 'Name', 'Übergeordnete ID', 'Objekte'], ...data.rel.blocks.map((b) => [b.id, b.name, b.parent ?? '', Object.entries(data.rel!.blockOf).filter(([, x]) => x === b.id).map(([o]) => o).join('; ')])] } : {}),
-    'Meilensteine': [['Objekt-ID', 'Bezeichnung', 'Soll', 'Prognose', 'Ist']],
+    'Meilensteine': [['Objekt-ID', 'Bezeichnung', 'Soll', 'Prognose', 'Ist'], ...milestones(data)],
     'Delegationen': [['ID', 'Empfänger', 'Block', 'Ausgangsrevision', 'Status', 'Rückgabe', 'Bearbeitbar', 'Nur lesen', 'Weglassen']],
     'Historie': [['Revision', 'Ereignis', 'Objekt']],
     'Eingabelayout': [['Feld-ID', 'Gruppe', 'Reihenfolge', 'Breite'], ...layout],

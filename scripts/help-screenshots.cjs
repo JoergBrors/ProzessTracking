@@ -172,6 +172,12 @@ async function main() {
   await page.getByLabel('Obergruppe von Themenblock 2').selectOption({ index: 1 });
   await shot('structure.png', [page.getByLabel('Name von Themenblock 1', { exact: true }), page.getByLabel('Obergruppe von Themenblock 1.1', { exact: true }), button('+ Themenblock')]);
 
+  // V2: schedule (nothing is saved)
+  await nav('Termine');
+  await page.getByLabel('Projektstart').fill('2027-01-04');
+  await page.getByLabel('Spalte mit der Dauer (Arbeitstage, 0 = Meilenstein)').selectOption({ index: 4 });
+  await shot('schedule.png', [page.getByLabel('Projektstart'), page.getByLabel('Spalte mit der Dauer (Arbeitstage, 0 = Meilenstein)'), button('Terminplan speichern')]);
+
   await nav('Objekte');
   await page.getByRole('region', { name: 'Objektliste' }).locator('tbody').getByRole('button').nth(3).click();
   const reason = page.getByText(/Voraussetzung: .*Teamzuordnung/).first();

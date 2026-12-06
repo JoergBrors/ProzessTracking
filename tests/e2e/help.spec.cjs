@@ -45,7 +45,7 @@ test('Hilfe: Kapitel, Suche, alle Bilder laden offline, F1 öffnet das passende 
       pictures++;
     }
   }
-  expect(pictures).toBe(23);
+  expect(pictures).toBe(24);
   for (const name of ['Eigene Erklärungen je Projekt', 'Objekte delegieren', 'Abhängigkeiten verstehen', 'Tabelle: Eingabe wie in Excel', 'Karten für kleine Bildschirme']) expect(names).toContain(name);
 
   await page.getByLabel('Hilfe durchsuchen').fill('führende Nullen');
@@ -934,6 +934,33 @@ test('Struktur: Themenblöcke verschachteln, Objekte zuordnen, Abhängigkeit spe
   expect(rel.links).toEqual([{ from: 'NE4-001', to: 'NE4-002', type: 'EA', lag: 0 }]);
   expect(rel.blocks.map((b) => b.name)).toEqual(['Straße 1', 'Montage']);
   expect(rel.blockOf['NE4-001']).toBe(rel.blocks[1].id);
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Termine: Planung speichern, Abhängigkeit verschiebt den Nachfolger, kritischer Pfad', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await nav(page, 'Struktur');
+  await page.getByLabel('Vorgänger-Objekt').selectOption('NE4-001');
+  await page.getByLabel('Nachfolger-Objekt').selectOption('NE4-002');
+  await button(page, '+ Abhängigkeit').click();
+  await button(page, 'Struktur speichern').click();
+  await expect(page.locator('#status')).toContainText('Struktur gespeichert');
+
+  await nav(page, 'Termine');
+  await page.getByLabel('Projektstart').fill('2027-01-04');
+  await page.getByLabel('Standarddauer (Arbeitstage)').fill('3');
+  await page.getByLabel('Feiertage').fill('2027-01-06');
+  await button(page, 'Terminplan speichern').click();
+  await expect(page.locator('#status')).toContainText('Terminplan gespeichert');
+  const result = page.getByRole('region', { name: 'Terminplan der Objekte' });
+  const row = (id) => result.locator('tr', { hasText: id }).first();
+  // Dauer 3 Arbeitstage: NE4-001 am 04., 05. und 07.01. (Mi 06.01. ist Feiertag), NE4-002 beginnt am 08.01.
+  await expect(row('NE4-001')).toContainText('04.01.2027');
+  await expect(row('NE4-001')).toContainText('07.01.2027');
+  await expect(row('NE4-002')).toContainText('08.01.2027');
+  await expect(page.getByRole('status').filter({ hasText: 'Projektende' })).toBeVisible();
   expect(errors).toEqual([]);
   await app.close();
 });

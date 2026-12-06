@@ -161,7 +161,7 @@ if (process.platform === 'win32') app.setAppUserModelId('app.prozesstracking.Pro
 
 function buildMenu() {
   const send = (command: string) => () => window?.webContents.send('pt:command', command);
-  const views = ['Projekte', 'Dashboard', 'Objekte', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Struktur', 'Sicherungen', 'Einstellungen'];
+  const views = ['Projekte', 'Dashboard', 'Objekte', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Struktur', 'Termine', 'Sicherungen', 'Einstellungen'];
   const about: MenuItemConstructorOptions = process.platform === 'darwin'
     ? { label: 'Über ProzessTracking', role: 'about' }
     : { label: 'Über ProzessTracking', click: () => { void dialog.showMessageBox(window!, { type: 'info', title: 'Über ProzessTracking', message: 'ProzessTracking', detail: aboutText(), buttons: ['OK'], noLink: true }); } };

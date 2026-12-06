@@ -134,6 +134,20 @@ export const CHAPTERS: Chapter[] = [
       marks: ['Name des Themenblocks', 'Obergruppe', 'Themenblock hinzufügen'] }],
   },
   {
+    id: 'schedule', title: 'Termine, Puffer und kritischer Pfad',
+    goal: 'Sie lassen aus Dauer, Abhängigkeiten und Kalender Termine berechnen und sehen, welche Objekte den Projektabschluss bestimmen.',
+    requirements: 'Ein geöffnetes Projekt. Abhängigkeiten legen Sie in der Ansicht „Struktur“ an; ohne sie beginnt jedes Objekt am Projektstart.',
+    steps: ['Öffnen Sie „Termine“.', 'Tragen Sie den Projektstart ein und wählen Sie, in welcher Spalte die Dauer in Arbeitstagen steht. Dauer 0 macht ein Objekt zum Meilenstein.',
+      'Wählen Sie bei Bedarf eine Spalte mit einem Termin: Für Aufgaben ist das der früheste Start, für Meilensteine der feste Termin.', 'Stellen Sie die Arbeitstage ein und tragen Sie Feiertage ein, ein Datum je Zeile (JJJJ-MM-TT).',
+      'Wählen Sie „Terminplan speichern“. Darunter steht der berechnete Terminplan.'],
+    example: 'Montage dauert 3 Arbeitstage, die Abnahme beginnt einen Arbeitstag danach (Ende → Anfang, Versatz 1). Der Samstag zählt nicht; die Abnahme liegt am Dienstag nach dem Montageende am Freitag.',
+    result: 'Je Objekt Start, Ende und Puffer in Arbeitstagen. Objekte ohne Puffer bilden den kritischen Pfad. Wird ein fester Meilenstein verfehlt, steht es im Hinweis und die Vorgänger zeigen negativen Puffer.',
+    errors: [['„Die Abhängigkeiten enthalten einen Zyklus“.', 'Entfernen Sie in „Struktur“ eine Abhängigkeit im Kreis; neue Kreise werden dort schon beim Anlegen abgelehnt.'],
+      ['Dauer oder Termin einer Zeile wird gemeldet.', 'Die Dauer muss eine ganze Zahl von 0 bis 3650 sein, der Termin ein Datum JJJJ-MM-TT. Die Zeile wird mit Standarddauer beziehungsweise ohne Termin gerechnet.']],
+    shots: [{ file: 'schedule.png', alt: 'Ansicht Termine mit Projektstart, Dauerspalte und Arbeitstagen', caption: 'Planung festlegen',
+      marks: ['Projektstart', 'Spalte mit der Dauer', 'Terminplan speichern'] }],
+  },
+  {
     id: 'objects', title: 'Objekte bearbeiten',
     goal: 'Sie erfassen Werte und dokumentieren den Fortschritt je Gebäude.',
     requirements: 'Ein geöffnetes Projekt.',
@@ -336,6 +350,7 @@ export const TIPS = {
   gate: ['Wertregel', 'Eine Voraussetzung aus einem Feld, zum Beispiel „GEE = Ja“.', 'template'],
   fielddefs: ['Felddefinitionen', 'Legt fest, was in einem Feld stehen darf: Typ, Auswahlliste, Muster, Nummernkreis oder Formel. Felder ohne Eintrag verhalten sich wie bisher.', 'fields'],
   structure: ['Struktur', 'Themenblöcke gliedern die Objekte wie ein Projektstrukturplan. Abhängigkeiten legen fest, welches Objekt vor einem anderen fertig oder begonnen sein muss. Zyklen werden abgelehnt.', 'structure'],
+  schedule: ['Termine', 'Berechnet aus Dauer, Abhängigkeiten und Arbeitskalender Start, Ende, Puffer und den kritischen Pfad. Die Werte in den Zellen ändern sich dadurch nicht.', 'schedule'],
   counters: ['Nummernkreis', 'Vergibt Objekt-IDs nach einem Schema, zum Beispiel AP-2027-0001. Eine vergebene Nummer wird nie wieder verwendet.', 'fields'],
   deadline: ['Terminregel', 'Die Voraussetzung gilt erst ab einigen Kalendertagen vor einem Datum. Beispiel: zwei Tage vor der Montage muss ein Team zugeordnet sein.', 'deadlines'],
   compare: ['Vergleichsdatum', 'Nur für die Prüfung „Datum spätestens am Vergleichsdatum“.', 'deadlines'],
@@ -368,10 +383,10 @@ export const TOUR: { title: string; text: string; view: number; chapter: string 
   { title: 'Eingabelayout anpassen', view: 4, chapter: 'layout', text: 'Verschieben Sie ein Feld mit den Pfeilen oder vergeben Sie eine Gruppe.' },
   { title: 'Objekt bearbeiten', view: 2, chapter: 'objects', text: 'Wählen Sie ein Objekt und setzen Sie „Begehung“ auf „Erledigt“.' },
   { title: 'Dashboard verstehen', view: 1, chapter: 'dashboard', text: 'Sehen Sie, wie viele Objekte abgeschlossen und blockiert sind.' },
-  { title: 'Excel exportieren', view: 7, chapter: 'share', text: 'Mit „Excel exportieren …“ speichern Sie die Werte in eine neue Datei.' },
-  { title: 'Sichern und wiederherstellen', view: 7, chapter: 'restore', text: 'Wählen Sie „Jetzt sichern“, dann „Prüfen“ und „Als unabhängige Kopie importieren“.' },
+  { title: 'Excel exportieren', view: 8, chapter: 'share', text: 'Mit „Excel exportieren …“ speichern Sie die Werte in eine neue Datei.' },
+  { title: 'Sichern und wiederherstellen', view: 8, chapter: 'restore', text: 'Wählen Sie „Jetzt sichern“, dann „Prüfen“ und „Als unabhängige Kopie importieren“.' },
 ];
 export const TOUR_PROJECT = 'Einführung (Demo)';
 
 /** Which chapter F1 opens, by view index. */
-export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'dependencies', 'layout', 'fields', 'structure', 'restore', 'settings', 'start'];
+export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'dependencies', 'layout', 'fields', 'structure', 'schedule', 'restore', 'settings', 'start'];

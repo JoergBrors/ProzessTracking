@@ -286,7 +286,7 @@ export class AppService {
   setRelations(uuid: unknown, revision: unknown, rel: unknown) {
     return this.update(uuid, revision, (d) => {
       const next = { ...d };
-      if (rel === null) delete next.rel; else next.rel = validateRelations(rel, d.rows.map((r) => r[d.id]!.trim()));
+      if (rel === null) delete next.rel; else next.rel = validateRelations(rel, d.rows.map((r) => r[d.id]!.trim()), d.headers.length);
       return next;
     });
   }
