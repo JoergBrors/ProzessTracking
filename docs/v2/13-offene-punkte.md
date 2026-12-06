@@ -23,7 +23,7 @@ Gestapelt; gemergt werden darf nur von unten nach oben und nur auf Freigabe.
 ## 2. Nicht geprüft (gilt für alle Phasen)
 - **Echtes Excel:** Keine erzeugte Datei (Mastervorlage, Delegation, Berichte, Portfolio) wurde in Excel geöffnet; gelesen wird mit dem eigenen Leser. Datenvalidierung, `REGEXTEST`, Blattschutz-Verhalten, bearbeitete und neu gespeicherte Dateien sind offen.
 - **Visuelle Referenzbilder** entstehen nur auf den CI-Runnern; Aussehen der neuen Ansichten ist nur per Screenshot im Handbuch und per Tests geprüft, nicht durch Sie von Hand.
-- **Screenreader und Tastaturbedienung** der neuen Ansichten: nur die vorhandene automatische Prüfung (Beschriftungen, Tab-Test, axe auf bestehenden Ansichten). Für Felddefinitionen, Struktur, Termine, Agil, Berichte und Portfolio gibt es keine eigene axe-Prüfung.
+- **Screenreader und Tastaturbedienung** der neuen Ansichten: axe (WCAG 2.0 bis 2.2 A/AA, hell und dunkel) läuft jetzt auch auf Felddefinitionen, Struktur, Termine, Agil, Berichte und Portfolio mit gefüllten Daten und findet keine Verstöße. Axe erkennt nur einen Teil der Barrieren: ein Test mit echtem Screenreader, Zoom 200 % und die Tastenreihenfolge in diesen Ansichten stehen aus.
 - **Große Projekte:** Zuordnungstabellen (Struktur, Sprints) erzeugen je Objekt eine Auswahl; Terminberechnung und Berichte wurden nicht mit großen Datenmengen gemessen.
 - **Windows- und macOS-Pakete, Store:** unverändert nicht Teil dieser Arbeit; die Zertifizierung des Stores ist seit dem 06.12.2026 ungeprüft (siehe `docs/store-release.md`).
 
@@ -51,5 +51,5 @@ Aus der Beschreibung von #5 ist **nicht** umgesetzt: Portfolio-/Teilprojekt-Eben
 1. Draft-PRs von Ihnen sichten lassen und eine Merge-Reihenfolge festlegen.
 2. Excel-Prüfung mit echtem Excel (Mastervorlage, Delegation, Bericht) durch Sie oder eine Testperson; daraus Importgrenzen dokumentieren.
 3. Erledigt (Commits dcc1740, 646686d auf `feature/v2-phase-h`): Phase-F-Kalender in den Blättern `Planung` und `Feiertage`; Profil-IDs bleiben über die optionale Spalte `ID` im Blatt `Adressaten` erhalten (ältere Dateien ohne sie gelten weiter); übersprungene Profile werden beim Import benannt. Die Profile selbst standen seit Phase H in der Mastervorlage.
-4. Neue Ansichten mit Screenreader und eigener axe-Prüfung testen.
+4. Erledigt: axe-Prüfung der neuen Ansichten. Offen: Test mit einem echten Screenreader, Zoom 200 % und Tastatur.
 5. Erledigt: Ansichten-Nummern zentralisiert.

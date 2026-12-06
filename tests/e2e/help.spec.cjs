@@ -841,6 +841,46 @@ test('Details: axe mit Feldliste und eingeklapptem Prozessverlauf, hell und dunk
   await app.close();
 });
 
+test('V2-Ansichten (Felddefinitionen, Struktur, Termine, Agil, Berichte, Portfolio): axe hell und dunkel, mit gefüllten Daten', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  // Fill every view with data, so that the scan sees tables, lists, forms and results and not only empty states.
+  await page.evaluate(async () => {
+    const uuid = (await window.pt.overview()).projects[0].uuid;
+    const o = await window.pt.open(uuid);
+    const ids = o.data.rows.map((r) => r[o.data.id]);
+    await window.pt.setRelations(uuid, o.info.revision, {
+      v: 1, blocks: [{ id: 'B1', name: 'Nord' }, { id: 'B2', name: 'Süd', parent: 'B1' }], blockOf: { [ids[0]]: 'B1', [ids[1]]: 'B2' },
+      links: [{ from: ids[0], to: ids[1], type: 'EA', lag: 1 }],
+      plan: { start: '2027-01-04', durationCol: null, dateCol: null, defaultDays: 2, workdays: [1, 2, 3, 4, 5], holidays: ['2027-01-06'] },
+      agile: { sprints: [{ id: 'S1', goal: 'Start', start: '2027-01-04', end: '2027-01-15' }], sprintOf: { [ids[0]]: 'S1' }, board: { statusCol: 1, columns: [{ name: 'Offen', wip: 2 }, { name: 'Erledigt', done: true }] } },
+      audiences: [{ id: 'A1', name: 'Management', sections: ['Kennzahlen', 'Risiken'], fields: [1] }],
+      risks: [{ id: 'R1', risk: 'Lieferverzug', probability: 'Mittel', impact: 'Hoch', measure: 'Früh bestellen', owner: 'PL' }],
+    });
+  });
+  // The open view still holds the old state: open the project again so that it reads the saved relations.
+  await nav(page, 'Projekte');
+  await page.getByRole('button', { name: /öffnen$/ }).first().click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const scan = async (label) => {
+    const result = await new AxeBuilder({ page }).setLegacyMode(true).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(result.violations.map((v) => label + ': ' + v.id + ' ' + v.nodes[0].target), label).toEqual([]);
+  };
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    for (const view of ['Felddefinitionen', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Portfolio']) {
+      await nav(page, view);
+      await expect(page.locator('#title')).toHaveText(view);
+      if (view === 'Struktur') await expect(page.getByLabel('Name von Themenblock 1', { exact: true })).toHaveValue('Nord');
+      if (view === 'Berichte') await expect(page.getByText('Profil: Management')).toBeVisible();
+      await scan(theme + ' ' + view);
+    }
+  }
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
 test('Felddefinitionen: Zahlenfeld prüft Eingaben in der Tabelle', async () => {
   const { app, page } = await launch();
   await button(page, 'Demo B anlegen').click();
