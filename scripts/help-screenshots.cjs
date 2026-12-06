@@ -118,9 +118,21 @@ async function main() {
   await montage.getByText(/^Vorgänger \(/).click();
   await montage.getByText(/^Wert- und Fristregeln/).click();
   const cards = montage.locator('details .card');
-  await shot('rules.png', [montage.locator('details').first(), cards.first(), button('Regeln speichern')], { height: 2000, clip: page.locator('#main section').last() });
+  await shot('rules.png', [montage.locator('details').first(), cards.first(), button('Regeln speichern')], { height: 2000, clip: page.locator('#main section', { has: page.getByRole('heading', { name: 'Prozessschritte und Regeln' }) }) });
   const deadline = cards.nth(1);
   await shot('deadline.png', [deadline.getByLabel('Voraussetzung aus Feld'), deadline.getByLabel('Nur wenn Datum nahe ist'), deadline.getByLabel('Kalendertage vorher')], { height: 1100, clip: deadline });
+
+  await nav('Prozessvorlage');
+  await page.getByText('Eigene Hilfetexte bearbeiten').click();
+  const gee2 = page.locator('#explanations').getByRole('group', { name: 'GEE', exact: true });
+  await shot('explanations.png', [page.getByLabel('Über dieses Projekt: Ziel und Zusammenhänge'), gee2], { height: 2200, clip: page.locator('#explanations') .locator('fieldset').nth(5).locator('xpath=..') });
+  await nav('Objekte');
+  await page.getByLabel('NE4-002 zum Delegieren auswählen').check();
+  await page.getByLabel('NE4-004 zum Delegieren auswählen').check();
+  await page.getByRole('button', { name: /Ausgewählte delegieren/ }).click();
+  const panel2 = page.getByRole('region', { name: 'Delegation' });
+  await shot('delegate.png', [panel2.locator('.grid'), page.getByRole('button', { name: 'Excel zum Delegieren speichern …' }), page.getByRole('button', { name: /Ausgewählte delegieren/ }), page.getByRole('button', { name: 'Delegation zurücklesen …' })], { height: 1500 });
+  await panel2.getByRole('button', { name: 'Abbrechen' }).click();
 
   await nav('Eingabelayout');
   await shot('layout.png', [page.getByLabel('Gruppe für Straße'), page.getByLabel('Breite für Straße'), page.getByRole('button', { name: 'Straße nach unten' })]);

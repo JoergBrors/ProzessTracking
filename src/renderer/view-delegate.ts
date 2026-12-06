@@ -1,0 +1,72 @@
+// Choose which fields a delegate sees and fills in, then save the workbook.
+import { META_SHEET, parseReturned } from '../domain/delegation.js';
+import { fieldGuide } from '../domain/guide.js';
+import { pt, reload, run, state, status } from './context.js';
+import { button, field, h, select, table } from './dom.js';
+import { openWorkbook } from './xlsx-read.js';
+
+export function delegationPanel(root: HTMLElement, rows: number[]) {
+  const open = state.open!, { data } = open;
+  const choices = data.headers.map((name, col) => {
+    const isStep = data.steps.some((t) => t.col === col);
+    const mode = col === data.id
+      ? select([['read', 'Nur lesen']], 'read', { disabled: true })
+      : select([['write', 'Ausfüllen'], ['read', 'Nur lesen'], ['omit', 'Nicht mitgeben']], isStep ? 'write' : 'read');
+    return { mode, control: field(name + ' (' + fieldGuide(data, col).type + ')', mode) };
+  });
+  root.replaceChildren(h('section', { 'aria-label': 'Delegation' },
+    h('h2', { id: 'delegation-title', tabIndex: -1 }, rows.length + ' Objekt(e) delegieren'),
+    h('p', {}, 'Es entsteht eine Excel-Datei mit Deckblatt (Erklärungen und Beispiel) und dem Blatt „Erfassung“. Nur Felder mit „Ausfüllen“ sind darin beschreibbar. Der Blattschutz verhindert Versehen, er ist kein Zugriffsschutz.'),
+    h('div', { className: 'grid' }, ...choices.map((c) => c.control)),
+    h('div', { className: 'toolbar' },
+      button('Excel zum Delegieren speichern …', () => run(async () => {
+        if (!confirm('Die Datei enthält die ausgewählten Daten unverschlüsselt und kann personenbezogene Angaben enthalten. Speichern?')) return;
+        if (!(await pt['exportDelegation']!(open.uuid, rows, choices.map((c) => c.mode.value)))) throw Error('Export abgebrochen.');
+        status('✓ Delegationsdatei gespeichert');
+      }), { className: 'primary' }),
+      button('Abbrechen', () => root.replaceChildren()))));
+  document.getElementById('delegation-title')!.focus();
+}
+
+/** Reads a returned workbook, shows every difference and applies what is ticked. */
+export function returnPanel(root: HTMLElement) {
+  const open = state.open!;
+  const file = h('input', { type: 'file', accept: '.xlsx' });
+  const body = h('div');
+  file.onchange = () => run(async () => {
+    body.replaceChildren();
+    const book = await openWorkbook(file.files![0]!);
+    const sheet = (name: string) => {
+      const index = book.sheets.indexOf(name);
+      if (index < 0) throw Error('Das ist keine Delegationsdatei von ProzessTracking.');
+      return book.read(index).records;
+    };
+    const returned = parseReturned(sheet('Erfassung'), sheet(META_SHEET));
+    const changes = await pt['previewDelegation']!(open.uuid, returned);
+    const boxes = changes.map((c: any) => h('input', { type: 'checkbox', checked: c.state === 'apply', disabled: c.state === 'rejected', 'aria-label': c.objectId + ' ' + c.column + ' übernehmen' }));
+    const count = (s: string) => changes.filter((c: any) => c.state === s).length;
+    const label: Record<string, string> = { apply: 'übernehmbar', conflict: 'Konflikt', rejected: 'abgewiesen' };
+    if (!changes.length) {
+      body.replaceChildren(h('p', {}, 'Die Datei enthält keine Änderungen gegenüber dem Projekt.'));
+      return;
+    }
+    body.replaceChildren(
+      h('p', { role: 'status' }, `${count('apply')} übernehmbar, ${count('conflict')} Konflikte, ${count('rejected')} abgewiesen. Konflikte sind nicht angehakt.`),
+      table(['Übernehmen', 'Objekt', 'Feld', 'Jetzt im Projekt', 'Aus der Datei', 'Prüfung'], changes.map((c: any, i: number) => [boxes[i], c.objectId, c.column, c.before || '–', c.after || '–',
+        label[c.state] + (c.reason ? ': ' + c.reason : '')]), 'Änderungen aus der Delegation'),
+      button('Angehakte Änderungen übernehmen …', () => run(async () => {
+        const accept = changes.filter((_: any, i: number) => boxes[i].checked).map((c: any) => c.key);
+        if (!accept.length) throw Error('Keine Änderung angehakt.');
+        if (!confirm(accept.length + ' Änderung(en) übernehmen? Der jetzige Stand wird vorher gesichert.')) return;
+        const result = await pt['applyDelegation']!(open.uuid, returned, accept);
+        root.replaceChildren();
+        await reload();
+        status('✓ ' + result.applied + ' Änderung(en) übernommen');
+        if (result.rejected.length) throw Error('Nicht übernommen: ' + result.rejected.map((c: any) => c.objectId + ' ' + c.column + ' (' + c.reason + ')').join(', '));
+      }), { className: 'primary' }));
+  });
+  root.replaceChildren(h('section', { 'aria-label': 'Delegation zurücklesen' },
+    h('h2', {}, 'Ausgefüllte Delegationsdatei zurücklesen'), field('Delegationsdatei (.xlsx)', file), body,
+    button('Schließen', () => root.replaceChildren())));
+  file.focus();
+}

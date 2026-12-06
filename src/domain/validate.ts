@@ -16,6 +16,9 @@ export function validate(input: unknown): ProjectData {
   if (s.layout !== undefined && (!Array.isArray(s.layout)
     || s.layout.some((x) => !x || !valid(x.col) || typeof x.group !== 'string' || x.group.length > 80 || !['half', 'wide'].includes(x.width))
     || new Set(s.layout.map((x) => x.col)).size !== s.layout.length)) throw Error('Ungültiges Eingabelayout.');
+  if (s.help !== undefined && (!s.help || typeof s.help.intro !== 'string' || s.help.intro.length > 8000 || !Array.isArray(s.help.fields)
+    || s.help.fields.some((f) => !f || !valid(f.col) || typeof f.text !== 'string' || f.text.length > 4000 || typeof f.values !== 'string' || f.values.length > 4000)
+    || new Set(s.help.fields.map((f) => f.col)).size !== s.help.fields.length)) throw Error('Ungültige Erklärungen (höchstens 4000 Zeichen je Feld).');
   if (!valid(s.id) || !valid(s.label) || !s.steps.length || new Set(s.steps.map((t) => t?.col)).size !== s.steps.length
     || s.steps.some((t) => !t || !valid(t.col) || t.col === s.id || t.col === s.label || typeof t.required !== 'boolean' || !Array.isArray(t.deps))) {
     throw Error('Ungültige Spaltenzuordnung.');

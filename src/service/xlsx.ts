@@ -3,7 +3,7 @@ import { crc32 } from 'node:zlib';
 import { colName } from '../domain/columns.js';
 import type { ProjectData } from '../domain/model.js';
 
-const escape = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+export const escape = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
 export function excelRows(s: ProjectData): string[][] {
@@ -18,7 +18,7 @@ export function excelRows(s: ProjectData): string[][] {
   return [place(columns.map((c) => c.header)), ...s.rows.map(place)];
 }
 
-function zip(files: Record<string, string>): Buffer {
+export function zip(files: Record<string, string>): Buffer {
   const parts: Buffer[] = [], central: Buffer[] = [];
   let offset = 0;
   for (const [name, text] of Object.entries(files)) {

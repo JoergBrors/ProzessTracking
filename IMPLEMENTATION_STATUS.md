@@ -1,23 +1,21 @@
 # Implementierungsstatus
-Stand 06.12.2026 · Branch `feature/desktop-app` (PR #4, nicht gemergt) · Version 0.9.0-rc.3
+Stand 06.12.2026 · Branch `feature/desktop-app` (PR #4, nicht gemergt) · Version 0.9.0-rc.4
 
-[Soll-Ist zu Issue #3](docs/soll-ist.md) · [Testbericht](docs/test-report.md) · [Checkliste](docs/abnahme-checkliste.md)
+[Soll-Ist](docs/soll-ist.md) · [Testbericht](docs/test-report.md) · [Checkliste](docs/abnahme-checkliste.md)
 
-## Seit RC2
-- Wiederherstellen aus dem Vollbackup ist wiederholbar und behält Projekt-IDs.
-- Zielordner behält Dateinamen nach Umbenennen.
-- Rotation und Export fassen keine fremden oder veränderten Dateien an.
-- App-Version in `.ptdb`.
-- Windows ARM64 installierbar und in der CI geprüft.
-- Deutsche Menüs, Kontrastdesign, Sicherung beim Abmelden, klarere Datenbankmeldungen.
-- `tar` 8.1.3; Release-Workflow verarbeitet Vorabversionen und baut ARM64.
+## Seit RC3
+- Frühere Sicherungsordner wiederherstellbar; Aufbewahrung für archivierte und gelöschte Projekte; endgültiges Löschen.
+- Demoprojekte A und B, Musterarbeitsmappe C, zurücksetzbar.
+- Hilfe in der App mit 16 Bildern, F1, Erklärzeichen, geführte Einführung, Handbuch/Schnellstart/FAQ.
+- Eigene Erklärungen je Projekt.
+- Objekte als geschützte Excel-Datei delegieren und mit Vorschau zurückführen.
+- Test mit echtem vollem Datenträger, Upgrade-Test von RC3.
 
 ## Offen
 | Punkt | Braucht |
 |---|---|
-| macOS-DMGs signiert und notarisiert | Mac des Eigentümers |
-| Secrets, erster Lauf des Release-Workflows | Eigentümer, Merge |
-| Windows-Signierung (Zertifikat und Signierschritt) | Eigentümer |
-| OneDrive, Screenreader, Anwender-Abnahme | manuelle Prüfung |
-| Intune, FSLogix, AVD, mehrere Monitore | Testumgebung |
+| Signierung Windows und macOS-Notarisierung | zurückgestellt (Entscheidung des Eigentümers) |
+| OneDrive, Screenreader, Anwendertest der Hilfe | manuelle Prüfung |
+| Intune, FSLogix, AVD, mehrere Monitore, Intel-Mac | Testumgebung |
+| Delegation: neue Objekte oder Fotos zurückgeben | nicht vorgesehen |
 | 11 mittlere npm-Meldungen in Build-Werkzeugen | neuere electron-builder-Version |

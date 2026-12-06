@@ -80,7 +80,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
   };
   const forward = ['settings', 'setAppearance', 'overview', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
     'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing', 'restoreSettings',
-    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted'];
+    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'previewDelegation', 'applyDelegation'];
   const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));
   Object.assign(handlers, {
     backupNow: (key: string) => service('backup', key),
@@ -121,6 +121,12 @@ function registerIpc(service: ReturnType<typeof startService>) {
       const path = await pickFolder('addRoot', 'Vorhandenen Sicherungsordner hinzufügen');
       if (path) await service('addBackupRoot', path);
       return path;
+    },
+    exportDelegation: async (uuid: string, rows: number[], modes: string[]) => {
+      const path = await pickSave('save_delegation', 'ProzessTracking-Erfassung.xlsx');
+      if (!path) return false;
+      await service('exportDelegation', uuid, path, rows, modes);
+      return true;
     },
     savePracticeWorkbook: async () => {
       const path = await pickSave('practice', 'ProzessTracking-Musterarbeitsmappe.xlsx');

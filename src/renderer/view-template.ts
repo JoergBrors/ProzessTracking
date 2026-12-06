@@ -4,6 +4,7 @@ import { validate } from '../domain/validate.js';
 import { kindOf } from '../domain/values.js';
 import { pt, reload, run, state, status } from './context.js';
 import { atField, button, field, h, select, table } from './dom.js';
+import { fieldGuide } from '../domain/guide.js';
 import { tip, tipped } from './help.js';
 import { KIND_LABELS, OP_LABELS } from './labels.js';
 
@@ -81,6 +82,29 @@ export function templateView(root: HTMLElement) {
   root.append(h('section', {}, h('h2', {}, 'Prozessschritte und Regeln'),
     h('p', { className: 'terms' }, 'Begriffe: ', ...([['Datentyp', 'kind'], ['Pflichtschritt', 'required'], ['Vorgänger', 'deps'], ['Wertregel', 'gate'], ['Terminregel', 'deadline']] as const)
       .map(([label, key]) => h('span', {}, label, ' ', tip(key)))), ...cards, button('Regeln speichern', save, { className: 'primary' })));
+  explanations(root);
+}
+
+/** The project's own explanations: shown beside the fields and printed on the cover sheet of delegations. */
+function explanations(root: HTMLElement) {
+  const open = state.open!, { data } = open;
+  const intro = h('textarea', { rows: 4, maxLength: 8000, value: data.help?.intro ?? '' });
+  const fields = data.headers.map((name, col) => {
+    const g = fieldGuide(data, col);
+    const text = h('textarea', { rows: 2, maxLength: 4000, value: g.own });
+    const values = h('textarea', { rows: 2, maxLength: 4000, value: g.meanings });
+    const card = h('fieldset', {}, h('legend', {}, name),
+      h('div', { className: 'two' }, field('Erklärung zu ' + name, text), field('Bedeutung der Werte von ' + name, values)),
+      g.requirements.length ? h('p', { className: 'muted' }, 'Aus den Regeln: ' + g.requirements.join(' · ')) : null);
+    return { card, read: () => ({ col, text: text.value, values: values.value }) };
+  });
+  root.append(h('section', { id: 'explanations' }, h('h2', {}, 'Erklärungen zum Projekt ', tip('projecthelp')),
+    h('details', {}, h('summary', {}, 'Eigene Hilfetexte bearbeiten'),
+      field('Über dieses Projekt: Ziel und Zusammenhänge', intro), ...fields.map((f) => f.card),
+      button('Erklärungen speichern', () => run(async () => {
+        await pt['setHelp']!(open.uuid, open.revision, { intro: intro.value, fields: fields.map((f) => f.read()) });
+        await reload();
+      }, '✓ Erklärungen gespeichert'), { className: 'primary' }))));
 }
 
 export function layoutView(root: HTMLElement) {

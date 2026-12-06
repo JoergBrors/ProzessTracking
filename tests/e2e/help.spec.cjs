@@ -45,7 +45,8 @@ test('Hilfe: Kapitel, Suche, alle Bilder laden offline, F1 öffnet das passende 
       pictures++;
     }
   }
-  expect(pictures).toBe(14);
+  expect(pictures).toBe(16);
+  for (const name of ['Eigene Erklärungen je Projekt', 'Objekte delegieren']) expect(names).toContain(name);
 
   await page.getByLabel('Hilfe durchsuchen').fill('führende Nullen');
   await expect(chapters).toHaveCount(1);
@@ -226,5 +227,62 @@ test('Windows-Abmelden: das session-end-Signal sichert offene Änderungen', asyn
   // Only the handler is exercised; a real logoff cannot be triggered in a test.
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].emit('session-end', {}));
   await expect.poll(count).toBeGreaterThan(0);
+  await app.close();
+});
+
+test('eigene Erklärungen schreiben, am Feld lesen und Objekte als Excel delegieren', async () => {
+  const { app, page, errors, paths } = await launch({ save_delegation: 'auftrag.xlsx' });
+  await button(page, 'NE4-Demo anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await nav(page, 'Prozessvorlage');
+  await page.getByText('Eigene Hilfetexte bearbeiten').click();
+  await page.getByLabel('Über dieses Projekt: Ziel und Zusammenhänge').fill('Erst Freigabe, dann Montage.');
+  await page.getByLabel('Erklärung zu Montage', { exact: true }).fill('Arbeiten im Gebäude.');
+  await page.getByLabel('Bedeutung der Werte von Montage', { exact: true }).fill('Erledigt = fertig');
+  await button(page, 'Erklärungen speichern').click();
+  await expect(page.locator('#status')).toContainText('Erklärungen gespeichert');
+  await nav(page, 'Objekte');
+  await page.getByText('Über dieses Projekt').click();
+  await expect(page.getByText('Erst Freigabe, dann Montage.')).toBeVisible();
+  await page.getByRole('button', { name: 'Projekterklärung: Montage' }).click();
+  const note = page.getByRole('note');
+  await expect(note).toContainText('Arbeiten im Gebäude.');
+  await expect(note).toContainText('Erledigt = fertig');
+  await expect(note).toContainText('Planung muss erledigt sein');
+  await page.keyboard.press('Escape');
+
+  await expect(button(page, 'Ausgewählte delegieren (0) …')).toBeDisabled();
+  await page.getByLabel('NE4-001 zum Delegieren auswählen').check();
+  await page.getByLabel('NE4-003 zum Delegieren auswählen').check();
+  await button(page, 'Ausgewählte delegieren (2) …').click();
+  await page.getByLabel('Ort (Stammdatum)').selectOption('omit');
+  await button(page, 'Excel zum Delegieren speichern …').click();
+  await expect(page.locator('#status')).toContainText('Delegationsdatei gespeichert');
+  expect(fs.statSync(paths.save_delegation).size).toBeGreaterThan(2000);
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('ausgefüllte Delegationsdatei zurücklesen: Vorschau, Konflikt nicht angehakt, Übernahme', async () => {
+  const { app, page, errors, dir } = await launch();
+  await button(page, 'NE4-Demo anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const uuid = await page.evaluate(async () => (await window.pt.overview()).projects[0].uuid);
+  const { workbook } = await import(require('node:url').pathToFileURL(path.join(root, 'dist/service/xlsx.js')).href);
+  const file = path.join(dir, 'zurueck.xlsx');
+  fs.writeFileSync(file, workbook([
+    { name: 'Erfassung', rows: [['Objekt-ID', 'Freigabe', 'Ort'], ['NE4-002', 'Erledigt', 'Aus der Datei']] },
+    { name: '_Ursprung', rows: [['ProzessTracking-Delegation', '1'], ['Projekt', uuid], ['Felder', 'Freigabe', 'Ort'], ['NE4-002', 'Offen', 'Anderer Ausgangswert']] },
+  ]));
+  await button(page, 'Delegation zurücklesen …').click();
+  await page.getByLabel('Delegationsdatei (.xlsx)').setInputFiles(file);
+  await expect(page.getByLabel('NE4-002 Freigabe übernehmen')).toBeChecked();
+  await expect(page.getByLabel('NE4-002 Ort übernehmen')).not.toBeChecked();
+  await expect(page.getByRole('region', { name: 'Änderungen aus der Delegation' })).toContainText('Konflikt');
+  await button(page, 'Angehakte Änderungen übernehmen …').click();
+  await expect(page.locator('#status')).toContainText('1 Änderung(en) übernommen');
+  const row = await page.evaluate(async (id) => (await window.pt.open(id)).data.rows[1], uuid);
+  expect([row[3], row[2]]).toEqual(['Erledigt', 'Musterstadt']);
+  expect(errors).toEqual([]);
   await app.close();
 });

@@ -57,6 +57,14 @@ function ne4(today: string): ProjectData {
   const group = (col: number) => (col <= c('Bauabschnitt') ? 'Gebäude' : col <= c('Montagetermin') ? 'Vorbereitung' : 'Ausführung');
   return {
     version: 1, headers: NE4_HEADERS.slice(), id: 0, label: 0, steps, rows,
+    help: {
+      intro: 'Fiktiver NE4-Ausbau: Erst Freigabe und Begehung, dann Planung und Termin, danach Montage, Nachweise und Abnahme.',
+      fields: [
+        { col: c('GEE'), text: 'Grundstückseigentümererklärung. Ohne sie darf nicht montiert werden.', values: 'Ja = liegt unterschrieben vor\nNein = fehlt noch' },
+        { col: c('Teamzuordnung'), text: 'Das Montageteam. Spätestens zwei Tage vor dem Termin eintragen.', values: '' },
+        { col: c('Montage'), text: 'Stand der Arbeiten im Gebäude.', values: 'In Bearbeitung = Team ist vor Ort\nErledigt = Montage vollständig' },
+      ],
+    },
     layout: NE4_HEADERS.map((name, col) => ({ col, group: group(col), width: name === 'Bemerkungen' ? 'wide' as const : 'half' as const })),
   };
 }

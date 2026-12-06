@@ -5,5 +5,7 @@
 - Nie Ergebnisse melden, die nicht erzeugt wurden. Stand der Anforderungen: `docs/soll-ist.md`.
 - Daten: Windows `%LOCALAPPDATA%ProzessTracking`; die App-Version steht in `package.json` und in jeder `.ptdb`.
 - Sicherung nie schwächen: `recovery.test.mjs` und `retention.test.mjs` müssen grün bleiben.
+- Oberfläche geändert: Texte in `src/renderer/help-content.ts` anpassen und `npm run help:screenshots` ausführen.
+- Visuelle Referenzbilder entstehen nur auf den CI-Runnern.
 - Übernahme nur per PR. Keine Releases, Tags, Merges oder Notarisierung ohne Freigabe.
 - Keine echten Kundendaten, Schlüssel, Zertifikate oder Tokens im Repository.

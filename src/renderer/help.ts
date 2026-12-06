@@ -1,4 +1,6 @@
 // In-app help: tooltips, the help view and the guided introduction.
+import { fieldGuide } from '../domain/guide.js';
+import type { ProjectData } from '../domain/model.js';
 import { openProject, pt, run, state } from './context.js';
 import { button, field, h } from './dom.js';
 import { CHAPTERS, FAQ, QUICKSTART, TIPS, TOUR, TOUR_PROJECT, type Chapter, type TipKey } from './help-content.js';
@@ -18,8 +20,10 @@ export async function openHelp(id: string) {
 
 // --- tooltips ---------------------------------------------------------------
 
-let open: { key: TipKey; button: HTMLElement; box: HTMLElement; pinned: boolean } | null = null;
+let open: { key: string; button: HTMLElement; box: HTMLElement; pinned: boolean } | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
 export function closeTip() {
+  clearTimeout(timer);
   open?.box.remove();
   open?.button.setAttribute('aria-expanded', 'false');
   open = null;
@@ -31,27 +35,57 @@ document.addEventListener('keydown', (e) => {
   origin.focus();
 });
 
-function showTip(key: TipKey, origin: HTMLElement, pinned: boolean) {
-  if (open?.key === key && open.button === origin) { open.pinned ||= pinned; return; }
+interface Tip { key: string; title: string; body: Node[]; chapter: string | null }
+
+function showTip(t: Tip, origin: HTMLElement, pinned: boolean) {
+  if (open?.key === t.key && open.button === origin) { clearTimeout(timer); open.pinned ||= pinned; return; }
   closeTip();
-  const [title, text, target] = TIPS[key];
-  const box = h('div', { className: 'tip-box', role: 'note', 'data-tip': key }, h('strong', {}, title), h('p', {}, text),
-    h('div', { className: 'toolbar' }, button('Mehr erfahren', () => openHelp(target)), button('Schließen', () => { closeTip(); origin.focus(); })));
+  // On the half of the window away from the button, so that the box never covers what opened it.
+  const lower = origin.getBoundingClientRect().top > window.innerHeight / 2;
+  const box = h('div', { className: 'tip-box' + (lower ? ' above' : ''), role: 'note' }, h('strong', {}, t.title), ...t.body,
+    h('div', { className: 'toolbar' }, t.chapter ? button('Mehr erfahren', () => openHelp(t.chapter!)) : null, button('Schließen', () => { closeTip(); origin.focus(); })));
   // Right after the button, so that Tab reaches "Mehr erfahren" next.
   origin.after(box);
   origin.setAttribute('aria-expanded', 'true');
-  open = { key, button: origin, box, pinned };
+  open = { key: t.key, button: origin, box, pinned };
 }
 
-/** A small "?" that explains a term on click, Enter or hover. */
-export function tip(key: TipKey): HTMLElement {
-  const mark = h('button', { type: 'button', className: 'tip', 'aria-expanded': 'false', 'data-tipfor': key },
-    h('span', { 'aria-hidden': 'true' }, '?'), h('span', { className: 'sr' }, 'Erklärung: ' + TIPS[key][0]));
-  mark.onclick = () => (open?.button === mark && open.pinned ? closeTip() : showTip(key, mark, true));
+/** A small button that explains something on click, Enter or hover. */
+function marker(sign: string, className: string, label: string, content: () => Tip): HTMLElement {
+  const mark = h('button', { type: 'button', className, 'aria-expanded': 'false' },
+    h('span', { 'aria-hidden': 'true' }, sign), h('span', { className: 'sr' }, label));
+  mark.onclick = () => (open?.button === mark && open.pinned ? closeTip() : showTip(content(), mark, true));
   const wrap = h('span', { className: 'tip-wrap' }, mark);
-  mark.onmouseenter = () => showTip(key, mark, false);
-  wrap.onmouseleave = () => { if (open?.button === mark && !open.pinned) closeTip(); };
+  // Delays: passing over does not open it, and the pointer can travel into the box.
+  wrap.onmouseenter = () => {
+    clearTimeout(timer);
+    if (open?.button !== mark) timer = setTimeout(() => { if (!open?.pinned) showTip(content(), mark, false); }, 250);
+  };
+  wrap.onmouseleave = () => {
+    clearTimeout(timer);
+    if (open?.button === mark && !open.pinned) timer = setTimeout(closeTip, 300);
+  };
   return wrap;
+}
+
+export function tip(key: TipKey): HTMLElement {
+  const [title, text, chapter] = TIPS[key];
+  return marker('?', 'tip', 'Erklärung: ' + title, () => ({ key, title, body: [h('p', {}, text)], chapter }));
+}
+
+/** The project's own explanation of a field, together with what follows from its type and rules. */
+export function fieldTip(data: ProjectData, col: number): HTMLElement | null {
+  const g = fieldGuide(data, col);
+  if (!g.own && !g.meanings && !g.requirements.length) return null;
+  return marker('i', 'tip field-tip', 'Projekterklärung: ' + g.name, () => ({
+    key: 'field-' + col, title: g.name, chapter: 'projecthelp',
+    body: [
+      g.own ? h('p', { className: 'pre' }, g.own) : null,
+      g.meanings ? h('p', { className: 'pre' }, g.meanings) : null,
+      h('p', { className: 'muted' }, g.type + ' · ' + g.input),
+      g.requirements.length ? h('div', {}, h('em', {}, 'Voraussetzungen'), h('ul', {}, ...g.requirements.map((r) => h('li', {}, r)))) : null,
+    ].filter(Boolean) as Node[],
+  }));
 }
 
 /** A labelled control with its explanation beside it (outside the label, to keep the control's name short). */

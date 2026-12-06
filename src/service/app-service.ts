@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { merge, type Returned } from '../domain/delegation.js';
 import { demoData } from '../domain/demo.js';
 import type { ProjectData, Step } from '../domain/model.js';
 import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } from '../domain/schema-ops.js';
@@ -8,6 +9,7 @@ import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations
 import { validate } from '../domain/validate.js';
 import { canonical, kindOf, todayKey } from '../domain/values.js';
 import { DEMOS, practiceSheets, type DemoKey } from '../domain/demos.js';
+import { delegationWorkbook, type Mode } from './delegate.js';
 import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
 import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
@@ -201,6 +203,64 @@ export class AppService {
       return next;
     });
   }
+  setHelp(uuid: unknown, revision: unknown, help: unknown) {
+    return this.update(uuid, revision, (d) => {
+      const next = { ...d };
+      const h = help as NonNullable<ProjectData['help']>;
+      const fields = Array.isArray(h?.fields) ? h.fields.filter((f) => f.text?.trim() || f.values?.trim()) : [];
+      if (h?.intro?.trim() || fields.length) next.help = { intro: String(h.intro ?? '').trim(), fields };
+      else delete next.help;
+      return next;
+    });
+  }
+
+  /** Writes the delegation workbook for selected objects. The project itself is not changed. */
+  exportDelegation(uuid: unknown, path: string, rows: unknown, modes: unknown) {
+    const id = text(uuid, 36);
+    if (!Array.isArray(rows) || !Array.isArray(modes)) throw Error('Ungültige Eingabe.');
+    const file = delegationWorkbook(this.repo.data(id), this.repo.info(id), rows as number[], modes as Mode[], todayKey());
+    const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp';
+    try {
+      writeFileSync(tmp, file);
+      renameSync(tmp, path);
+    } catch (e) {
+      throw Error('Export fehlgeschlagen: ' + explain(e));
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+  }
+
+  private returned(uuid: string, input: unknown): Returned {
+    const r = input as Returned;
+    const table = (t: unknown) => Array.isArray(t) && t.length <= 10_000 && t.every((l) => Array.isArray(l) && l.length === r.columns.length + 1 && l.every((v) => typeof v === 'string' && v.length <= 10_000));
+    if (!r || typeof r.project !== 'string' || !Array.isArray(r.columns) || r.columns.length > 250 || r.columns.some((c) => typeof c !== 'string') || !table(r.original) || !table(r.entry)) {
+      throw Error('Die Delegationsdatei ist unvollständig oder beschädigt.');
+    }
+    if (r.project !== uuid) throw Error('Diese Datei wurde aus einem anderen Projekt delegiert. Bitte zuerst das passende Projekt öffnen.');
+    return r;
+  }
+
+  /** What a returned workbook would change. Nothing is written. */
+  previewDelegation(uuid: unknown, input: unknown) {
+    const id = text(uuid, 36);
+    return merge(this.repo.data(id), this.returned(id, input), null).changes;
+  }
+
+  /** Applies the chosen changes after backing up the current state. */
+  async applyDelegation(uuid: unknown, input: unknown, accept: unknown) {
+    const id = text(uuid, 36);
+    if (!Array.isArray(accept) || accept.some((k) => typeof k !== 'string')) throw Error('Ungültige Eingabe.');
+    const returned = this.returned(id, input);
+    await this.backup(id);
+    const info = this.repo.info(id), data = this.repo.data(id);
+    const result = merge(data, returned, accept as string[]);
+    if (result.applied) {
+      this.repo.replace(id, info.name, { ...data, rows: result.rows }, info.revision);
+      this.changed(id);
+    }
+    return { applied: result.applied, rejected: result.changes.filter((c) => accept.includes(c.key) && c.state === 'rejected') };
+  }
+
   /** Without confirmation, rules that create conflicts or mutual blocking are only reported. */
   saveRules(uuid: unknown, revision: unknown, steps: unknown, confirmed: unknown) {
     if (!Array.isArray(steps)) throw Error('Ungültige Eingabe.');

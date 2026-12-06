@@ -1,5 +1,5 @@
 # Soll-Ist-Matrix zu Issue #3
-Stand 06.12.2026, Version 0.9.0-rc.3. Nachweise: [Testbericht](test-report.md).
+Stand 06.12.2026, Version 0.9.0-rc.4. Nachweise: [Testbericht](test-report.md).
 
 **T** implementiert und getestet · **U** implementiert, noch nicht (vollständig) getestet ·
 **X** in der vorhandenen Umgebung technisch nicht möglich · **F** braucht Freigabe oder Aktion des Eigentümers ·
@@ -13,7 +13,7 @@ Stand 06.12.2026, Version 0.9.0-rc.3. Nachweise: [Testbericht](test-report.md).
 | Renderer ohne Node, contextIsolation, Sandbox, CSP, enge IPC, keine CDN/Telemetrie | T | End-to-End |
 | Trennung UI, Logik, Import/Export, Repository, Sicherung | T | `src/` |
 | Lockfile, Lizenzprüfung | T | `npm run licenses` in der CI |
-| Reproduzierbare Builds | U | feste Versionen; Bit-Gleichheit nie verglichen |
+| Reproduzierbare Builds | U | entpackte App zweimal identisch (74 Dateien, ein Rechner); Installer nicht verglichen |
 | SQLite im lokalen App-Datenverzeichnis, Transaktionen, Fremdschlüssel, Single-Instance | T | Windows: `%LOCALAPPDATA%`, Installationstest mit echtem Pfad |
 | Migrationen und Integritätsprüfung | T | Mechanik getestet; es gibt nur Schema 1 |
 | Übernahme früherer Datenverzeichnisse | T | gepackte App auf Windows x64 und ARM64 (CI) |
@@ -37,12 +37,13 @@ Stand 06.12.2026, Version 0.9.0-rc.3. Nachweise: [Testbericht](test-report.md).
 | `.xlsx` und `.ptdb` aus derselben Revision, Vollbackup | T | |
 | `.ptdb` mit Schema, Projekt-ID, Herkunft, Revision, App-Version; ältere Dateien lesbar | T | |
 | Entprellt ≤ 60 s, Projektwechsel, Beenden, Tagesstand | T | |
-| Abschlussicherung beim Windows-Abmelden | U | `session-end`; nicht auslösbar im Test |
+| Abschlussicherung beim Windows-Abmelden | U | Handler getestet; echtes Abmelden nicht |
 | Online-Backup, temporäre Dateien, Prüfung, atomar, Manifest | T | |
 | Vorherigen Satz bei Fehler behalten (auch Zielordner) | T | Abbruch je Schritt, auch während der Wiederherstellung |
 | Rotation heute + 4 Tage, nur eigene unveränderte Dateien, letzte gültige bleibt | T | |
-| Archivierte und gelöschte Projekte | T | ohne neue Sicherung wird nichts entfernt |
-| Voller Datenträger | U | nur simuliert (`ENOSPC`, `SQLITE_FULL`) |
+| Aufbewahrung archivierter und gelöschter Projekte, Reserve, endgültiges Löschen | T | ADR 0013, `rc4.test.mjs` |
+| Frühere Sicherungsordner wiederherstellbar, nur lesend | T | |
+| Voller Datenträger | T | echtes volles virtuelles Laufwerk (Windows x64, macOS arm64) |
 | Gesperrte Dateien und Ordner, fehlende Rechte | T | nachgestellt (PowerShell, `icacls`, `chmod`), nicht mit Excel |
 | OneDrive: Ordner, stabile Namen auch nach Umbenennen, Wiederholung, keine Sync-Behauptung | U | ohne OneDrive-Client getestet |
 | OneDrive-Versionshistorie, Offline, Konflikte | F | OneDrive-Konto nötig |
@@ -62,6 +63,20 @@ Stand 06.12.2026, Version 0.9.0-rc.3. Nachweise: [Testbericht](test-report.md).
 | Mehrere Monitore | X | kein Testsystem; Fensterposition wird nicht gespeichert |
 | VoiceOver, Narrator/NVDA, WCAG 2.2 AA | F | manuelle Prüfung; **keine Konformität behauptet** |
 
+## Hilfe, Demos, Delegation (Erweiterung von Issue #3)
+| Anforderung | Stand | Nachweis / Lücke |
+|---|---|---|
+| Bereich „Hilfe & Anleitung“, offline, durchsuchbar, F1 und Menü, hell/dunkel | T | |
+| Kapitel mit Zweck, Voraussetzungen, Schritten, Bildern, Beispiel, Ergebnis, Fehlern | T | Vollständigkeit der Struktur; fachliche Prüfung durch Anwender F |
+| Bilder aus der laufenden App, nummeriert, mit Alternativtext, reproduzierbar | T | `npm run help:screenshots` |
+| Erklärzeichen mit Maus und Tastatur, „Mehr erfahren“ | T | |
+| Geführte Einführung in neun Schritten, überspringbar, verändert nichts Produktives | T | |
+| Demoprojekte A, B, C, zurücksetzbar, Excel-Dateien | T | |
+| Handbuch PDF, HTML, Schnellstart, FAQ aus einer Quelle | U | erzeugt; PDF-Layout nicht angesehen |
+| Eigene Erklärungen je Projekt | T | |
+| Delegation als geschützte Excel-Datei mit Deckblatt und Beispiel | T | mit Excel 16 unter Windows geprüft |
+| Rückimport mit Vorschau, Konflikten und Regelprüfung | T | |
+
 ## mac-snip, Build, Release
 | Anforderung | Stand | Nachweis / Lücke |
 |---|---|---|
@@ -73,7 +88,7 @@ Stand 06.12.2026, Version 0.9.0-rc.3. Nachweise: [Testbericht](test-report.md).
 | macOS arm64/x64 App und DMG | T | unsigniert in der CI; x64 nicht gestartet |
 | Windows x64 und ARM64 Installer | T | Installation, Upgrade, Deinstallation, Neuinstallation (CI) |
 | Windows-Signierung prüfen und melden | T | Installer sind unsigniert und so gekennzeichnet |
-| Windows-Signierschritt und Zertifikat | N | kein Zertifikat |
+| Windows-Signierschritt und Zertifikat | N | zurückgestellt |
 | Native Runner, Tests, Artefakte, SHA256, Release-Dokumentation | T | |
 | Intune, FSLogix, AVD, Roaming | X | keine Testumgebung; [Hinweise](windows-deployment.md) |
 
@@ -83,7 +98,7 @@ Stand 06.12.2026, Version 0.9.0-rc.3. Nachweise: [Testbericht](test-report.md).
 | Zwei Projekte, Neustart, Isolation | T |
 | JSON-Migration und Excel-Roundtrip | T |
 | Regeln wie im PoC | T (Testfälle in `tests/fixtures`) |
-| Sicherung unter Fehlerbedingungen | U: voller Datenträger simuliert, Offline-OneDrive offen (F) |
+| Sicherung unter Fehlerbedingungen | T bis auf Offline-OneDrive (F) |
 | `.ptdb` auf anderem Betriebssystem; defekt/neuer abgelehnt | T |
 | Tastatur, Kontrast, Zoom, Screenreader, visuell | Screenreader F, sonst T |
 | Installations-, Start-, Upgrade-Tests, Signaturstatus | T (unsigniert) |

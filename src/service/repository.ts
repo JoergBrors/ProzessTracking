@@ -48,6 +48,8 @@ export function insertProject(db: DatabaseSync, info: ProjectInfo, input: Projec
       g.expected ?? null, g.compare == null ? null : fields[g.compare] ?? null, g.whenDate == null ? null : fields[g.whenDate]!,
       Number.isInteger(g.days) ? g.days! : null));
   }
+  if (data.help) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'help:' + p, JSON.stringify(data.help));
+  else run('DELETE FROM meta WHERE key = ?', 'help:' + p);
   const object = db.prepare('INSERT INTO object VALUES (?,?,?,?)');
   const cell = db.prepare('INSERT INTO cell VALUES (?,?,?,?)');
   data.rows.forEach((row, i) => {
@@ -96,6 +98,8 @@ export function readData(db: DatabaseSync, uuid: string): ProjectData {
   if (fields.every((f) => f.excel_index !== null)) data.excelColumns = fields.map((f) => ({ index: f.excel_index, header: f.excel_header }));
   const layout = fields.map((f, col) => ({ f, col })).filter((x) => x.f.layout_position !== null).sort((a, b) => a.f.layout_position - b.f.layout_position);
   if (layout.length) data.layout = layout.map(({ f, col }) => ({ col, group: f.layout_group, width: f.layout_width }));
+  const help = db.prepare('SELECT value FROM meta WHERE key = ?').get('help:' + uuid)?.['value'];
+  if (typeof help === 'string') data.help = JSON.parse(help);
   return validate(data);
 }
 
@@ -174,7 +178,10 @@ export class Repository {
   }
 
   remove(uuid: string) {
-    transaction(this.db, () => this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid));
+    transaction(this.db, () => {
+      this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
+      this.db.prepare('DELETE FROM meta WHERE key = ?').run('help:' + uuid);
+    });
   }
 
   setCell(uuid: string, row: number, col: number, value: string) {

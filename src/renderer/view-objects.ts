@@ -4,12 +4,14 @@ import { excelPosition, layoutFields } from '../domain/schema-ops.js';
 import { canonical, dateKey, kindOf, numberValue, stepStatus, validValue } from '../domain/values.js';
 import { pt, reload, run, state, status } from './context.js';
 import { atField, button, field, h, pill, select, table } from './dom.js';
-import { tip, tipped } from './help.js';
+import { delegationPanel, returnPanel } from './view-delegate.js';
+import { fieldTip, tip, tipped } from './help.js';
 
 let selected = 0;
 let query = '';
 let filter = '';
 let lastProject = '';
+const marked = new Set<number>();
 const STATES = ['', 'Abgeschlossen', 'In Bearbeitung', 'Blockiert', 'Offen'];
 
 export function dashboardView(root: HTMLElement) {
@@ -29,17 +31,29 @@ export function dashboardView(root: HTMLElement) {
 
 export function objectsView(root: HTMLElement) {
   const open = state.open!, { data } = open;
-  if (lastProject !== open.uuid) { selected = 0; query = ''; filter = ''; lastProject = open.uuid; }
+  if (lastProject !== open.uuid) { selected = 0; query = ''; filter = ''; marked.clear(); lastProject = open.uuid; }
   const search = h('input', { type: 'search', id: 'search', value: query });
   const states = select(STATES.map((s) => [s, s || 'Alle Status']), filter);
-  const list = h('div'), detail = h('section', { 'aria-label': 'Objektdetails' });
+  const list = h('div'), delegation = h('div'), detail = h('section', { 'aria-label': 'Objektdetails' });
   const draw = () => {
     query = search.value;
     filter = states.value;
     const rows = data.rows.map((r, i) => ({ r, i, m: metrics(data, r) }))
       .filter(({ r, m }) => (!query || r.join(' ').toLowerCase().includes(query.toLowerCase())) && (!filter || m.status === filter));
     list.replaceChildren(h('p', { role: 'status' }, `${rows.length} von ${data.rows.length} Objekten` + (rows.length > 300 ? ' (erste 300 angezeigt, bitte suchen)' : '')),
-      table(['Objekt', 'Fortschritt', 'Status'], rows.slice(0, 300).map(({ r, i, m }) => [
+      h('div', { className: 'toolbar' },
+        button('Alle angezeigten auswählen', () => { rows.forEach(({ i }) => marked.add(i)); draw(); }),
+        button('Auswahl aufheben', () => { marked.clear(); draw(); }),
+        button('Ausgewählte delegieren (' + marked.size + ') …', () => delegationPanel(delegation, [...marked].sort((a, b) => a - b)), { disabled: !marked.size, id: 'delegate' }),
+        button('Delegation zurücklesen …', () => returnPanel(delegation)),
+        tip('delegate')),
+      table(['Wahl', 'Objekt', 'Fortschritt', 'Status'], rows.slice(0, 300).map(({ r, i, m }) => [
+        h('input', { type: 'checkbox', checked: marked.has(i), 'aria-label': (r[data.id] ?? '') + ' zum Delegieren auswählen', onchange: (e: Event) => {
+          if ((e.target as HTMLInputElement).checked) marked.add(i); else marked.delete(i);
+          const go = document.getElementById('delegate') as HTMLButtonElement;
+          go.disabled = !marked.size;
+          go.textContent = 'Ausgewählte delegieren (' + marked.size + ') …';
+        } }),
         button(r[data.label] || r[data.id]!, () => { selected = i; draw(); drawDetail(); }, { 'aria-pressed': String(i === selected) }), m.progress + ' %', pill(m.status)]), 'Objektliste'));
   };
   const drawDetail = () => {
@@ -97,7 +111,7 @@ export function objectsView(root: HTMLElement) {
         if (kind !== 'status' && value && !validValue(kind, value)) notes.push(h('div', { className: 'error' }, 'Importierter Wert: ' + value + ' – bitte korrigieren.'));
       }
       groups.get(group)!.append(h('div', { className: item.width === 'wide' ? 'wide' : '' },
-        h('label', { className: 'field', htmlFor: id }, data.headers[col]!), input, error, ...notes.filter(Boolean) as Node[],
+        h('div', { className: 'labelled' }, h('label', { className: 'field', htmlFor: id }, data.headers[col]!), fieldTip(data, col)), input, error, ...notes.filter(Boolean) as Node[],
         h('small', { className: 'muted' }, 'Excel ' + excelPosition(data, col))));
       input.style.width = '100%';
     }
@@ -113,7 +127,8 @@ export function objectsView(root: HTMLElement) {
     })) status('✓ Objekt angelegt');
   };
   root.append(h('section', {}, h('div', { className: 'toolbar' }, field('Objekt suchen', search), field('Statusfilter', states),
-    tipped('Neue Objekt-ID', newId, 'objectid'), tipped('Anzeigename', newLabel, 'label'), button('+ Objekt', add))), list, detail);
+    tipped('Neue Objekt-ID', newId, 'objectid'), tipped('Anzeigename', newLabel, 'label'), button('+ Objekt', add))),
+    data.help?.intro ? h('details', {}, h('summary', {}, 'Über dieses Projekt'), h('p', { className: 'pre' }, data.help.intro)) : '', delegation, list, detail);
   draw();
   drawDetail();
 }

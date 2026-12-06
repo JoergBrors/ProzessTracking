@@ -16,6 +16,11 @@ Ausschließlich fiktive Daten verwenden.
 - [ ] Abmelden mit offener App, danach Sicherungsstand prüfen
 - [ ] Realistische, anonymisierte NE4-Excel-Liste importieren, bearbeiten, exportieren, in Excel öffnen
 
+## Hilfe und Delegation
+- [ ] Eine Kollegin ohne Vorwissen bearbeitet die Einführung; unklare Texte notieren
+- [ ] Hilfekapitel und Handbuch-PDF fachlich gegenlesen
+- [ ] Delegationsdatei an einem zweiten Rechner (auch Excel für Mac / Web) ausfüllen und zurücklesen
+
 ## OneDrive
 - [ ] Zielordner einrichten, mehrere Änderungen, Versionshistorie im Web ansehen
 - [ ] Projekt umbenennen: Dateinamen und Historie bleiben
