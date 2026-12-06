@@ -1,0 +1,29 @@
+# Read-only: shows the certification status of the Store submissions in the job summary. Changes nothing.
+# Start manually from a tag ref v* (the environment microsoft-store-production allows only those); approval is required every time.
+name: Microsoft Store (certification status)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: store
+  cancel-in-progress: false
+jobs:
+  status:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: microsoft-store-production
+    timeout-minutes: 10
+    env:
+      STORE_PRODUCT_ID: ${{ vars.STORE_PRODUCT_ID }}
+      AZURE_AD_TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+      AZURE_AD_APPLICATION_CLIENT_ID: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+      AZURE_AD_APPLICATION_SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - run: node scripts/store/status.mjs

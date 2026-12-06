@@ -42,6 +42,7 @@ Der Job `store` ruft mit dem Store Developer CLI (`msstore` v0.4.4, Aktion `micr
 - `scripts/store/preflight.mjs` liest per REST Anwendung, veröffentlichte und offene Einreichung und entscheidet `proceed | blocked | decide | failed` (ADR 0017). Laufende Zertifizierung ist **blockiert, nicht fehlgeschlagen**; `SalesUnsupportedWarning` ist nicht fatal; `TargetPublishMode` muss Manual sein; Märkte mit `NotAvailable` werden nur aufgelistet.
 - Der Einreichungsjob liegt in `store-submit.yml` (wiederverwendbar). `store.yml` (Tag) und `store-deploy.yml` (manuell: Lauf-ID und Commit angeben) rufen ihn auf, beide in der unveränderten Umgebung mit Freigabe.
 - `store-deploy.yml` baut nichts neu: Es lädt `store-upload` des früheren Laufs und prüft Commit und SHA-256 gegen `manifest.json`. Start von einem Tag `v*`, der diese Datei enthält.
+- `store-status.yml` (manuell, nur lesen): zeigt den Zertifizierungsstatus der veröffentlichten und der offenen Einreichung in der Job-Zusammenfassung. Gleiche Umgebung und Freigabe wie oben, deshalb nur von einem Tag `v*` startbar, der die Datei enthält (der Tag `v0.9.1` enthält sie noch nicht).
 - Ursachenanalyse zu Exit-Code 127: `docs/store-rca-exit-127.md`. Der Statusabschnitt oben (Produkt nicht gefunden) ist überholt: Anmeldung und `apps get` funktionierten im 2. Versuch.
 - Nicht geprüft: REST-Lesen gegen den echten Store, Hochladen eines `.msixupload`, das erneute Deployment (kein Lauf bisher).
 

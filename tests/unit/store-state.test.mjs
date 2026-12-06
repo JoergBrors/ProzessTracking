@@ -95,3 +95,12 @@ test('Workflows: Umgebung bleibt, Einreichung nur bei Freigabe-Variable und Pref
   const deploy = wf('store-deploy.yml');
   assert.match(deploy, /expected_sha/); assert.match(deploy, /store-submit\.yml/); assert.doesNotMatch(deploy, /\n\s+environment:/, 'approval comes from the called job');
 });
+
+test('Status: Zertifizierung wird verständlich beschrieben; der Status-Workflow ist rein lesend', async () => {
+  const { describe } = await import('../../scripts/store/status.mjs');
+  const text = describe(sub('Certification', { id: '2' }), 'Offene Einreichung');
+  assert.match(text, /Certification \(in Bearbeitung\)/); assert.match(text, /nicht fatal/);
+  assert.equal(describe(null, 'X'), 'X: keine');
+  const wf = readFileSync(new URL('../../.github/workflows/store-status.yml', import.meta.url), 'utf8');
+  assert.match(wf, /environment: microsoft-store-production/); assert.doesNotMatch(wf, /msstore|publish|git push|git tag/);
+});
