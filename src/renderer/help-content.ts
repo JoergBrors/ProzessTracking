@@ -1,5 +1,6 @@
 // The single source of all user help: in-app view, tooltips, guided tour, HTML and PDF manual.
-// Pure data without imports, so that the manual generator can load it too.
+// Pure data (only the list of views is imported), so that the manual generator can load it too.
+import { VIEW_DEFS, viewIndex } from '../domain/views.js';
 
 export interface Shot { file: string; alt: string; caption: string; marks: string[] }
 export interface Chapter {
@@ -417,17 +418,17 @@ export type TipKey = keyof typeof TIPS;
 
 /** Guided introduction. `view` is the index in the main navigation. */
 export const TOUR: { title: string; text: string; view: number; chapter: string }[] = [
-  { title: 'Demoprojekt auswählen', view: 0, chapter: 'start', text: 'Die Einführung hat das Projekt „Einführung (Demo)“ angelegt. Ihre eigenen Projekte werden nicht verändert.' },
-  { title: 'Excel-Datei importieren', view: 0, chapter: 'import', text: 'Wählen Sie „Übungsimport“. Blatt „Ausbauliste“, Kopfzeile 3, Unterkopfzeile 4, erste Datenzeile 6.' },
-  { title: 'Prozessspalten definieren', view: 0, chapter: 'import', text: 'Haken Sie „GEE liegt vor“, „Begehung“ und „Montage“ als Prozessschritte an und importieren Sie. Es entsteht ein neues Übungsprojekt.' },
-  { title: 'Eine Prozessregel erstellen', view: 3, chapter: 'template', text: 'Öffnen Sie bei „Montage“ die Vorgänger, haken Sie „Begehung“ an und speichern Sie die Regeln.' },
-  { title: 'Eingabelayout anpassen', view: 4, chapter: 'layout', text: 'Verschieben Sie ein Feld mit den Pfeilen oder vergeben Sie eine Gruppe.' },
-  { title: 'Objekt bearbeiten', view: 2, chapter: 'objects', text: 'Wählen Sie ein Objekt und setzen Sie „Begehung“ auf „Erledigt“.' },
-  { title: 'Dashboard verstehen', view: 1, chapter: 'dashboard', text: 'Sehen Sie, wie viele Objekte abgeschlossen und blockiert sind.' },
-  { title: 'Excel exportieren', view: 11, chapter: 'share', text: 'Mit „Excel exportieren …“ speichern Sie die Werte in eine neue Datei.' },
-  { title: 'Sichern und wiederherstellen', view: 11, chapter: 'restore', text: 'Wählen Sie „Jetzt sichern“, dann „Prüfen“ und „Als unabhängige Kopie importieren“.' },
+  { title: 'Demoprojekt auswählen', view: viewIndex('projects'), chapter: 'start', text: 'Die Einführung hat das Projekt „Einführung (Demo)“ angelegt. Ihre eigenen Projekte werden nicht verändert.' },
+  { title: 'Excel-Datei importieren', view: viewIndex('projects'), chapter: 'import', text: 'Wählen Sie „Übungsimport“. Blatt „Ausbauliste“, Kopfzeile 3, Unterkopfzeile 4, erste Datenzeile 6.' },
+  { title: 'Prozessspalten definieren', view: viewIndex('projects'), chapter: 'import', text: 'Haken Sie „GEE liegt vor“, „Begehung“ und „Montage“ als Prozessschritte an und importieren Sie. Es entsteht ein neues Übungsprojekt.' },
+  { title: 'Eine Prozessregel erstellen', view: viewIndex('template'), chapter: 'template', text: 'Öffnen Sie bei „Montage“ die Vorgänger, haken Sie „Begehung“ an und speichern Sie die Regeln.' },
+  { title: 'Eingabelayout anpassen', view: viewIndex('layout'), chapter: 'layout', text: 'Verschieben Sie ein Feld mit den Pfeilen oder vergeben Sie eine Gruppe.' },
+  { title: 'Objekt bearbeiten', view: viewIndex('objects'), chapter: 'objects', text: 'Wählen Sie ein Objekt und setzen Sie „Begehung“ auf „Erledigt“.' },
+  { title: 'Dashboard verstehen', view: viewIndex('dashboard'), chapter: 'dashboard', text: 'Sehen Sie, wie viele Objekte abgeschlossen und blockiert sind.' },
+  { title: 'Excel exportieren', view: viewIndex('backups'), chapter: 'share', text: 'Mit „Excel exportieren …“ speichern Sie die Werte in eine neue Datei.' },
+  { title: 'Sichern und wiederherstellen', view: viewIndex('backups'), chapter: 'restore', text: 'Wählen Sie „Jetzt sichern“, dann „Prüfen“ und „Als unabhängige Kopie importieren“.' },
 ];
 export const TOUR_PROJECT = 'Einführung (Demo)';
 
 /** Which chapter F1 opens, by view index. */
-export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'dependencies', 'layout', 'fields', 'structure', 'schedule', 'agile', 'reports', 'portfolio', 'restore', 'settings', 'start'];
+export const VIEW_CHAPTER: string[] = VIEW_DEFS.map((v) => v.chapter);

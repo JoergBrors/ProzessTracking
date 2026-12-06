@@ -1,4 +1,5 @@
 import { STATUS, type ProjectData } from '../domain/model.js';
+import { viewIndex } from '../domain/views.js';
 import { metrics, missingReasons, overdueSteps, canChange, satisfied, violations } from '../domain/rules.js';
 import { excelPosition, layoutFields } from '../domain/schema-ops.js';
 import { canonical, dateKey, kindOf, numberValue, stepStatus, validValue } from '../domain/values.js';
@@ -51,7 +52,7 @@ function loadMode(uuid: string, data: ProjectData): 'form' | 'table' | 'cards' {
   return ownMode(uuid) ?? (narrow() && data.entry?.narrowCards !== false ? 'cards' : data.entry?.mode ?? 'form');
 }
 // Resizing the window may change the view, but never against the user's own choice.
-window.matchMedia('(max-width: 760px)').addEventListener('change', () => { if (state.open && state.view === 2 && !ownMode(state.open.uuid)) void state.render(); });
+window.matchMedia('(max-width: 760px)').addEventListener('change', () => { if (state.open && state.view === viewIndex('objects') && !ownMode(state.open.uuid)) void state.render(); });
 function loadColumns(uuid: string, data: ProjectData, current: 'form' | 'table' | 'cards'): Set<string> {
   try { const v = JSON.parse(localStorage.getItem(columnsKey(uuid)) ?? 'null'); if (Array.isArray(v)) return new Set(v.filter((x) => typeof x === 'string')); } catch { /* default */ }
   return new Set(['id', 'name', 'progress', 'status', ...defaultColumns(data, current).map((c) => 'c' + c)]);

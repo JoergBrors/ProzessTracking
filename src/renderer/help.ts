@@ -1,11 +1,12 @@
 // In-app help: tooltips, the help view and the guided introduction.
 import { fieldGuide } from '../domain/guide.js';
+import { viewIndex } from '../domain/views.js';
 import type { ProjectData } from '../domain/model.js';
 import { openProject, pt, run, state } from './context.js';
 import { button, field, h } from './dom.js';
 import { CHAPTERS, FAQ, QUICKSTART, TIPS, TOUR, TOUR_PROJECT, type Chapter, type TipKey } from './help-content.js';
 
-export const HELP_VIEW = 13;
+export const HELP_VIEW = viewIndex('help');
 let chapter = 'start';
 let query = '';
 

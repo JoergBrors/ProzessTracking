@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { VIEW_DEFS, viewIndex } from '../../dist/domain/views.js';
 import { CHAPTERS, FAQ, QUICKSTART, TIPS, TOUR, VIEW_CHAPTER } from '../../dist/renderer/help-content.js';
 
 const root = new URL('../../', import.meta.url);
@@ -28,11 +29,10 @@ test('jeder in der Hilfe genannte Knopf- und Feldname kommt in der Anwendung vor
 
 test('jede Ansicht hat ein Kapitel, jedes Kapitel ein vorhandenes Bild mit Beschreibung', () => {
   const ids = new Set(CHAPTERS.map((c) => c.id));
-  const app = read('src/renderer/app.ts');
-  const from = app.indexOf('const VIEWS');
-  // One entry per view: ['Title', function, needsProject].
-  const views = app.slice(from, app.indexOf('];', app.indexOf('= [', from))).match(/View, (true|false)]/g);
-  assert.equal(VIEW_CHAPTER.length, views.length, 'neue Ansicht ohne Hilfekapitel');
+  assert.equal(VIEW_CHAPTER.length, VIEW_DEFS.length, 'neue Ansicht ohne Hilfekapitel');
+  assert.equal(new Set(VIEW_DEFS.map((v) => v.id)).size, VIEW_DEFS.length);
+  assert.equal(viewIndex('help'), VIEW_DEFS.length - 1, 'Hilfe ist die letzte Ansicht');
+  for (const step of TOUR) assert.ok(step.view >= 0 && step.view < VIEW_DEFS.length, step.title);
   for (const id of [...VIEW_CHAPTER, ...TOUR.map((s) => s.chapter), ...Object.values(TIPS).map((t) => t[2])]) assert.ok(ids.has(id), id);
   for (const chapter of CHAPTERS) {
     assert.ok(chapter.shots.length, chapter.id);

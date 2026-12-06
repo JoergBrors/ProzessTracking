@@ -1,4 +1,5 @@
 import { KINDS, OPS, type Gate, type Kind, type Op, type Step } from '../domain/model.js';
+import { viewIndex } from '../domain/views.js';
 import { excelPosition, layoutFields } from '../domain/schema-ops.js';
 import { validate } from '../domain/validate.js';
 import { kindOf } from '../domain/values.js';
@@ -93,7 +94,7 @@ export function templateView(root: HTMLElement) {
 
 /** Opens the template view with the help texts unfolded. */
 export async function editExplanations() {
-  state.view = 3;
+  state.view = viewIndex('template');
   await state.render();
   const details = document.querySelector<HTMLDetailsElement>('#explanations details')!;
   details.open = true;

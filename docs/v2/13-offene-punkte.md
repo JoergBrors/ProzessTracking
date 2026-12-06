@@ -40,7 +40,7 @@ Gestapelt; gemergt werden darf nur von unten nach oben und nur auf Freigabe.
 Aus der Beschreibung von #5 ist **nicht** umgesetzt: Portfolio-/Teilprojekt-Ebenen als eigene Objekte (nur Themenblöcke im Projekt), Ressourcen, Kalender je Team, Methode „Scrum“ mit Rollen (Product Owner, Scrum Master), Konfiguration der Adressaten-Rollen (Lenkungskreis, QM/Security, Lieferanten/Kunden als Voreinstellungen), Delegation mit Auswahl nach Team/Sprint/Teilprojekt und Profilen, vollständige Wiederherstellung **allein aus XLSX** (Punkt 4 des Epics; heute nur teilweise, siehe C), Designer für Regeln (Prozessregeln bleiben in „Prozessvorlage“) und Vorlagen, automatische Master-XLSX nach Änderungen, Mehrbenutzerbetrieb (bewusst ausgeschlossen).
 
 ## 5. Technische Schulden und Beobachtungen
-- Die Nummern der Ansichten sind fest verdrahtet (Menü, Tour, Hilfe, Tests) und verschieben sich bei jeder neuen Ansicht; zentralisieren wäre sinnvoll. Ein solcher Fehler war schon aufgetreten (Menü „Hilfe & Anleitung“, in Phase H behoben).
+- Die Nummern der Ansichten sind zentral: `src/domain/views.ts` (`VIEW_DEFS`, `viewIndex`) liefert Reihenfolge, Namen, Hilfekapitel und Projektpflicht für Navigation, Menü, Tour, Hilfe und Seitenwechsel. Nur die e2e-Tests führen ihre Listen der Ansichtsnamen bewusst unabhängig weiter (`features.spec.cjs`, `windows-ui.spec.cjs`).
 - Die Navigation hat 14 Einträge; Tastenkürzel `Strg+10` und höher sind nicht verlässlich.
 - Mehrere e2e-Tests waren sporadisch unzuverlässig (Dialog-Ereignis, Messen vor dem Zeichnen); zwei wurden gehärtet, die Ursache des Dialog-Verhaltens ist nicht belegt. Andere Tests nutzen noch dieselbe Dialog-Technik.
 - `Repository.replace()` schreibt weiter das ganze Projekt neu; nur `setCell` ändert gezielt.
@@ -52,4 +52,4 @@ Aus der Beschreibung von #5 ist **nicht** umgesetzt: Portfolio-/Teilprojekt-Eben
 2. Excel-Prüfung mit echtem Excel (Mastervorlage, Delegation, Bericht) durch Sie oder eine Testperson; daraus Importgrenzen dokumentieren.
 3. Erledigt (Commits dcc1740, 646686d auf `feature/v2-phase-h`): Phase-F-Kalender in den Blättern `Planung` und `Feiertage`; Profil-IDs bleiben über die optionale Spalte `ID` im Blatt `Adressaten` erhalten (ältere Dateien ohne sie gelten weiter); übersprungene Profile werden beim Import benannt. Die Profile selbst standen seit Phase H in der Mastervorlage.
 4. Neue Ansichten mit Screenreader und eigener axe-Prüfung testen.
-5. Ansichten-Nummern zentralisieren.
+5. Erledigt: Ansichten-Nummern zentralisiert.

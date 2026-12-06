@@ -1,4 +1,5 @@
 import { openProject, pt, reload, run, state, status } from './context.js';
+import { viewIndex } from '../domain/views.js';
 import { atField, button, field, h } from './dom.js';
 import { startTour, tip } from './help.js';
 import { TOUR_PROJECT } from './help-content.js';
@@ -32,7 +33,7 @@ async function switchTo(uuid: string) {
   });
   await run(async () => {
     await openProject(uuid);
-    state.view = 2;
+    state.view = viewIndex('objects');
     await state.render();
   }, 'Projekt geöffnet');
 }

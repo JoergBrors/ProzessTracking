@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, utilityProcess, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
+import { VIEW_DEFS, viewIndex } from '../domain/views.js';
 import { mkdirSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -173,7 +174,7 @@ if (process.platform === 'win32') app.setAppUserModelId('app.prozesstracking.Pro
 
 function buildMenu() {
   const send = (command: string) => () => window?.webContents.send('pt:command', command);
-  const views = ['Projekte', 'Dashboard', 'Objekte', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Portfolio', 'Sicherungen', 'Einstellungen'];
+  const views = VIEW_DEFS.filter((v) => v.id !== 'help').map((v) => v.label);
   const about: MenuItemConstructorOptions = process.platform === 'darwin'
     ? { label: 'Über ProzessTracking', role: 'about' }
     : { label: 'Über ProzessTracking', click: () => { void dialog.showMessageBox(window!, { type: 'info', title: 'Über ProzessTracking', message: 'ProzessTracking', detail: aboutText(), buttons: ['OK'], noLink: true }); } };
@@ -191,7 +192,7 @@ function buildMenu() {
     ] },
     { label: 'Hilfe', role: 'help', submenu: [
       { label: 'Hilfe zu dieser Ansicht', accelerator: 'F1', click: send('help') },
-      { label: 'Hilfe & Anleitung', click: send('view:' + views.length) },
+      { label: 'Hilfe & Anleitung', click: send('view:' + viewIndex('help')) },
       { label: 'Einführung starten', click: send('tour') },
       ...(process.platform === 'darwin' ? [] : [{ type: 'separator' as const }, about]),
     ] },
