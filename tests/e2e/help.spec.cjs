@@ -514,6 +514,9 @@ test('Objektliste: die Zeilenhöhe passt sich an, wenn sich die Schriftgröße �
   await page.getByLabel('Sichtbare Zeilen').fill('3');
   const list = page.getByRole('region', { name: 'Objektliste' });
   const box = () => list.evaluate((e) => Math.round(e.getBoundingClientRect().height));
+  const visibleRows = () => list.evaluate((e) => { const t = e.querySelector('tbody tr').getBoundingClientRect().height, h = e.querySelector('thead').getBoundingClientRect().height; return (e.getBoundingClientRect().height - h) / t; });
+  // The list shrinks to three rows only after the input was processed: measure the start height after that (slow runners).
+  await expect.poll(visibleRows).toBeLessThan(3.3);
   const small = await box();
   // The font scale changes the row height without redrawing the list.
   await page.evaluate(() => { document.documentElement.dataset.scale = '150'; });
