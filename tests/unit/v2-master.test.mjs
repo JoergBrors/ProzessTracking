@@ -203,3 +203,32 @@ test('Mastervorlage: Profil-IDs bleiben erhalten; Dateien ohne ID-Spalte und üb
   assert.deepEqual(skippedProfiles(mixed), ['Fremd']);
   assert.deepEqual(service.repo.data(service.importMaster('', mixed)).rel.audiences.map((a) => [a.id, a.name]), [['A1', 'Ok']]);
 });
+
+// F04: the full number-range state survives the master workbook, so that no number is issued twice after a restore.
+test('Mastervorlage: Nummernkreis-Zustand (Name, Jahr, Reservierungen, verbrauchte und geschlossene Nummern) geht verlustfrei hin und zurück', async (t) => {
+  const service = new AppService(tempDir());
+  t.after(() => { try { service.close(); } catch { /* closed */ } });
+  const uuid = service.createExample('b');
+  const modes = service.repo.data(uuid).headers.map((h) => (h === 'Straße' ? 'write' : 'read'));
+  const out = join(tempDir(), 'r.xlsx');
+  service.exportDelegation(uuid, out, [0], modes, { count: 5, delegation: 'Team Nord' });
+  service.exportDelegation(uuid, out, [0], modes, { count: 3, delegation: 'Team Süd' });
+  const data = service.repo.data(uuid);
+  const counter = data.defs.counters[0];
+  const customised = { ...counter, name: 'Objektnummern', year: 2026, reservations: [
+    { ...counter.reservations[0], used: [51, 53], year: 2026, closed: true }, { ...counter.reservations[1], year: 2026 }] };
+  service.setDefinitions(uuid, service.repo.info(uuid).revision, { ...data.defs, counters: [customised] });
+  const sheets = masterSheets(service.repo.data(uuid), { id: uuid, name: 'Nummern', revision: 1 });
+  assert.deepEqual(checkMaster(sheets).filter((f) => f.severity === 'error'), []);
+  const copy = service.repo.data(service.importMaster('', sheets)).defs.counters[0];
+  assert.deepEqual(copy, customised);
+  // the restored counter does not issue a used or reserved number again
+  const copyId = service.overview().projects.find((p) => p.uuid !== uuid).uuid;
+  service.addObject(copyId, service.repo.info(copyId).revision, '', 'Neu');
+  const rows = service.repo.data(copyId).rows;
+  assert.equal(rows[rows.length - 1][0], 'NE4-059');
+  // broken state is refused by the contract
+  const bad = { ...sheets, 'Nummernkreis-Zustand': [...sheets['Nummernkreis-Zustand'], ['unbekannt', '', 'x', '', '', '', ''], [counter.id, 'Team Nord', '', '', '', '999', '']] };
+  const codes = checkMaster(bad).map((f) => f.code);
+  assert.ok(codes.includes('state-counter') && codes.includes('state-used'));
+});

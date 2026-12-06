@@ -1,0 +1,45 @@
+# V2-Abschluss: Implementierungsstatus und persistente Aufgabenliste
+
+Quelle: `docs/v2/14-chatgptprompt.md` (Master-Auftrag) plus Erweiterung „IT-Management-Demoprojekte“ (Nachtrag vom 07.12.2026, unten als D-Punkte). Branch: `feature/v2-completion` (auf `feature/v2-phase-h`). Diese Liste wird mit jedem Arbeitspaket fortgeschrieben; **nichts darin gilt als erledigt, was nicht in der Spalte Nachweis belegt ist.**
+
+Status: ✔ umgesetzt und getestet · ◐ teilweise · ○ offen
+
+## Phase I – Datenintegrität
+| ID | Aufgabe | Status | Nachweis |
+|---|---|---|---|
+| I-F01 | Vertrauenswürdige Delegationsbaseline | ✔ | `17-review-findings.md` |
+| I-F02 | Zentrale Validierungspipeline | ◐ | nur Rückimport-Pfad |
+| I-F03 | Reservierungsprüfung | ✔ | |
+| I-F04 | Nummernkreis-Roundtrip | ✔ | |
+| I-F05 | Typisierte Excel-Zellen | ○ | |
+| I-F06 | Exakte Feldzuordnung (Anzeigename, Layout, Hilfetexte, Tabellenansicht) im Master | ○ | |
+| I-F07 | Atomare Reservierung/Dateierstellung, Fehlerinjektionstests | ◐ | |
+
+## Phasen J bis P (Auftrag Teil D bis Q)
+| Phase | Inhalt | Status |
+|---|---|---|
+| J | Vollständiger Excel-Roundtrip, automatischer Master-Export, Merge, Full-Roundtrip-Test (Abschnitt 19) | ○ (Kalender, Profile, Nummernkreis-Zustand sind drin; Gates, Hilfetexte, Layout, Historie, Delegationen nicht) |
+| K | Native Excel-Funktionen (Dropdowns, Regex-Formeln, Kompatibilitätsprofile) | ○ |
+| L | Delegationsmanagement (Profile, Cockpit, Fristen, Widerruf) | ○ |
+| M | PSP-Grafik, Netzplan, Gantt, Baseline, Ist-Termine, Neuplanung | ○ |
+| N | Scrum-Vollausbau (Story Points, Burndown), Kanban-Kennzahlen, mehrere Boards, Hybrid | ○ |
+| O | Ressourcen, Budget/Kosten, Risikomatrix, Programme, Vorlagenmanager | ○ |
+| P | UI-Konsolidierung (gruppierte Navigation), Performance, Plattform- und Excel-Praxistests, Abnahmebericht | ◐ (View-IDs zentral, axe für V2-Ansichten) |
+
+## Erweiterung D: Demo-Katalog (neu, nicht begonnen)
+| ID | Aufgabe | Status |
+|---|---|---|
+| D-01 | Zentraler Katalog in der App (Filter nach Branche/Methode, Vorschau, Kopie, leere Vorlage, Master-Export, Zurücksetzen, getrennt von Produktivdaten) | ○ |
+| D-02 | Zwölf Demos: Kundenportal (Scrum), SAP-Migration (Wasserfall), M365 (Hybrid), Cloud-Migration, ITSM/ITIL (Kanban), Cybersecurity (Stage-Gates), Rechenzentrum (kritischer Pfad), Release-Management (Scrumban), Digitalisierungsprogramm, IT-Portfolio, NE4-Glasfaser, Bauprojekt | ○ |
+| D-03 | Je Demo 30–150 synthetische Arbeitspakete, Felder, Listen, Regex, Nummernkreise, Formeln, Abhängigkeiten, Meilensteine, Risiken, Profile | ○ |
+| D-04 | Je Demo Master-Excel, leere Vorlage, Delegations- und Rückläuferdateien, Konfliktbeispiele, Berichte | ○ |
+| D-05 | Geführte Anleitung je Demo | ○ |
+| D-06 | Alle Demos als automatisierte Regression (Wiederherstellung aus Excel, Regeln, Delegation, Ansichten) | ○ |
+
+Viele dieser Punkte setzen Funktionen voraus, die selbst noch offen sind (Baseline-/Ist-Termine, Ressourcen, Budget, Story Points, Delegationsprofile). Die Demos sollten deshalb **nach** den jeweiligen Fachfunktionen entstehen; vorher wären sie Datenhüllen ohne die geforderten Inhalte.
+
+## Nächste Schritte (Reihenfolge)
+1. I-F05, I-F06, I-F07, I-F02 abschließen.
+2. Phase J (Full-Roundtrip-Test zuerst schreiben, Lücken daraus schließen).
+3. K, L, M, N, O in dieser Reihenfolge.
+4. D-Punkte, dann P.

@@ -48,7 +48,10 @@ function sheet(rows: Cell[][], widths: number[], extra: { freeze?: boolean; vali
 /** Numbers reserved for this delegation: new objects may be entered under these ids. */
 export interface Reserved { delegation: string; counter: string; ids: string[] }
 
-export function delegationWorkbook(data: ProjectData, project: { uuid: string; name: string }, rowIndices: number[], modes: Mode[], today: string, reserved?: Reserved): Buffer {
+/** The workbook and what it contains: the service stores the content as the trusted baseline of this delegation. */
+export interface Handout { file: Buffer; objects: string[]; columns: string[]; values: string[][] }
+
+export function delegationWorkbook(data: ProjectData, project: { uuid: string; name: string }, rowIndices: number[], modes: Mode[], today: string, issuedId: string, reserved?: Reserved): Handout {
   const projectName = project.name;
   if (!rowIndices.length || rowIndices.some((i) => !Number.isInteger(i) || !data.rows[i])) throw Error('Bitte mindestens ein Objekt auswählen.');
   if (modes.length !== data.headers.length || modes.some((m) => !['omit', 'read', 'write'].includes(m))) throw Error('Ungültige Feldauswahl.');
@@ -93,7 +96,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
   // What was handed out, so that the return can be compared against it.
   const writable = guides.filter((g) => g.mode === 'write');
   const origin: Cell[][] = [
-    [cell(MARKER), cell('1')],
+    [cell(MARKER), cell('1'), cell(issuedId)],
     [cell('Projekt'), cell(project.uuid), ...(reserved ? [cell(reserved.delegation), cell(reserved.counter)] : [])],
     [cell('Felder'), ...writable.map((g) => cell(g.guide.name))],
     ...rowIndices.map((r) => [cell(data.rows[r]![data.id]!), ...writable.map((g) => cell(data.rows[r]![g.col]!))]),
@@ -114,5 +117,8 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     'xl/styles.xml': STYLES,
   };
   sheets.forEach((s, i) => (files[`xl/worksheets/sheet${i + 1}.xml`] = s.xml));
-  return zip(files);
+  return {
+    file: zip(files), objects: rowIndices.map((r) => data.rows[r]![data.id]!), columns: writable.map((g) => g.guide.name),
+    values: rowIndices.map((r) => writable.map((g) => data.rows[r]![g.col]!)),
+  };
 }

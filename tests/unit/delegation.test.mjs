@@ -44,8 +44,10 @@ test('eigene Erklärungen bleiben bei Sicherung, Kopie, Weitergabe und Wiederher
 // Demo columns: 0 ID, 3 Freigabe, 4 Begehung, 5 Planung, 6 Montage. Object NE4-002 (row 1) is completely open.
 function returned(service, uuid, columns, changes) {
   const data = service.open(uuid).data;
+  const modes = data.headers.map((h) => (columns.includes(h) ? 'write' : 'read'));
+  const { id } = service.exportDelegation(uuid, join(tempDir(), 'h.xlsx'), [1], modes);
   const original = [['NE4-002', ...columns.map((c) => data.rows[1][data.headers.indexOf(c)])]];
-  return { project: uuid, columns, original, entry: [['NE4-002', ...columns.map((c, i) => changes[c] ?? original[0][i + 1])]] };
+  return { project: uuid, delegation: id, columns, original, entry: [['NE4-002', ...columns.map((c, i) => changes[c] ?? original[0][i + 1])]] };
 }
 
 test('Rückimport: Vorgänger aus derselben Datei, Regelverstoß, Konflikt und unverändert', async (t) => {
@@ -118,7 +120,7 @@ test('reservierte Nummern: Export reserviert, Rückgabe legt neue Objekte an, Fr
   assert.throws(() => service.exportDelegation(b, out, [0], modes, { count: 3, delegation: '' }), /Namen/);
   assert.throws(() => service.exportDelegation(b, out, [0], modes, { count: 501, delegation: 'X' }), /1 bis 500/);
   const rev = revision(service, b);
-  service.exportDelegation(b, out, [0, 1], modes, { count: 3, delegation: 'Team Nord' });
+  const issued = service.exportDelegation(b, out, [0, 1], modes, { count: 3, delegation: 'Team Nord' }).id;
   assert.equal(revision(service, b), rev + 1, 'a reservation changes the project');
   const file = readFileSync(out).toString('utf8');
   for (const id of ['NE4-051', 'NE4-052', 'NE4-053']) assert.ok(file.includes(id), id);
@@ -130,7 +132,7 @@ test('reservierte Nummern: Export reserviert, Rückgabe legt neue Objekte an, Fr
   const columns = ['Straße', 'Wohneinheiten'];
   const row = (id) => [id, ...columns.map((c) => data().rows[Number(id.slice(4)) - 1][data().headers.indexOf(c)])];
   const back = {
-    project: b, columns, reservation: { delegation: 'Team Nord', counter: 'objekt' },
+    project: b, delegation: issued, columns, reservation: { delegation: 'Team Nord', counter: 'objekt' },
     original: [row('NE4-001'), row('NE4-002')],
     entry: [row('NE4-001'), row('NE4-002'), ['NE4-051', 'Neue Straße', '7'], ['NE4-052', '', ''], ['NE4-053', 'Zweite', 'abc'], ['NE4-077', 'Fremd', '3']],
   };
@@ -155,4 +157,65 @@ test('reservierte Nummern: Export reserviert, Rückgabe legt neue Objekte an, Fr
   // The main counter keeps skipping the reserved block.
   service.addObject(b, revision(service, b), '', 'Neu');
   assert.equal(data().rows[51][0], 'NE4-054');
+});
+
+// F01: the returned file is never the authority about what was handed out.
+test('Manipulation: Ausgangswerte, Spalten, Objekte und Reservierung aus der Datei erweitern den Umfang nicht', async (t) => {
+  const service = setup(t);
+  const a = service.createDemo('A');
+  const back = returned(service, a, ['Ort'], { Ort: 'Neu' });
+  const rows = () => service.open(a).data.rows;
+  // 1. unknown or missing delegation id
+  assert.throws(() => service.previewDelegation(a, { ...back, delegation: '' }), /nicht ausgegeben/);
+  assert.throws(() => service.previewDelegation(a, { ...back, delegation: 'erfunden' }), /nicht ausgegeben/);
+  // 2. forged handed-out value: the entered value is still compared with the stored baseline
+  const forged = { ...back, original: [['NE4-002', 'Neu']], entry: [['NE4-002', 'Neu']] };
+  assert.equal(service.previewDelegation(a, forged).filter((c) => c.state === 'apply').length, 1);
+  // 3. an extra column claimed as editable is ignored; a baseline column that was removed is refused
+  const wide = { ...back, columns: ['Ort', 'Montage'], original: [['NE4-002', 'x', 'y']], entry: [['NE4-002', 'Neu', 'Erledigt']] };
+  assert.deepEqual(service.previewDelegation(a, wide).map((c) => c.column), ['Ort']);
+  assert.throws(() => service.previewDelegation(a, { ...back, columns: ['Montage'], original: [['NE4-002', 'x']], entry: [['NE4-002', 'x']] }), /Spalten/);
+  // 4. an object that was not delegated stays untouched even if the file lists it as handed out
+  const other = { ...back, original: [['NE4-002', 'a'], ['NE4-001', 'b']], entry: [['NE4-002', 'Neu'], ['NE4-001', 'Fremd']] };
+  const preview = service.previewDelegation(a, other);
+  assert.deepEqual(preview.map((c) => [c.objectId, c.state]), [['NE4-002', 'apply'], ['NE4-001', 'rejected']]);
+  await service.applyDelegation(a, other, preview.map((c) => c.key));
+  assert.notEqual(rows()[0][2], 'Fremd');
+  // 5. a reservation invented in the file is not honoured
+  const invented = { ...back, reservation: { delegation: 'Ich', counter: 'objekt' }, entry: [['NE4-002', 'Neu'], ['NE4-900', 'Neu']] };
+  assert.equal(service.previewDelegation(a, invented).find((c) => c.objectId === 'NE4-900').state, 'rejected');
+  // the baseline survives a restart of the repository data and a copy
+  assert.equal(service.open(a).data.issued.length, 1);
+  assert.equal(service.open(service.duplicate(a)).data.issued.length, 1);
+});
+
+// F03: a new object without a valid reservation is rejected visibly.
+test('Neue Objekte ohne Reservierung oder mit ungültiger Nummer werden sichtbar abgewiesen', async (t) => {
+  const service = setup(t);
+  const b = service.createExample('b'), out = join(tempDir(), 'r.xlsx');
+  const data = () => service.open(b).data;
+  const modes = data().headers.map((h) => (h === 'Straße' ? 'write' : 'read'));
+  const plain = service.exportDelegation(b, out, [0], modes).id; // no reservation
+  const columns = ['Straße'];
+  const entry = [['NE4-001', 'Alt'], ['NE4-077', 'Neu ohne Reservierung']];
+  const none = { project: b, delegation: plain, columns, original: [], entry };
+  const preview = service.previewDelegation(b, none);
+  assert.equal(preview.find((c) => c.objectId === 'NE4-077').state, 'rejected');
+  assert.equal((await service.applyDelegation(b, none, preview.map((c) => c.key))).applied, 1, 'only the existing object changes');
+  assert.equal(data().rows.length, 50);
+  // with a reservation: wrong step, closed and repeated numbers
+  const withRes = service.exportDelegation(b, out, [0], modes, { count: 2, delegation: 'Team' }).id;
+  const ids = ['NE4-051', 'NE4-052'];
+  const good = { project: b, delegation: withRes, columns, original: [], entry: [[ids[0], 'A'], [ids[0], 'Doppelt']] };
+  const dup = service.previewDelegation(b, good).filter((c) => c.objectId === ids[0]);
+  assert.ok(dup.every((c) => c.state === 'rejected') && dup.some((c) => /mehrfach/.test(c.reason)));
+  const c0 = data().defs.counters[0];
+  service.setDefinitions(b, revision(service, b), { ...data().defs, counters: [{ ...c0, reservations: c0.reservations.map((r) => ({ ...r, closed: true })) }] });
+  const closed = service.previewDelegation(b, { ...good, entry: [[ids[1], 'B']] });
+  assert.match(closed.find((c) => c.objectId === ids[1]).reason, /geschlossen/);
+  // the reservation was removed from the number range: every new object is rejected, none disappears silently
+  service.setDefinitions(b, revision(service, b), { ...data().defs, counters: [{ ...c0, reservations: [] }] });
+  const gone = service.previewDelegation(b, { ...good, entry: [[ids[1], 'B']] });
+  assert.equal(gone.find((c) => c.objectId === ids[1]).state, 'rejected');
+  assert.match(gone.find((c) => c.objectId === ids[1]).reason, /eservierung/);
 });

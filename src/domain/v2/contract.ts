@@ -26,6 +26,7 @@ export const SHEETS: Record<string, { required: boolean; columns: string[] }> = 
   'Historie': { required: true, columns: ['Revision', 'Ereignis', 'Objekt'] },
   'Eingabelayout': { required: true, columns: ['Feld-ID', 'Gruppe', 'Reihenfolge', 'Breite'] },
   'Themenblöcke': { required: false, columns: ['ID', 'Name', 'Übergeordnete ID', 'Objekte'] },
+  'Nummernkreis-Zustand': { required: false, columns: ['Nummernkreis', 'Delegation', 'Name', 'Jahr', 'Reservierungsjahr', 'Verbraucht', 'Geschlossen'] },
   'Planung': { required: false, columns: ['Einstellung', 'Wert'] },
   'Feiertage': { required: false, columns: ['Datum'] },
   'Sprints': { required: false, columns: ['Sprint-ID', 'Ziel', 'Start', 'Ende'] },
@@ -145,9 +146,24 @@ export function checkMaster(sheets: Sheets): Finding[] {
     if (seqs.length && Math.max(...seqs) > last) out.push(find('Nummernkreise', 'counter-behind', `${nk['ID']}: Zähler ${last} liegt unter der höchsten vergebenen Nummer ${Math.max(...seqs)}`));
     if (nk['Reserviert von'] || nk['Reserviert bis']) {
       const from = Number(nk['Reserviert von']), to = Number(nk['Reserviert bis']);
-      if (!(from > last) || !(to >= from)) out.push(find('Nummernkreise', 'reservation', `${nk['ID']}: Reservierung ${from}–${to} muss hinter dem Zähler ${last} liegen`));
+      if (!(from >= 0) || !(to >= from) || (from <= last && to > last)) out.push(find('Nummernkreise', 'reservation', `${nk['ID']}: Reservierung ${from}–${to} darf den Zähler ${last} nicht überschneiden (entweder ganz dahinter oder, wie die App sie anlegt, ganz bis zum Zähler)`));
       else reserved.push({ id: nk['ID']!, from, to });
       if (!nk['Delegation']) out.push(find('Nummernkreise', 'reservation', `${nk['ID']}: Reservierung ohne Delegation`));
+    }
+  }
+  // state sheet: refers to existing counters; consumed numbers lie inside their reservation
+  for (const z of T('Nummernkreis-Zustand').rows) {
+    const nk = ranges.find((r) => r['ID'] === z['Nummernkreis']);
+    if (!nk) { out.push(find('Nummernkreis-Zustand', 'state-counter', `Nummernkreis ${z['Nummernkreis']} gibt es nicht`)); continue; }
+    if (z['Jahr'] && !/^\d{4}$/.test(z['Jahr']!)) out.push(find('Nummernkreis-Zustand', 'state-year', `${z['Nummernkreis']}: Jahr „${z['Jahr']}“ ungültig`));
+    if (z['Reservierungsjahr'] && !/^\d{4}$/.test(z['Reservierungsjahr']!)) out.push(find('Nummernkreis-Zustand', 'state-year', `${z['Nummernkreis']}: Reservierungsjahr „${z['Reservierungsjahr']}“ ungültig`));
+    if (z['Geschlossen'] && !['Ja', 'Nein'].includes(z['Geschlossen']!)) out.push(find('Nummernkreis-Zustand', 'state-closed', `${z['Nummernkreis']}: Geschlossen muss Ja oder Nein sein`));
+    if (z['Delegation']) {
+      const r = ranges.find((x) => x['ID'] === z['Nummernkreis'] && x['Delegation'] === z['Delegation'] && x['Reserviert von']);
+      if (!r) { out.push(find('Nummernkreis-Zustand', 'state-reservation', `${z['Nummernkreis']}: Reservierung für ${z['Delegation']} gibt es nicht`)); continue; }
+      for (const n of (z['Verbraucht'] ?? '').split(';').map((x) => x.trim()).filter(Boolean)) {
+        if (!/^\d+$/.test(n) || Number(n) < Number(r['Reserviert von']) || Number(n) > Number(r['Reserviert bis'])) out.push(find('Nummernkreis-Zustand', 'state-used', `${z['Nummernkreis']}: verbrauchte Nummer „${n}“ liegt nicht in der Reservierung`));
+      }
     }
   }
   reserved.sort((a, b) => a.from - b.from);

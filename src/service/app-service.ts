@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { merge, type Returned } from '../domain/delegation.js';
+import { merge, trusted, type Returned } from '../domain/delegation.js';
 import { demoData } from '../domain/demo.js';
 import type { EntryLayout, ProjectData, Step } from '../domain/model.js';
 import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } from '../domain/schema-ops.js';
@@ -370,12 +370,19 @@ export class AppService {
       reserved = { delegation: who, counter: counter.id, ids };
       next = { ...data, defs: { ...data.defs, counters: data.defs.counters.map((c) => (c.id === counter.id ? { ...made.counter, id: c.id, name: c.name } : c)) } };
     }
-    const file = delegationWorkbook(data, info, rows as number[], modes as Mode[], todayKey(), reserved);
+    const issuedId = randomUUID();
+    const handout = delegationWorkbook(data, info, rows as number[], modes as Mode[], todayKey(), issuedId, reserved);
+    const file = handout.file;
     const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp';
     try {
       writeFileSync(tmp, file);
-      if (next) { this.repo.replace(id, info.name, next, info.revision); this.changed(id); }
+      // The baseline is stored first: a file that was handed out can always be checked. A baseline without a file is harmless.
+      const baseline = { id: issuedId, at: new Date().toISOString(), revision: info.revision + (next ? 1 : 0), objects: handout.objects, columns: handout.columns, values: handout.values, ...(reserved ? { reservation: { delegation: reserved.delegation, counter: reserved.counter } } : {}) };
+      const issuedList = [...(data.issued ?? []), baseline];
+      this.repo.saveIssued(id, issuedList);
+      if (next) { this.repo.replace(id, info.name, { ...next, issued: issuedList }, info.revision); this.changed(id); }
       renameSync(tmp, path);
+      return { id: issuedId };
     } catch (e) {
       throw Error('Export fehlgeschlagen: ' + explain(e));
     } finally {
@@ -386,7 +393,7 @@ export class AppService {
   private returned(uuid: string, input: unknown): Returned {
     const r = input as Returned;
     const table = (t: unknown) => Array.isArray(t) && t.length <= 10_000 && t.every((l) => Array.isArray(l) && l.length === r.columns.length + 1 && l.every((v) => typeof v === 'string' && v.length <= 10_000));
-    if (!r || typeof r.project !== 'string' || !Array.isArray(r.columns) || r.columns.length > 250 || r.columns.some((c) => typeof c !== 'string') || !table(r.original) || !table(r.entry)) {
+    if (!r || typeof r.project !== 'string' || typeof r.delegation !== 'string' || r.delegation.length > 64 || !Array.isArray(r.columns) || r.columns.length > 250 || r.columns.some((c) => typeof c !== 'string') || !table(r.original) || !table(r.entry)) {
       throw Error('Die Delegationsdatei ist unvollständig oder beschädigt.');
     }
     if (r.reservation !== undefined && (typeof r.reservation?.delegation !== 'string' || typeof r.reservation.counter !== 'string' || r.reservation.delegation.length > 80)) throw Error('Die Delegationsdatei ist unvollständig oder beschädigt.');
@@ -397,16 +404,18 @@ export class AppService {
   /** What a returned workbook would change. Nothing is written. */
   previewDelegation(uuid: unknown, input: unknown) {
     const id = text(uuid, 36);
-    return merge(this.repo.data(id), this.returned(id, input), null).changes;
+    const data = this.repo.data(id);
+    return merge(data, trusted(data, this.returned(id, input)), null).changes;
   }
 
   /** Applies the chosen changes after backing up the current state. */
   async applyDelegation(uuid: unknown, input: unknown, accept: unknown) {
     const id = text(uuid, 36);
     if (!Array.isArray(accept) || accept.some((k) => typeof k !== 'string')) throw Error('Ungültige Eingabe.');
-    const returned = this.returned(id, input);
+    const given = this.returned(id, input);
     await this.backup(id);
     const info = this.repo.info(id), data = this.repo.data(id);
+    const returned = trusted(data, given);
     const result = merge(data, returned, accept as string[]);
     if (result.applied) {
       this.repo.replace(id, info.name, { ...data, rows: result.rows, ...(result.defs ? { defs: result.defs } : {}) }, info.revision);

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import type { Gate, ProjectData, Step } from '../domain/model.js';
+import type { Gate, Issued, ProjectData, Step } from '../domain/model.js';
 import { validate } from '../domain/validate.js';
 import { APPLICATION_ID, checkDatabase, createSchema, migrate, transaction } from './schema.js';
 
@@ -77,6 +77,8 @@ export function insertProject(db: DatabaseSync, info: ProjectInfo, input: Projec
   else run('DELETE FROM meta WHERE key = ?', 'defs:' + p);
   if (data.rel) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'rel:' + p, JSON.stringify(data.rel));
   else run('DELETE FROM meta WHERE key = ?', 'rel:' + p);
+  if (data.issued?.length) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'iss:' + p, JSON.stringify(data.issued));
+  // an absent list never deletes what is stored: the baseline of an open delegation must not get lost by a code path that did not carry it
   const object = db.prepare('INSERT INTO object VALUES (?,?,?,?)');
   const cell = db.prepare('INSERT INTO cell VALUES (?,?,?,?)');
   data.rows.forEach((row, i) => {
@@ -133,6 +135,8 @@ export function readData(db: DatabaseSync, uuid: string): ProjectData {
   if (typeof defs === 'string') data.defs = JSON.parse(defs);
   const rel = db.prepare('SELECT value FROM meta WHERE key = ?').get('rel:' + uuid)?.['value'];
   if (typeof rel === 'string') data.rel = JSON.parse(rel);
+  const issued = db.prepare('SELECT value FROM meta WHERE key = ?').get('iss:' + uuid)?.['value'];
+  if (typeof issued === 'string') data.issued = JSON.parse(issued);
   return validate(data);
 }
 
@@ -165,6 +169,12 @@ export class Repository {
     return this.db.prepare('SELECT * FROM project ORDER BY name COLLATE NOCASE, created_at').all().map(toInfo);
   }
   info(uuid: string) { return readInfo(this.db, uuid); }
+
+  /** Stores the baselines of handed-out delegations. Does not change the project revision: it is bookkeeping, not content. */
+  saveIssued(uuid: string, issued: Issued[]) {
+    if (!this.db.prepare('SELECT 1 FROM project WHERE uuid = ?').get(uuid)) throw Error('Projekt nicht gefunden.');
+    this.db.prepare('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('iss:' + uuid, JSON.stringify(issued));
+  }
   data(uuid: string) { return readData(this.db, uuid); }
 
   create(name: string, data: ProjectData, originUuid: string | null = null): ProjectInfo {
@@ -215,7 +225,7 @@ export class Repository {
   remove(uuid: string) {
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
-      this.db.prepare('DELETE FROM meta WHERE key IN (?, ?, ?, ?)').run('help:' + uuid, 'entry:' + uuid, 'defs:' + uuid, 'rel:' + uuid);
+      this.db.prepare('DELETE FROM meta WHERE key IN (?, ?, ?, ?, ?)').run('help:' + uuid, 'entry:' + uuid, 'defs:' + uuid, 'rel:' + uuid, 'iss:' + uuid);
     });
   }
 

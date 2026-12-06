@@ -36,6 +36,14 @@ export interface ProjectData {
   defs?: Definitions;
   /** V2: hierarchy of topic blocks and dependencies between objects (optional). */
   rel?: Relations;
+  /** V2: what each delegation workbook contained when it was handed out. The return is checked against this, never against the returned file. */
+  issued?: Issued[];
+}
+export interface Issued {
+  id: string; at: string; revision: number;
+  /** Object ids and the names of the editable columns, with the values as handed out. */
+  objects: string[]; columns: string[]; values: string[][];
+  reservation?: { delegation: string; counter: string };
 }
 export const STATUS = ['Offen', 'In Bearbeitung', 'Erledigt', 'Nicht erforderlich'];
 export const KINDS: Kind[] = ['status', 'text', 'number', 'date', 'yesno', 'approval'];

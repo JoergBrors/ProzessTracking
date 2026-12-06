@@ -266,15 +266,25 @@ test('eigene Erklärungen schreiben, am Feld lesen und Objekte als Excel delegie
 });
 
 test('ausgefüllte Delegationsdatei zurücklesen: Vorschau, Konflikt nicht angehakt, Übernahme', async () => {
-  const { app, page, errors, dir } = await launch();
+  const { app, page, errors, dir, paths } = await launch({ save_delegation: 'd.xlsx' });
   await button(page, 'NE4-Demo anlegen').click();
   await expect(page.locator('#title')).toHaveText('Objekte');
   const uuid = await page.evaluate(async () => (await window.pt.overview()).projects[0].uuid);
+  // The delegation is really handed out first: the return is checked against what the project stored then, not against the file.
+  await page.getByLabel('NE4-002 zum Delegieren auswählen').check();
+  await button(page, 'Ausgewählte delegieren (1) …').click();
+  await page.getByLabel('Ort (Stammdatum)').selectOption('write');
+  await button(page, 'Excel zum Delegieren speichern …').click();
+  await expect(page.locator('#status')).toContainText('Delegationsdatei gespeichert');
+  const issued = await page.evaluate(async (id) => (await window.pt.open(id)).data.issued.at(-1), uuid);
+  expect(issued.columns).toEqual(expect.arrayContaining(['Freigabe', 'Ort']));
+  // Somebody changes Ort in the project in the meantime: the returned change is a conflict.
+  await page.evaluate(async (id) => { const o = await window.pt.open(id); await window.pt.setValue(id, 1, o.data.headers.indexOf('Ort'), 'Inzwischen geändert'); }, uuid);
   const { workbook } = await import(require('node:url').pathToFileURL(path.join(root, 'dist/service/xlsx.js')).href);
   const file = path.join(dir, 'zurueck.xlsx');
   fs.writeFileSync(file, workbook([
-    { name: 'Erfassung', rows: [['Objekt-ID', 'Freigabe', 'Ort'], ['NE4-002', 'Erledigt', 'Aus der Datei']] },
-    { name: '_Ursprung', rows: [['ProzessTracking-Delegation', '1'], ['Projekt', uuid], ['Felder', 'Freigabe', 'Ort'], ['NE4-002', 'Offen', 'Anderer Ausgangswert']] },
+    { name: 'Erfassung', rows: [['Objekt-ID', ...issued.columns], ['NE4-002', ...issued.columns.map((n, i) => (n === 'Freigabe' ? 'Erledigt' : n === 'Ort' ? 'Aus der Datei' : issued.values[0][i]))]] },
+    { name: '_Ursprung', rows: [['ProzessTracking-Delegation', '1', issued.id], ['Projekt', uuid], ['Felder', ...issued.columns], ['NE4-002', ...issued.columns.map(() => 'Fantasiewert aus der Datei')]] },
   ]));
   await button(page, 'Delegation zurücklesen …').click();
   await page.getByLabel('Delegationsdatei (.xlsx)').setInputFiles(file);
@@ -284,7 +294,7 @@ test('ausgefüllte Delegationsdatei zurücklesen: Vorschau, Konflikt nicht angeh
   await button(page, 'Angehakte Änderungen übernehmen …').click();
   await expect(page.locator('#status')).toContainText('1 Änderung(en) übernommen');
   const row = await page.evaluate(async (id) => (await window.pt.open(id)).data.rows[1], uuid);
-  expect([row[3], row[2]]).toEqual(['Erledigt', 'Musterstadt']);
+  expect([row[3], row[2]]).toEqual(['Erledigt', 'Inzwischen geändert']);
   expect(errors).toEqual([]);
   await app.close();
 });
@@ -950,17 +960,21 @@ test('Delegation mit reservierten Nummern: reservieren, neues Objekt aus der Rü
   const uuid = await page.evaluate(async () => (await window.pt.overview()).projects[0].uuid);
   await page.getByLabel('NE4-001 zum Delegieren auswählen').check();
   await button(page, 'Ausgewählte delegieren (1) …').click();
+  // Only the street is handed out for input: a new object has to satisfy every mandatory field it is given.
+  for (const box of await page.locator('#delegation-title ~ .grid select:not([disabled])').all()) await box.selectOption('read');
+  await page.getByLabel(/^Straße \(/).selectOption('write');
   await page.getByLabel('Neue Objekte: Nummern reservieren (Anzahl, 0 = keine)').fill('3');
   await page.getByLabel('Name der Delegation (für die Reservierung)').fill('Team Nord');
   await button(page, 'Excel zum Delegieren speichern …').click();
   await expect(page.locator('#status')).toContainText('Delegationsdatei gespeichert');
   expect(fs.readFileSync(paths.save_delegation).toString('utf8')).toContain('NE4-051');
 
+  const issued = await page.evaluate(async (id) => (await window.pt.open(id)).data.issued.at(-1), uuid);
   const { workbook } = await import(require('node:url').pathToFileURL(path.join(root, 'dist/service/xlsx.js')).href);
   const file = path.join(dir, 'zurueck.xlsx');
   fs.writeFileSync(file, workbook([
-    { name: 'Erfassung', rows: [['Objekt-ID', 'Straße'], ['NE4-051', 'Neue Straße']] },
-    { name: '_Ursprung', rows: [['ProzessTracking-Delegation', '1'], ['Projekt', uuid, 'Team Nord', 'objekt'], ['Felder', 'Straße']] },
+    { name: 'Erfassung', rows: [['Objekt-ID', ...issued.columns], ['NE4-051', ...issued.columns.map((n) => (n === 'Straße' ? 'Neue Straße' : ''))]] },
+    { name: '_Ursprung', rows: [['ProzessTracking-Delegation', '1', issued.id], ['Projekt', uuid, 'Team Nord', 'objekt'], ['Felder', ...issued.columns]] },
   ]));
   await button(page, 'Delegation zurücklesen …').click();
   await page.getByLabel('Delegationsdatei (.xlsx)').setInputFiles(file);

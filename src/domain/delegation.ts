@@ -11,6 +11,8 @@ export const META_SHEET = '_Ursprung';
 
 export interface Returned {
   project: string;
+  /** Id of the delegation, as written into the file. Only a key: what it stands for comes from the stored baseline. */
+  delegation: string;
   /** Names of the fields that were open for input. */
   columns: string[];
   /** [object id, value per column], as handed out and as returned. */
@@ -40,6 +42,23 @@ function newReasons(data: ProjectData, before: string[], after: string[]): strin
   }))].slice(0, 3);
 }
 
+/**
+ * Replaces everything the file claims about the delegation by the baseline stored when it was handed out: which objects, which fields were
+ * editable, the handed-out values and the reservation. The file only contributes the values that were entered.
+ */
+export function trusted(data: ProjectData, r: Returned): Returned {
+  const base = r.delegation ? data.issued?.find((i) => i.id === r.delegation) : undefined;
+  if (!base) throw Error('Diese Delegationsdatei wurde von diesem Projekt nicht ausgegeben oder stammt aus einer älteren Programmversion. Bitte die Delegation neu ausgeben.');
+  const at = base.columns.map((c) => r.columns.indexOf(c));
+  if (at.some((i) => i < 0)) throw Error('Die Spalten der Delegationsdatei wurden verändert.');
+  return {
+    project: r.project, delegation: base.id, columns: base.columns,
+    original: base.objects.map((o, i) => [o, ...base.values[i]!]),
+    entry: r.entry.map((l) => [l[0]!, ...at.map((i) => l[i + 1] ?? '')]),
+    ...(base.reservation ? { reservation: base.reservation } : {}),
+  };
+}
+
 /** Reads the parts of a workbook; the first row of each sheet record list carries its Excel row number. */
 export function parseReturned(entry: { number: number; values: string[] }[], meta: { number: number; values: string[] }[]): Returned {
   const at = (n: number) => meta.find((r) => r.number === n)?.values ?? [];
@@ -51,7 +70,7 @@ export function parseReturned(entry: { number: number; values: string[] }[], met
   const positions = columns.map((name) => header.findIndex((h) => h === name));
   if (!width || positions.some((p) => p < 1)) throw Error('Spaltenüberschriften im Blatt „Erfassung“ wurden verändert.');
   return {
-    project: String(at(2)[1] ?? ''), columns,
+    project: String(at(2)[1] ?? ''), delegation: String(at(1)[2] ?? ''), columns,
     ...(at(2)[2] && at(2)[3] ? { reservation: { delegation: String(at(2)[2]), counter: String(at(2)[3]) } } : {}),
     original: meta.filter((r) => r.number > 3).map((r) => line(r.values, columns.map((_, i) => i + 1))),
     entry: entry.filter((r) => r.number > 1).map((r) => line(r.values, positions)),
@@ -72,7 +91,7 @@ export function merge(data: ProjectData, returned: Returned, accept: string[] | 
   for (const line of returned.entry) {
     const objectId = line[0]!.trim();
     if (!objectId) continue;
-    if (!handed.has(objectId) && returned.reservation && (!rowOf.has(objectId) || alreadyTaken(data, returned.reservation, objectId))) continue; // reserved number: handled below, or taken in an earlier return
+    if (!handed.has(objectId) && usable(data, returned.reservation) && (!rowOf.has(objectId) || alreadyTaken(data, returned.reservation!, objectId))) continue; // reserved number: handled below, or taken in an earlier return
     returned.columns.forEach((column, i) => {
       const key = objectId + '\u0000' + column;
       const col = data.headers.indexOf(column);
@@ -82,14 +101,17 @@ export function merge(data: ProjectData, returned: Returned, accept: string[] | 
       const origin = handed.get(objectId);
       const row = rowOf.get(objectId);
       const after = norm(line[i + 1] ?? ''), handedOut = norm(origin?.[i + 1] ?? '');
+      let field: ReturnType<typeof checkCell> | undefined;
       const change: Change = { key, objectId, column, before: row === undefined || col < 0 ? '' : rows[row]![col]!, handedOut, after, state: 'rejected', reason: '' };
-      if (!origin) change.reason = 'Objekt wurde nicht delegiert.';
+      if (!origin) change.reason = returned.reservation && row === undefined ? 'Für diese Delegation gibt es keine gültige Nummernreservierung.' : 'Objekt wurde nicht delegiert.';
       else if (after === handedOut) return; // the delegate did not touch it
       else if (seen.has(key)) change.reason = 'Objekt steht mehrfach in der Datei.';
       else if (row === undefined) change.reason = 'Objekt gibt es im Projekt nicht mehr.';
       else if (col < 0 || col === data.id) change.reason = 'Feld gibt es im Projekt nicht mehr.';
       else if (norm(change.before) === after) return; // already the same
+      else if (data.defs && (field = checkCell(data.defs, data.headers, rows[row]!, col, line[i + 1] ?? '')) && !field.ok) change.reason = field.error;
       else {
+        if (field?.ok) change.after = field.value;
         change.state = norm(change.before) === handedOut ? 'apply' : 'conflict';
         if (change.state === 'conflict') change.reason = 'Der Wert wurde inzwischen auch im Projekt geändert.';
         if (accept ? accept.includes(key) : change.state === 'apply') pending.push({ change, row, col });
@@ -111,6 +133,7 @@ export function merge(data: ProjectData, returned: Returned, accept: string[] | 
       progress = true;
     }
   }
+  if (data.defs) for (const r of new Set(changes.filter((c) => c.state !== 'rejected').map((c) => rowOf.get(c.objectId)).filter((r): r is number => r !== undefined))) rows[r] = recomputeRow(data.defs, rows[r]!);
   for (const { change, row, col } of pending) {
     const next = rows[row]!.slice();
     next[col] = change.after;
@@ -119,6 +142,11 @@ export function merge(data: ProjectData, returned: Returned, accept: string[] | 
   }
   const created = newObjects(data, returned, accept, rows, changes);
   return { changes, rows, applied: applied + created.applied, ...(created.defs ? { defs: created.defs } : {}) };
+}
+
+/** True if the reservation named by the baseline still exists in the project's number range. */
+function usable(data: ProjectData, res: { delegation: string; counter: string } | undefined): boolean {
+  return !!res && !!data.defs?.counters.find((c) => c.id === res.counter)?.reservations.some((r) => r.delegation === res.delegation);
 }
 
 function alreadyTaken(data: ProjectData, res: { delegation: string; counter: string }, id: string): boolean {
@@ -131,17 +159,28 @@ function alreadyTaken(data: ProjectData, res: { delegation: string; counter: str
 function newObjects(data: ProjectData, returned: Returned, accept: string[] | null, rows: string[][], changes: Change[]): { applied: number; defs?: Definitions } {
   const res = returned.reservation, defs = data.defs;
   const counter = defs?.counters.find((c) => c.id === res?.counter);
-  if (!res || !defs || !counter) return { applied: 0 };
   const existing = new Set(rows.map((r) => r[data.id]!.trim()));
   const wanted = returned.entry.filter((l) => l[0]!.trim() && !existing.has(l[0]!.trim()) && !returned.original.some((o) => o[0]!.trim() === l[0]!.trim()));
   const filled = wanted.filter((l) => l.slice(1).some((v) => v.trim() !== '')); // an unused reserved number is not an object
+  if (!res || !defs || !counter || !usable(data, res)) {
+    // No (valid) reservation: every new object is rejected visibly, nothing is created and nothing vanishes silently.
+    const seenIds = new Set<string>();
+    for (const line of filled) {
+      const id = line[0]!.trim();
+      if (seenIds.has(id) || changes.some((c) => c.objectId === id)) continue;
+      seenIds.add(id);
+      changes.push({ key: id + ' ' + NEW_OBJECT, objectId: id, column: NEW_OBJECT, before: '', handedOut: '', after: line.slice(1).filter(Boolean).join(' · '), state: 'rejected', reason: 'Für diese Delegation gibt es keine gültige Nummernreservierung.' });
+    }
+    return { applied: 0 };
+  }
   const problems = checkReturned(counter, res.delegation, filled.map((l) => l[0]!.trim()), existing);
+  const general = problems.filter((p) => !filled.some((l) => p.startsWith(l[0]!.trim() + ':')));
   const taken: string[] = [];
   for (const line of filled) {
     const id = line[0]!.trim(), key = id + ' ' + NEW_OBJECT;
     const row = Array<string>(data.headers.length).fill('');
     row[data.id] = id;
-    const reasons = problems.filter((p) => p.startsWith(id + ':')).map((p) => p.slice(id.length + 2));
+    const reasons = [...general, ...problems.filter((p) => p.startsWith(id + ':')).map((p) => p.slice(id.length + 2))];
     returned.columns.forEach((name, i) => {
       const col = data.headers.indexOf(name), raw = line[i + 1] ?? '';
       if (col < 0 || col === data.id) return;

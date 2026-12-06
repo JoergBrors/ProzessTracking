@@ -14,7 +14,7 @@ export interface Counter {
   year?: number;
   reservations: Reservation[];
 }
-export interface Reservation { delegation: string; from: number; to: number; year?: number; used: number[] }
+export interface Reservation { delegation: string; from: number; to: number; year?: number; used: number[]; /** Closed reservations accept no more returned numbers; the numbers stay burnt. */ closed?: boolean }
 
 const TOKEN = /\{(YYYY|SEQ:(\d+))\}/g;
 export const digitsOf = (schema: string): number => Number(/\{SEQ:(\d+)\}/.exec(schema)?.[1] ?? 0);
@@ -83,7 +83,8 @@ export function checkReturned(c: Counter, delegation: string, ids: string[], exi
   for (const id of ids) {
     const p = parseId(c.schema, id);
     if (!p) problems.push(`${id}: passt nicht zum Schema`);
-    else if (p.seq < r.from || p.seq > r.to || (r.year !== undefined && p.year !== undefined && p.year !== r.year)) problems.push(`${id}: liegt außerhalb der reservierten Nummern`);
+    else if (p.seq < r.from || p.seq > r.to || (p.seq - r.from) % c.step !== 0 || (r.year !== undefined && p.year !== undefined && p.year !== r.year)) problems.push(`${id}: liegt außerhalb der reservierten Nummern`);
+    else if (r.closed) problems.push(`${id}: Die Reservierung ist geschlossen`);
     else if (r.used.includes(p.seq)) problems.push(`${id}: wurde schon übernommen`);
     if (seen.has(id)) problems.push(`${id}: kommt mehrfach vor`);
     if (existing.has(id)) problems.push(`${id}: gibt es im Projekt schon`);

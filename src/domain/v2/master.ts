@@ -12,6 +12,15 @@ export interface MasterMeta { id: string; name: string; revision: number }
 const yes = (b: boolean | undefined) => (b ? 'Ja' : 'Nein');
 export const fieldId = (col: number) => 'F' + String(col + 1).padStart(2, '0');
 
+/** Everything of a number range that the main sheet cannot hold: name, year, per reservation its year, consumed numbers and whether it is closed. */
+function counterState(defs: Definitions | undefined): string[][] | undefined {
+  const rows = (defs?.counters ?? []).flatMap((c) => [
+    [c.id, '', c.name, c.year === undefined ? '' : String(c.year), '', '', ''],
+    ...c.reservations.map((r) => [c.id, r.delegation, '', '', r.year === undefined ? '' : String(r.year), r.used.join('; '), r.closed ? 'Ja' : 'Nein']),
+  ]);
+  return rows.length ? [['Nummernkreis', 'Delegation', 'Name', 'Jahr', 'Reservierungsjahr', 'Verbraucht', 'Geschlossen'], ...rows] : undefined;
+}
+
 function planSheets(data: ProjectData): Sheets {
   const p = data.rel!.plan!;
   return {
@@ -69,6 +78,7 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
     'Arbeitspakete': [data.headers, ...data.rows],
     'Felddefinitionen': [['Feld-ID', 'Name', 'Typ', 'Pflicht', 'Liste', 'Standardwert', 'Regex-ID', 'Nummernkreis', 'Abhängiges Feld'], ...fields],
     'Wertelisten': [['Liste', 'ID', 'Anzeigewert', 'Übergeordnete ID', 'Aktiv'], ...(defs?.entries ?? []).map((e) => [listName(e.list), e.id, e.display, e.parent ?? '', yes(e.active)])],
+    ...(counterState(defs) ? { 'Nummernkreis-Zustand': counterState(defs)! } : {}),
     'Nummernkreise': [['ID', 'Schema', 'Regex-ID', 'Start', 'Letzter Wert', 'Schritt', 'Scope', 'Reset', 'Reserviert von', 'Reserviert bis', 'Delegation'], ...counters],
     'Regex-Regeln': [['ID', 'Muster', 'Fehler', 'Excel-Formel als Text'], ...(defs?.regexes ?? []).map((r) => [r.id, r.pattern, r.error, `=REGEXTEST(A1;"${r.pattern}")`])],
     'Formeln': [['ID', 'Zielart', 'Ziel', 'Ausdruck', 'Excel-Beispiel'], ...(defs?.formulas ?? []).map((f) => [f.id, 'Feld', fieldId(f.col), exprToNames(f.expr, data.headers), ''])],
@@ -123,6 +133,16 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
     const c = counters.get(id!) ?? { id: id!, name: id!, schema: schema!, start: Number(start), step: Number(step), last: Number(last), reset: reset as 'Nie' | 'Jährlich', reservations: [] };
     if (from && to) c.reservations.push({ delegation: delegation!, from: Number(from), to: Number(to), used: [] });
     counters.set(id!, c);
+  }
+  for (const [id, who, name, year, resYear, used, closed] of body('Nummernkreis-Zustand')) {
+    const c = counters.get(id!);
+    if (!c) continue;
+    if (!who) { if (name) c.name = name; if (year) c.year = Number(year); continue; }
+    const r = c.reservations.find((x) => x.delegation === who);
+    if (!r) continue;
+    if (resYear) r.year = Number(resYear);
+    r.used = (used ?? '').split(';').map((x) => x.trim()).filter(Boolean).map(Number).filter((n) => Number.isInteger(n));
+    if (closed === 'Ja') r.closed = true;
   }
   const defs: Definitions = {
     v: 1, fields: defsFields,
