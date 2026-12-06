@@ -1,5 +1,5 @@
 # Soll-Ist-Matrix zu Issue #3
-Stand 06.12.2026, Version 0.9.0-rc.5. Nachweise: [Testbericht](test-report.md).
+Stand 06.12.2026, Version 0.9.0-rc.6. Nachweise: [Testbericht](test-report.md).
 
 **T** implementiert und getestet · **U** implementiert, noch nicht (vollständig) getestet ·
 **X** in der vorhandenen Umgebung technisch nicht möglich · **F** braucht Freigabe oder Aktion des Eigentümers ·
