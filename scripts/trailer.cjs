@@ -15,47 +15,45 @@ const { _electron } = require('@playwright/test');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, 'build.noindex', 'trailer');
 const ffmpeg = process.env.FFMPEG || 'ffmpeg';
-const W = 1920, H = 1080, PAD = 0.6;
+const W = 1920, H = 1080, PAD = 0.3;
 
 /** Story of the trailer. `say` is spoken and captioned; `describe` is the audio description for people who cannot see the picture. */
 const SCENES = [
-  { id: 'intro', say: 'ProzessTracking verfolgt Arbeitsprozesse für viele Objekte, zum Beispiel Wohneinheiten. Alle Daten bleiben auf Ihrem Computer.',
-    describe: 'Zu sehen ist die Startseite mit leerer Projektliste und Schaltflächen, mit denen sich Beispielprojekte anlegen lassen.',
+  { id: 'intro', say: 'ProzessTracking verfolgt Arbeitsprozesse für viele Objekte. Alles bleibt auf Ihrem Computer.',
+    describe: 'Die Startseite mit leerer Projektliste.',
     act: async (c) => { await c.page.waitForTimeout(500); } },
-  { id: 'demo', say: 'Mit einem Klick legen Sie ein Beispielprojekt an, ohne eigene Daten.',
-    describe: 'Der Mauszeiger klickt auf die Schaltfläche Demo B anlegen. Die Objektliste öffnet sich.',
+  { id: 'demo', say: 'Ein Klick legt ein Beispielprojekt an.',
+    describe: 'Der Zeiger klickt auf Demo B anlegen.',
     act: async (c) => { await c.click(c.page.getByRole('button', { name: 'Demo B anlegen', exact: true })); await c.page.locator('#title', { hasText: 'Objekte' }).waitFor(); } },
-  { id: 'list', say: 'Jedes Objekt hat einen Prozess mit Schritten, Fristen und einem Fortschritt. Die Liste lässt sich suchen, filtern und sortieren.',
-    describe: 'Eine Tabelle zeigt Objekt-Nummern mit Namen, Fortschritt in Prozent und Status. Oben steht ein Suchfeld.',
-    act: async (c) => { await c.page.getByLabel('Objekt suchen').fill('NE4'); await c.page.waitForTimeout(600); await c.page.getByLabel('Objekt suchen').fill(''); } },
-  { id: 'flow', say: 'Der Prozessverlauf zeigt auf einen Blick, was erledigt ist, was in Arbeit ist und was noch fehlt.',
-    describe: 'Ein Diagramm aus Kästchen und Pfeilen. Erledigte Schritte sind grün, gesperrte Schritte rot umrandet.',
+  { id: 'list', say: 'Objekte lassen sich suchen, filtern und sortieren.',
+    describe: 'Eine Tabelle mit Fortschritt und Status.',
+    act: async (c) => { await c.page.getByLabel('Objekt suchen').fill('NE4'); await c.page.waitForTimeout(400); await c.page.getByLabel('Objekt suchen').fill(''); } },
+  { id: 'flow', say: 'Der Prozessverlauf zeigt, was erledigt ist und was fehlt.',
+    describe: 'Ein Diagramm: erledigte Schritte grün, gesperrte rot.',
     act: async (c) => { await c.click(c.page.getByRole('region', { name: 'Objektliste' }).getByRole('button', { name: 'NE4-004', exact: true })); await c.page.waitForTimeout(800); } },
-  { id: 'blocked', say: 'Ein Klick auf einen gesperrten Schritt zeigt die fehlende Voraussetzung und führt direkt zum passenden Feld.',
-    describe: 'Unter dem Diagramm erscheint eine Erklärung: Die Teamzuordnung muss ausgefüllt sein. Der Mauszeiger klickt auf Gehe zu Teamzuordnung.',
+  { id: 'blocked', say: 'Ein Klick auf einen gesperrten Schritt führt zur fehlenden Voraussetzung.',
+    describe: 'Die Teamzuordnung wird als fehlend angezeigt und das Feld geöffnet.',
     act: async (c) => {
       const flow = c.page.locator('details.group', { hasText: 'Prozessverlauf dieses Objekts' });
       await c.click(flow.getByRole('button', { name: /^Montage, gesperrt/ }));
       await c.page.waitForTimeout(900);
       await c.click(flow.getByRole('button', { name: 'Gehe zu Teamzuordnung' }));
     } },
-  { id: 'table', say: 'Die Eingabe funktioniert auch wie in Excel: als Tabelle, mit Einfügen aus der Zwischenablage.',
-    describe: 'Die Liste wechselt zur Tabellenansicht mit bearbeitbaren Zellen in Spalten.',
-    act: async (c) => { await c.click(c.page.getByRole('group', { name: 'Ansicht der Objekte' }).getByRole('button', { name: 'Tabelle', exact: true })); await c.page.waitForTimeout(800); } },
-  { id: 'cards', say: 'Auf kleinen Bildschirmen zeigt die Kartenansicht für jedes Objekt den nächsten Schritt, den Sie direkt erledigen können.',
-    describe: 'Die Objekte erscheinen als Karten mit Fortschrittsbalken und einer Schaltfläche für den nächsten Schritt.',
-    act: async (c) => { await c.click(c.page.getByRole('group', { name: 'Ansicht der Objekte' }).getByRole('button', { name: 'Karten', exact: true })); await c.page.waitForTimeout(800); } },
-  { id: 'dashboard', say: 'Das Dashboard fasst Fortschritt und Fristen aller Objekte zusammen.',
-    describe: 'Kennzahlen zeigen die Zahl der Objekte, der abgeschlossenen und der blockierten, dazu eine Tabelle mit dem Stand je Prozessschritt.',
+  { id: 'table', say: 'Eingabe wie in Excel, als Tabelle oder als Karten für kleine Bildschirme.',
+    describe: 'Die Ansicht wechselt von Tabelle zu Karten.',
+    act: async (c) => { await c.click(c.page.getByRole('group', { name: 'Ansicht der Objekte' }).getByRole('button', { name: 'Tabelle', exact: true })); await c.page.waitForTimeout(700);
+      await c.click(c.page.getByRole('group', { name: 'Ansicht der Objekte' }).getByRole('button', { name: 'Karten', exact: true })); await c.page.waitForTimeout(500); } },
+  { id: 'dashboard', say: 'Das Dashboard fasst Fortschritt und Fristen zusammen.',
+    describe: 'Kennzahlen und eine Tabelle je Prozessschritt.',
     act: async (c) => { await c.nav('Dashboard'); } },
-  { id: 'backup', say: 'Sicherungen mit Prüfsumme schützen Ihre Daten, auch in einem zweiten Ordner, zum Beispiel in der Cloud.',
-    describe: 'Die Seite Sicherungen zeigt die Sicherungsordner und eine Liste der Wiederherstellungspunkte.',
+  { id: 'backup', say: 'Geprüfte Sicherungen schützen Ihre Daten, auch in einem zweiten Ordner.',
+    describe: 'Sicherungsordner und Wiederherstellung.',
     act: async (c) => { await c.nav('Sicherungen'); } },
-  { id: 'help', say: 'Eine eingebaute Hilfe mit Einführung erklärt jedes Feld und jede Regel.',
-    describe: 'Links steht die Liste der Kapitel, rechts der Text mit einem Bild, in dem nummerierte Markierungen die Bedienung erklären.',
+  { id: 'help', say: 'Eine eingebaute Hilfe erklärt jedes Feld.',
+    describe: 'Kapitel links, Text mit Bild rechts.',
     act: async (c) => { await c.nav('Hilfe & Anleitung'); } },
   { id: 'end', say: 'ProzessTracking. Offline, sicher und übersichtlich.',
-    describe: 'Auf dunklem Grund steht der Name ProzessTracking.',
+    describe: 'Der Name ProzessTracking auf dunklem Grund.',
     act: async (c) => {
       await c.page.evaluate(() => {
         document.documentElement.style.overflow = 'hidden';
@@ -72,7 +70,7 @@ const ps = (script) => execFileSync('powershell', ['-NoProfile', '-NonInteractiv
 /** Speaks the text with the offline German voice into a WAV file. */
 function speak(text, file) {
   const t = text.replaceAll("'", "''");
-  ps(`Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SelectVoice('Microsoft Hedda Desktop'); $s.Rate = 2; $s.SetOutputToWaveFile('${file}'); $s.Speak('${t}'); $s.Dispose()`);
+  ps(`Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SelectVoice('Microsoft Hedda Desktop'); $s.Rate = 3; $s.SetOutputToWaveFile('${file}'); $s.Speak('${t}'); $s.Dispose()`);
 }
 /** Length of a PCM WAV file in seconds. */
 function wavSeconds(file) {
@@ -93,9 +91,10 @@ const stamp = (s, comma) => {
 };
 /** Splits a sentence into caption lines of at most about 42 characters, two lines per cue. */
 function cues(text, start, length) {
-  const words = text.split(' '), lines = [];
+  // Balanced lines: as few as possible, about equally long.
+  const words = text.split(' '), lines = [], width = Math.ceil(text.length / Math.ceil(text.length / 46)) + 3;
   let line = '';
-  for (const w of words) { if ((line + ' ' + w).trim().length > 42) { lines.push(line); line = w; } else line = (line + ' ' + w).trim(); }
+  for (const w of words) { if ((line + ' ' + w).trim().length > width) { lines.push(line); line = w; } else line = (line + ' ' + w).trim(); }
   if (line) lines.push(line);
   const groups = [];
   for (let i = 0; i < lines.length; i += 2) groups.push(lines.slice(i, i + 2).join('\n'));
@@ -170,7 +169,7 @@ async function main() {
     s.start = clock();
     // The narration starts with the scene while the pointer acts; the description follows.
     s.sayAt = s.start;
-    s.descAt = s.sayAt + s.sayLen + 0.3;
+    s.descAt = s.sayAt + s.sayLen + 0.2;
     const end = s.descAt + s.descLen + PAD;
     await s.act(ctx);
     await page.waitForTimeout(Math.max(0, (end - clock()) * 1000));
