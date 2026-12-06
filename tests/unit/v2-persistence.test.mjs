@@ -208,3 +208,48 @@ test('Neues Objekt: leere ID vergibt die nächste Nummer, Standardwert und Forme
   assert.equal(ids.at(-1), `AP-${year}-0003`);
   assert.equal(service.open(id).data.defs.counters[0].last, 3);
 });
+
+test('replace erhält UUIDs von Feldern und Objekten bei Strukturänderungen', (t) => {
+  const service = setup(t);
+  const uuid = service.createExample('b');
+  const ids = () => {
+    const db = service.repo.db;
+    return {
+      fields: Object.fromEntries(db.prepare('SELECT name, uuid FROM field WHERE project_uuid = ?').all(uuid).map((r) => [r.name, r.uuid])),
+      objects: Object.fromEntries(db.prepare('SELECT external_id, uuid FROM object WHERE project_uuid = ?').all(uuid).map((r) => [r.external_id, r.uuid])),
+    };
+  };
+  const before = ids();
+  const data = service.repo.data(uuid);
+  // add a column at the end, drop the first object, add a new one; renaming together with adding is ambiguous and gets a new uuid
+  const headers = [...data.headers, 'Neu'];
+  const rows = data.rows.slice(1).map((r) => [...r, '']);
+  rows.push(['NE4-900', ...Array(headers.length - 1).fill('x')]);
+  service.repo.replace(uuid, 'Demo', { ...data, headers, rows });
+  const after = ids();
+  assert.equal(after.fields['Straße'], before.fields['Straße']);
+  assert.ok(after.fields['Neu'] && !Object.values(before.fields).includes(after.fields['Neu']));
+  assert.equal(after.objects['NE4-002'], before.objects['NE4-002']);
+  assert.equal(after.objects['NE4-001'], undefined);
+  assert.ok(!Object.values(before.objects).includes(after.objects['NE4-900']));
+  assert.equal(Object.keys(after.objects).length, 50);
+
+  // an unambiguous rename (one name vanishes, one appears, same position) keeps the identity
+  const next = service.repo.data(uuid);
+  service.repo.replace(uuid, 'Demo', { ...next, headers: next.headers.map((h) => (h === 'Neu' ? 'Neuer Name' : h)) });
+  assert.equal(ids().fields['Neuer Name'], after.fields['Neu']);
+});
+
+test('replace: mehrdeutige Änderungen erhalten keine fremde UUID (gelöscht plus neu an gleicher Stelle)', (t) => {
+  const service = setup(t);
+  const uuid = service.createExample('b');
+  const db = service.repo.db;
+  const first = db.prepare('SELECT uuid FROM object WHERE project_uuid = ? AND external_id = ?').get(uuid, 'NE4-001').uuid;
+  const data = service.repo.data(uuid);
+  const rows = data.rows.map((r) => r.slice());
+  rows[0][0] = 'NE4-001';
+  const swapped = [['NE4-777', ...rows[0].slice(1)], ...rows.slice(2), ['NE4-778', ...rows[1].slice(1)]]; // two ids vanish, two appear
+  service.repo.replace(uuid, 'Demo', { ...data, rows: swapped });
+  const now = db.prepare('SELECT uuid FROM object WHERE project_uuid = ? AND external_id IN (?, ?)').all(uuid, 'NE4-777', 'NE4-778').map((r) => r.uuid);
+  assert.ok(!now.includes(first));
+});

@@ -22,7 +22,28 @@ export function cleanName(name: unknown): string {
 }
 
 /** Writes a complete project. Must run inside a transaction. */
-export function insertProject(db: DatabaseSync, info: ProjectInfo, input: ProjectData): void {
+/** Identities to keep when a project is rewritten: field uuids by new position, object uuids by new row position (undefined = new). */
+export interface Keep { fields: (string | undefined)[]; objects: (string | undefined)[] }
+
+/**
+ * Matches the rewritten project with the stored one so that uuids survive structural edits (ADR 0018).
+ * Same name (object id) first; otherwise only an unambiguous single rename at the same position keeps the uuid. Everything else is new.
+ */
+export function keepIdentities(db: DatabaseSync, uuid: string, next: ProjectData): Keep {
+  const match = <T extends { key: string; at: number; uuid: string }>(old: T[], keys: string[]) => {
+    const byKey = new Map(old.map((o) => [o.key, o]));
+    const out: (string | undefined)[] = keys.map((k) => byKey.get(k)?.uuid);
+    // A rename is only recognised when it is unambiguous: exactly one old key vanished and exactly one new key appeared, at the same position.
+    const vanished = old.filter((o) => !keys.includes(o.key)), fresh = keys.map((k, i) => ({ k, i })).filter(({ k }) => !byKey.has(k));
+    if (vanished.length === 1 && fresh.length === 1 && vanished[0]!.at === fresh[0]!.i) out[fresh[0]!.i] = vanished[0]!.uuid;
+    return out;
+  };
+  const fields = db.prepare('SELECT uuid, position AS at, name AS key FROM field WHERE project_uuid = ?').all(uuid) as { uuid: string; at: number; key: string }[];
+  const objects = db.prepare('SELECT uuid, position AS at, external_id AS key FROM object WHERE project_uuid = ?').all(uuid) as { uuid: string; at: number; key: string }[];
+  return { fields: match(fields, next.headers), objects: match(objects, next.rows.map((r) => r[next.id]!.trim())) };
+}
+
+export function insertProject(db: DatabaseSync, info: ProjectInfo, input: ProjectData, keep?: Keep): void {
   const data = validate(input);
   const statements = new Map<string, ReturnType<DatabaseSync['prepare']>>();
   const run = (sql: string, ...args: SQLInputValue[]) => {
@@ -33,7 +54,7 @@ export function insertProject(db: DatabaseSync, info: ProjectInfo, input: Projec
   const p = info.uuid;
   run('INSERT INTO project VALUES (?,?,?,?,?,?,?,?,?,?,?)', p, info.name, info.archivedAt, info.revision, info.createdAt,
     info.updatedAt, info.originUuid, data.id, data.label, info.lastBackupAt, info.backupRevision);
-  const fields = data.headers.map(() => randomUUID());
+  const fields = data.headers.map((_, i) => keep?.fields[i] ?? randomUUID());
   data.headers.forEach((name, i) => {
     const excel = data.excelColumns?.[i];
     const at = data.layout?.findIndex((l) => l.col === i) ?? -1;
@@ -57,7 +78,7 @@ export function insertProject(db: DatabaseSync, info: ProjectInfo, input: Projec
   const object = db.prepare('INSERT INTO object VALUES (?,?,?,?)');
   const cell = db.prepare('INSERT INTO cell VALUES (?,?,?,?)');
   data.rows.forEach((row, i) => {
-    const uuid = randomUUID();
+    const uuid = keep?.objects[i] ?? randomUUID();
     object.run(uuid, p, i, row[data.id]!.trim());
     row.forEach((value, c) => cell.run(p, uuid, fields[c]!, value));
   });
@@ -160,8 +181,10 @@ export class Repository {
       const old = readInfo(this.db, uuid);
       if (expectedRevision !== undefined && old.revision !== expectedRevision) throw Error('Das Projekt wurde inzwischen geändert. Bitte Ansicht neu laden.');
       const info = { ...old, name: cleanName(name), revision: old.revision + 1, updatedAt: new Date().toISOString() };
+      const valid = validate(data);
+      const keep = keepIdentities(this.db, uuid, valid);
       this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
-      insertProject(this.db, info, data);
+      insertProject(this.db, info, valid, keep);
       return info;
     });
   }

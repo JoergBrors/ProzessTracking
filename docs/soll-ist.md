@@ -127,4 +127,5 @@ Stand 06.12.2026, Version 0.9.0-rc.6. Nachweise: [Testbericht](test-report.md).
 | Phase B, Teil 2: Speicherung der Definitionen (ohne Schemaänderung, ADR 0021) | T: `docs/v2/04-phase-b-speicherung.md`; nicht an Oberfläche angeschlossen |
 | Phase B, Teil 3: Designer-Oberfläche, Eingabeprüfung, Hilfe | T: Unit- und e2e-Tests lokal grün (`docs/v2/05-phase-b-designer.md`); Oberfläche nur per Test und Screenshot geprüft, keine visuelle Referenz (nur CI-Runner) |
 | Phase C: Excel-Mastervorlage (Ausgabe und Import, Demo B mit Felddefinitionen) | T: `docs/v2/06-phase-c-mastervorlage.md`; echtes Excel nicht geprüft, Round-Trip verlustbehaftet (siehe Doku) |
+| Phase D, Teil 1: stabile UUIDs bei Strukturänderungen (Voraussetzung für reservierte IDs) | T: `docs/v2/07-phase-d1-stabile-ids.md`; Rest von Phase D (reservierte IDs in der Delegation, neue Objekte in der Rückgabe) offen |
 | Phasen C bis H | offen (nicht begonnen) |
