@@ -878,6 +878,31 @@ test('Mastervorlage: exportieren und als neues Projekt importieren', async () =>
   await app.close();
 });
 
+test('Mastervorlage importieren: Profile mit unbekanntem Geltungsbereich werden nach dem Import genannt', async () => {
+  const { app, page, errors, dir } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const opened = await page.evaluate(async () => { const uuid = (await window.pt.overview()).projects[0].uuid; return { uuid, ...(await window.pt.open(uuid)) }; });
+  const url = (f) => require('node:url').pathToFileURL(path.join(root, 'dist', f)).href;
+  const { masterSheets } = await import(url('domain/v2/master.js'));
+  const { workbook } = await import(url('service/xlsx.js'));
+  const sheets = masterSheets(opened.data, { id: opened.uuid, name: 'Mit Profilen', revision: 1 });
+  sheets['Adressaten'] = [['Profil', 'Ansichten', 'Scope', 'ID'], ['Backend', 'Kennzahlen', 'Backend-Team', 'A1'], ['Management', 'Kennzahlen', 'Projekt', 'A2']];
+  const file = path.join(dir, 'mit-profilen.xlsx');
+  fs.writeFileSync(file, workbook(Object.entries(sheets).map(([name, rows]) => ({ name, rows }))));
+  await nav(page, 'Projekte');
+  await button(page, 'Mastervorlage importieren …').click();
+  await page.getByLabel('Mastervorlage (.xlsx)').setInputFiles(file);
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await expect(page.locator('#status')).toContainText('nicht übernommen');
+  await expect(page.locator('#status')).toContainText('Backend');
+  await expect(page.locator('#status')).not.toContainText('Management');
+  const kept = await page.evaluate(async () => { const o = await window.pt.open((await window.pt.overview()).projects.find((p) => p.name === 'Mit Profilen').uuid); return (o.data.rel?.audiences ?? []).map((a) => a.id + ':' + a.name); });
+  expect(kept).toEqual(['A2:Management']);
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
 test('Delegation mit reservierten Nummern: reservieren, neues Objekt aus der Rückgabe übernehmen', async () => {
   const { app, page, errors, dir, paths } = await launch({ save_delegation: 'd.xlsx' });
   await button(page, 'Demo B anlegen').click();
