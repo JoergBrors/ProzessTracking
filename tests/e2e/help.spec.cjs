@@ -157,6 +157,7 @@ test('Einführung: neun Schritte, überspringen, abbrechen, erneut starten, eige
 test('früherer Sicherungsordner: sichtbar, wiederherstellbar, gelöschtes Projekt endgültig entfernbar', async () => {
   const { app, page, errors, paths } = await launch({ backupRoot: 'neu' });
   await button(page, 'NE4-Demo anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
   await nav(page, 'Sicherungen');
   await button(page, 'Jetzt sichern').click();
   await expect(page.locator('#status')).toContainText('Sicherung erstellt');
