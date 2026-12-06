@@ -14,3 +14,4 @@ config/signing.env
 *.db-shm
 *.ptdb
 *.xlsx
+.debug-data/

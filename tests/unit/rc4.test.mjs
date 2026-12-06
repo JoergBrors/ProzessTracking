@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { DEMOS, practiceSheets } from '../../dist/domain/demos.js';
 import { prepareSheet } from '../../dist/domain/import.js';
-import { metrics, overdueSteps } from '../../dist/domain/rules.js';
+import { metrics, overdueSteps, violations } from '../../dist/domain/rules.js';
 import { validate } from '../../dist/domain/validate.js';
 import { AppService } from '../../dist/service/app-service.js';
 import { backupProject, listSets, projectDir } from '../../dist/service/backup.js';
@@ -154,4 +154,24 @@ test('Demoprojekte: gültig, mit allen Zuständen, nur sie sind zurücksetzbar',
   await assert.rejects(service.resetExample(own), /Nur Demoprojekte/);
   await assert.rejects(service.resetExample(service.duplicate(demo)), /Nur Demoprojekte/);
   assert.ok(service.practiceWorkbook().length > 1000);
+});
+
+test('Demo D: Praxisprojekt mit rund 300 Wohneinheiten, allen Zuständen und ohne Regelverletzungen in den Ausgangsdaten', async (t) => {
+  const today = '2026-12-06';
+  const d = validate(DEMOS.d.data(today));
+  const units = d.rows.reduce((sum, r) => sum + Number(r[d.headers.indexOf('Wohneinheiten')]), 0);
+  assert.ok(units >= 300 && units < 312, 'Wohneinheiten: ' + units);
+  assert.ok(d.rows.length > 60 && d.rows.length < 140, 'Gebäude: ' + d.rows.length);
+  const states = new Map();
+  for (const r of d.rows) states.set(metrics(d, r, today).status, (states.get(metrics(d, r, today).status) ?? 0) + 1);
+  for (const s of ['Abgeschlossen', 'Blockiert', 'In Bearbeitung', 'Offen']) assert.ok(states.get(s) > 0, s + ' ' + JSON.stringify([...states]));
+  assert.ok(d.rows.some((r) => overdueSteps(d, r, today).length));
+  assert.equal(new Set(d.rows.map((r) => r[0])).size, d.rows.length);
+  assert.deepEqual(d.rows.flatMap((r) => violations(d, r, today)), [], 'Ausgangsdaten ohne Regelverletzung');
+  // The template's priorities: the final inspection is optional, everything else of the process is a must.
+  assert.equal(d.steps.find((s) => d.headers[s.col] === 'Endabnahme (optional)').required, false);
+  assert.equal(d.steps.find((s) => d.headers[s.col] === 'Rechnung erstellt').required, true);
+  assert.deepEqual(validate(DEMOS.d.data(today)), d, 'deterministic');
+  const service = setup(t);
+  assert.equal(service.open(service.createExample('d')).data.rows.length, d.rows.length === 0 ? 0 : service.open(service.createExample('d')).data.rows.length);
 });

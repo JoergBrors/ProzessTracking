@@ -36,6 +36,7 @@ export async function projectsView(root: HTMLElement) {
       button('Einführung starten', () => startTour()),
       button('Demo A anlegen', () => run(async () => created(await pt['createExample']!('a')))),
       button('Demo B anlegen', () => run(async () => created(await pt['createExample']!('b')))),
+      button('Demo D anlegen', () => run(async () => created(await pt['createExample']!('d')))),
       button('Übungsimport (Demo C)', () => run(async () => {
         const bytes = await pt['practiceWorkbook']!();
         importPanel(importArea, () => name.value.trim() || 'Demo C – Übungsimport', created, new File([bytes], 'Musterarbeitsmappe.xlsx'));

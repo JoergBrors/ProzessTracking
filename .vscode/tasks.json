@@ -1,0 +1,17 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Bauen", "type": "npm", "script": "build", "group": "build", "problemMatcher": "$tsc" },
+    {
+      "label": "Testdaten leeren",
+      "type": "shell",
+      "command": "node -e \"require('fs').rmSync('.debug-data',{recursive:true,force:true})\"",
+      "problemMatcher": []
+    },
+    { "label": "Bauen und Testdaten leeren", "dependsOn": ["Bauen", "Testdaten leeren"], "dependsOrder": "sequence", "problemMatcher": [] },
+    { "label": "Alle Tests", "type": "npm", "script": "test", "group": "test", "problemMatcher": [] },
+    { "label": "Unit-Tests", "type": "npm", "script": "test:unit", "group": "test", "problemMatcher": [] },
+    { "label": "Hilfebilder neu erzeugen", "type": "npm", "script": "help:screenshots", "problemMatcher": [] },
+    { "label": "Handbuch (PDF) erzeugen", "type": "npm", "script": "handbook", "problemMatcher": [] }
+  ]
+}

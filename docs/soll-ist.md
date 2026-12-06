@@ -71,7 +71,8 @@ Stand 06.12.2026, Version 0.9.0-rc.4. Nachweise: [Testbericht](test-report.md).
 | Bilder aus der laufenden App, nummeriert, mit Alternativtext, reproduzierbar | T | `npm run help:screenshots` |
 | Erklärzeichen mit Maus und Tastatur, „Mehr erfahren“ | T | |
 | Geführte Einführung in neun Schritten, überspringbar, verändert nichts Produktives | T | |
-| Demoprojekte A, B, C, zurücksetzbar, Excel-Dateien | T | |
+| Demoprojekte A, B, C, D (Praxisprojekt, ca. 300 WE), zurücksetzbar, Excel-Dateien | T | D nach der Prozessvorlage des Eigentümers, Daten erfunden |
+| Lange Objektlisten: ID in einer Zeile, Nachladen, Suche mit Sprung | T | 250 Objekte im End-to-End-Test |
 | Handbuch PDF, HTML, Schnellstart, FAQ aus einer Quelle | U | erzeugt; PDF-Layout nicht angesehen |
 | Eigene Erklärungen je Projekt | T | |
 | Delegation als geschützte Excel-Datei mit Deckblatt und Beispiel | T | mit Excel 16 unter Windows geprüft |

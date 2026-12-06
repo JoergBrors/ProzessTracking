@@ -69,9 +69,97 @@ function ne4(today: string): ProjectData {
   };
 }
 
+/**
+ * Demo D: a classic NE4 project with about 300 residential units. The columns, their priority (must / should) and
+ * types come from the process template "Prozessverlauf - dokumentierter NE4 Ausbau"; all values are invented.
+ * Each object is a building; the units add up to roughly 300.
+ */
+export const PRAXIS_HEADERS = ['Objekt-ID', 'Adresse', 'Standort', 'Straße', 'Hausnummer', 'Hausnummerzusatz', 'Wohneinheiten', 'Team-Nr.',
+  'Auskundung Freigabe GWG', 'Auskundungstermin', 'Auskundung erfolgt', 'Auskundung in App dokumentiert, Protokoll erstellt', 'Auskundungsprotokoll Freigabe GWG',
+  'GEE liegt vor', 'Schriftliche Anmeldung bei Bewohner', 'Montagetermin', 'Erstellung Montageprotokoll', 'Freigabe KSK oder GWG', 'Endabnahme (optional)', 'Rechnung erstellt'];
+
+function praxis(today: string): ProjectData {
+  const c = (name: string) => PRAXIS_HEADERS.indexOf(name);
+  // Deterministic: the same project every time, only the dates move with today.
+  let seed = 4711;
+  const next = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+  const towns = ['Musterstadt-Nord', 'Musterstadt-Süd', 'Musterstadt-Ost'];
+  const streets = ['Lindenallee', 'Ahornweg', 'Gartenring', 'Mühlenweg', 'Schulstraße', 'Birkenhof', 'Am Park', 'Rosenstraße', 'Eichenweg', 'Bahnhofstraße', 'Wiesengrund', 'Kirchplatz'];
+  const step = (name: string, kind: Kind, deps: string[] = [], gates: Gate[] = [], required = true): Step => ({ col: c(name), kind, required, deps: deps.map(c), gates });
+  const steps: Step[] = [
+    step('Team-Nr.', 'text', [], [], false),
+    step('Auskundung Freigabe GWG', 'date'),
+    step('Auskundungstermin', 'date', ['Auskundung Freigabe GWG']),
+    step('Auskundung erfolgt', 'date', ['Auskundungstermin']),
+    step('Auskundung in App dokumentiert, Protokoll erstellt', 'yesno', ['Auskundung erfolgt']),
+    step('Auskundungsprotokoll Freigabe GWG', 'date', ['Auskundung in App dokumentiert, Protokoll erstellt']),
+    step('GEE liegt vor', 'date'),
+    step('Schriftliche Anmeldung bei Bewohner', 'date', ['Auskundungsprotokoll Freigabe GWG']),
+    step('Montagetermin', 'date', ['Auskundungsprotokoll Freigabe GWG', 'GEE liegt vor', 'Schriftliche Anmeldung bei Bewohner']),
+    // The team must stand two days before the installation date.
+    step('Erstellung Montageprotokoll', 'date', ['Montagetermin'], [{ source: c('Team-Nr.'), op: 'filled', whenDate: c('Montagetermin'), days: 2 }]),
+    step('Freigabe KSK oder GWG', 'date', ['Erstellung Montageprotokoll']),
+    step('Endabnahme (optional)', 'date', ['Freigabe KSK oder GWG'], [], false),
+    step('Rechnung erstellt', 'date', ['Freigabe KSK oder GWG']),
+  ];
+  // Done steps in process order; the stage says how far a building has come.
+  const order = ['Auskundung Freigabe GWG', 'Auskundungstermin', 'Auskundung erfolgt', 'Auskundung in App dokumentiert, Protokoll erstellt', 'Auskundungsprotokoll Freigabe GWG',
+    'GEE liegt vor', 'Schriftliche Anmeldung bei Bewohner', 'Montagetermin', 'Erstellung Montageprotokoll', 'Freigabe KSK oder GWG', 'Rechnung erstellt'];
+  const rows: string[][] = [];
+  let units = 0;
+  for (let i = 0; units < 300; i++) {
+    const row = Array<string>(PRAXIS_HEADERS.length).fill('');
+    const homes = 1 + next(4) + (next(5) === 0 ? 4 + next(4) : 0);
+    units += homes;
+    const number = String(1 + ((i % 9) * 2) + (Math.floor(i / 9) % 2)), extra = next(6) === 0 ? 'abc'[next(3)]! : '';
+    const street = streets[Math.floor(i / 9) % streets.length]!;
+    row[c('Objekt-ID')] = 'NE4-' + String(i + 1).padStart(3, '0');
+    row[c('Adresse')] = `${street} ${number}${extra ? ' ' + extra : ''}`;
+    row[c('Standort')] = towns[Math.floor(i / 40) % towns.length]!;
+    row[c('Straße')] = street;
+    row[c('Hausnummer')] = number;
+    row[c('Hausnummerzusatz')] = extra;
+    row[c('Wohneinheiten')] = String(homes);
+    // Stage 0..11: the first buildings are finished, the last ones have not started.
+    const stage = Math.max(0, 11 - Math.floor((i * 12) / 80) + next(3) - 1);
+    const done = Math.min(order.length, stage);
+    order.slice(0, done).forEach((name, k) => { row[c(name)] = shift(today, -(order.length - k) * 4 - next(3)); });
+    row[c('Auskundung in App dokumentiert, Protokoll erstellt')] = done >= 4 ? 'Ja' : '';
+    // A building that is already being installed has a team; only planned ones may still lack it.
+    if (done >= 7) row[c('Team-Nr.')] = done === 7 && next(6) === 0 ? '' : 'Team ' + String(1 + next(8)).padStart(2, '0');
+    if (done === 7) row[c('Montagetermin')] = shift(today, next(9) - 2); // planned: partly past, partly soon
+    if (done === 11 && next(3) === 0) row[c('Endabnahme (optional)')] = shift(today, -2);
+    rows.push(row);
+  }
+  const group = (name: string) => (['Team-Nr.'].includes(name) ? 'Team & Einsatzplanung'
+    : name.startsWith('Auskundung') ? 'Auskundung'
+    : ['GEE liegt vor', 'Schriftliche Anmeldung bei Bewohner'].includes(name) ? 'Genehmigungen & Bewohner'
+    : ['Montagetermin', 'Erstellung Montageprotokoll'].includes(name) ? 'Montage'
+    : ['Freigabe KSK oder GWG', 'Endabnahme (optional)', 'Rechnung erstellt'].includes(name) ? 'Abnahme & Abschluss' : 'Objekt & Standort');
+  return {
+    version: 1, headers: PRAXIS_HEADERS.slice(), id: 0, label: 1, steps, rows,
+    layout: PRAXIS_HEADERS.map((name, col) => ({ col, group: group(name), width: 'half' as const })),
+    help: {
+      intro: 'Prozessverlauf eines dokumentierten NE4-Ausbaus. Reihenfolge: Auskundung (Freigabe GWG, Termin, Durchführung, Protokoll), danach GEE und Anmeldung beim Bewohner, '
+        + 'dann Montage, Freigabe KSK oder GWG und Rechnung. Pflichtschritte sind „must have“, die Endabnahme ist optional („should have“).',
+      fields: [
+        { col: c('Wohneinheiten'), text: 'Anzahl der Wohneinheiten im Gebäude.', values: '' },
+        { col: c('Team-Nr.'), text: 'Das Montageteam. Spätestens zwei Tage vor dem Montagetermin muss ein Team eingetragen sein.', values: '' },
+        { col: c('Auskundung Freigabe GWG'), text: 'Datum, an dem die Wohnungsgesellschaft (GWG) die Auskundung freigegeben hat.', values: '' },
+        { col: c('Auskundung in App dokumentiert, Protokoll erstellt'), text: 'Ob die Auskundung in der App dokumentiert und das Protokoll erstellt wurde.', values: 'Ja = erledigt\nNein = noch nicht' },
+        { col: c('GEE liegt vor'), text: 'Datum der Grundstückseigentümererklärung. Ohne sie darf nicht montiert werden.', values: '' },
+        { col: c('Montagetermin'), text: 'Geplanter Montagetag. Setzt Auskundungsprotokoll, GEE und Anmeldung beim Bewohner voraus.', values: '' },
+        { col: c('Freigabe KSK oder GWG'), text: 'Freigabe der Montage durch KSK oder GWG.', values: '' },
+        { col: c('Endabnahme (optional)'), text: 'Optional („should have“): nur eintragen, wenn eine Endabnahme stattfindet.', values: '' },
+      ],
+    },
+  };
+}
+
 export const DEMOS = {
   a: { name: 'Demo A – Einstieg', data: introduction },
   b: { name: 'Demo B – NE4-Ausbau', data: ne4 },
+  d: { name: 'Demo D – NE4-Praxisprojekt (ca. 300 WE)', data: praxis },
 } satisfies Record<string, { name: string; data: (today: string) => ProjectData }>;
 export type DemoKey = keyof typeof DEMOS;
 

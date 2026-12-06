@@ -29,7 +29,9 @@ let window: BrowserWindow | null = null;
 let quitting = false;
 
 function startService() {
-  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData'), formerDataDir]);
+  // Debugging only (VS Code: "Datendienst anhängen"): the data service listens on port 9230.
+  const execArgv = !app.isPackaged && process.env['PT_DEBUG_SERVICE'] ? ['--inspect=9230'] : [];
+  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData'), formerDataDir], { execArgv });
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   let next = 0, dead = false;
   child.on('message', ({ id, result, error }) => {

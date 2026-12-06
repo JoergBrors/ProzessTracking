@@ -15,6 +15,9 @@ let lastProject = '';
 const marked = new Set<number>();
 /** Input groups the user has folded away; kept while the app runs, per project and group name. */
 const folded = new Set<string>();
+/** How many rows of a long list are shown; grows in steps. */
+let shown = 100;
+const STEP = 100;
 const STATES = ['', 'Abgeschlossen', 'In Bearbeitung', 'Blockiert', 'Offen'];
 
 export function dashboardView(root: HTMLElement) {
@@ -34,30 +37,36 @@ export function dashboardView(root: HTMLElement) {
 
 export function objectsView(root: HTMLElement) {
   const open = state.open!, { data } = open;
-  if (lastProject !== open.uuid) { selected = 0; query = ''; filter = ''; marked.clear(); lastProject = open.uuid; }
+  if (lastProject !== open.uuid) { selected = 0; query = ''; filter = ''; marked.clear(); shown = STEP; lastProject = open.uuid; }
   const search = h('input', { type: 'search', id: 'search', value: query });
   const states = select(STATES.map((s) => [s, s || 'Alle Status']), filter);
   const list = h('div'), delegation = h('div'), detail = h('section', { 'aria-label': 'Objektdetails' });
   const draw = () => {
     query = search.value;
     filter = states.value;
+    if (!query && !filter && data.rows.length <= STEP) shown = STEP;
     const rows = data.rows.map((r, i) => ({ r, i, m: metrics(data, r) }))
       .filter(({ r, m }) => (!query || r.join(' ').toLowerCase().includes(query.toLowerCase())) && (!filter || m.status === filter));
-    list.replaceChildren(h('p', { role: 'status' }, `${rows.length} von ${data.rows.length} Objekten` + (rows.length > 300 ? ' (erste 300 angezeigt, bitte suchen)' : '')),
+    list.replaceChildren(h('p', { role: 'status' }, `${rows.length} von ${data.rows.length} Objekten` + (rows.length > shown ? ` (die ersten ${shown} angezeigt)` : '')),
       h('div', { className: 'toolbar' },
         button('Alle angezeigten auswählen', () => { rows.forEach(({ i }) => marked.add(i)); draw(); }),
         button('Auswahl aufheben', () => { marked.clear(); draw(); }),
         button('Ausgewählte delegieren (' + marked.size + ') …', () => delegationPanel(delegation, [...marked].sort((a, b) => a - b)), { disabled: !marked.size, id: 'delegate' }),
         button('Delegation zurücklesen …', () => returnPanel(delegation)),
         tip('delegate')),
-      table(['Wahl', 'Objekt', 'Fortschritt', 'Status'], rows.slice(0, 300).map(({ r, i, m }) => [
+      table(['Wahl', 'Objekt-ID', 'Name', 'Fortschritt', 'Status'], rows.slice(0, shown).map(({ r, i, m }) => [
         h('input', { type: 'checkbox', checked: marked.has(i), 'aria-label': (r[data.id] ?? '') + ' zum Delegieren auswählen', onchange: (e: Event) => {
           if ((e.target as HTMLInputElement).checked) marked.add(i); else marked.delete(i);
           const go = document.getElementById('delegate') as HTMLButtonElement;
           go.disabled = !marked.size;
           go.textContent = 'Ausgewählte delegieren (' + marked.size + ') …';
         } }),
-        button(r[data.label] || r[data.id]!, () => { selected = i; draw(); drawDetail(); }, { 'aria-pressed': String(i === selected) }), m.progress + ' %', pill(m.status)]), 'Objektliste'));
+        button(r[data.id]!, () => { selected = i; draw(); drawDetail(); }, { 'aria-pressed': String(i === selected) }),
+        data.label === data.id ? '' : r[data.label] ?? '', m.progress + ' %', pill(m.status)]), 'Objektliste'),
+      rows.length > shown ? h('div', { className: 'toolbar' },
+        button('Weitere ' + Math.min(STEP, rows.length - shown) + ' anzeigen', () => { shown += STEP; draw(); }),
+        button('Alle ' + rows.length + ' anzeigen', () => { shown = rows.length; draw(); })) : '');
+    list.querySelector('.scroll')?.classList.add('objects');
   };
   const drawDetail = () => {
     const r = data.rows[selected];
@@ -124,7 +133,13 @@ export function objectsView(root: HTMLElement) {
       input.style.width = '100%';
     }
   };
-  search.oninput = states.onchange = draw;
+  search.oninput = states.onchange = () => { shown = STEP; draw(); };
+  // Enter opens the first hit: type an object ID, press Enter.
+  search.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    const first = data.rows.findIndex((r) => r.join(' ').toLowerCase().includes(search.value.toLowerCase()));
+    if (first >= 0) { selected = first; draw(); drawDetail(); document.getElementById('field-' + data.id)?.scrollIntoView({ block: 'nearest' }); }
+  };
   const newId = h('input', { type: 'text' }), newLabel = h('input', { type: 'text' });
   const add = async () => {
     if (await atField(newId, async () => {

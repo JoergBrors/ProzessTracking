@@ -320,3 +320,32 @@ test('Eingabegruppen einklappen und Hilfetexte direkt aus Objekten und Delegatio
   expect(errors).toEqual([]);
   await app.close();
 });
+
+test('lange Objektliste: ID und Name in einer Zeile, schrittweise nachladen, Suche und Sprung per Eingabetaste', async () => {
+  const { app, page, errors } = await launch();
+  await page.evaluate(async () => {
+    const headers = ['Objekt-ID', 'Adresse', 'Montage'];
+    const rows = Array.from({ length: 250 }, (_, i) => ['NE4-' + String(i + 1).padStart(3, '0'), 'Teststraße ' + (i + 1), 'Offen']);
+    await window.pt.createFromImport('Lang', { version: 1, headers, id: 0, label: 1, steps: [{ col: 2, required: true, deps: [] }], rows });
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Lang öffnen' }).click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const list = page.getByRole('region', { name: 'Objektliste' });
+  await expect(page.getByText('250 von 250 Objekten (die ersten 100 angezeigt)')).toBeVisible();
+  await expect(list.getByRole('row')).toHaveCount(101);
+  const row = list.getByRole('row').nth(1);
+  await expect(row).toContainText('NE4-001');
+  await expect(row).toContainText('Teststraße 1');
+  expect(await row.evaluate((r) => r.getBoundingClientRect().height)).toBeLessThan(60);
+  await button(page, 'Weitere 100 anzeigen').click();
+  await expect(list.getByRole('row')).toHaveCount(201);
+  await button(page, 'Alle 250 anzeigen').click();
+  await expect(list.getByRole('row')).toHaveCount(251);
+  await page.getByLabel('Objekt suchen').fill('NE4-217');
+  await page.getByLabel('Objekt suchen').press('Enter');
+  await expect(page.getByRole('region', { name: 'Objektdetails' })).toContainText('Objekt-ID: NE4-217');
+  await expect(page.getByText('1 von 250 Objekten')).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});

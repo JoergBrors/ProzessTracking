@@ -10,5 +10,6 @@ export function demoWorkbooks(dir) {
   const today = todayKey();
   writeFileSync(join(dir, 'Demo-A-Einstieg.xlsx'), xlsx(excelRows(DEMOS.a.data(today))));
   writeFileSync(join(dir, 'Demo-B-NE4-Ausbau.xlsx'), xlsx(excelRows(DEMOS.b.data(today))));
+  writeFileSync(join(dir, 'Demo-D-NE4-Praxisprojekt.xlsx'), xlsx(excelRows(DEMOS.d.data(today))));
   writeFileSync(join(dir, 'Demo-C-Musterarbeitsmappe.xlsx'), workbook(practiceSheets(today)));
 }

@@ -8,6 +8,8 @@ Stand 06.12.2026 · Branch `feature/desktop-app` (PR #4, nicht gemergt) · Versi
 - Demoprojekte A und B, Musterarbeitsmappe C, zurücksetzbar.
 - Hilfe in der App mit 16 Bildern, F1, Erklärzeichen, geführte Einführung, Handbuch/Schnellstart/FAQ.
 - Eigene Erklärungen je Projekt.
+- Objektliste: ID und Name in einer Zeile, Nachladen in Hunderterschritten, Sprung per Eingabetaste; Eingabegruppen einklappbar.
+- Demo D: Praxisprojekt aus der Prozessvorlage „dokumentierter NE4 Ausbau“ mit rund 300 Wohneinheiten (erfundene Daten).
 - Objekte als geschützte Excel-Datei delegieren und mit Vorschau zurückführen.
 - Test mit echtem vollem Datenträger, Upgrade-Test von RC3.
 
