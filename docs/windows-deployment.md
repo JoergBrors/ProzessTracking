@@ -78,3 +78,8 @@ Untertitel als WebVTT (unter 50 MB), Audiodeskription als MP3 (unter 500 MB), em
 
 Die Stimme ist die Offline-Stimme „Microsoft Hedda“; persönliche Pfade werden im Bild ersetzt. Die Texte stehen in `scripts/trailer.cjs` und sind bei sichtbaren Änderungen anzupassen.
 Die Dateien werden nicht eingecheckt. Nur Deutsch. **Abweichungen:** Die Bitrate liegt tatsächlich bei etwa 6 Mbit/s, weil das Bild fast statisch ist (die Vorgabe nennt 50 Mbit/s für Zwischenformate). Für die Anzeige oben im Eintrag verlangt der Store zusätzlich ein Bild „Super hero art“ (16:9, ohne Text); es ist nicht erzeugt.
+
+### Super hero art
+
+`node scripts/hero-art.cjs` erzeugt in `build.noindex/store-art` das 16:9-Bild ohne Text (`super-hero-art-1920x1080.png` und `…-3840x2160.png`): ein Prozessverlauf aus erledigten (grün), offenen (gelb) und gesperrten (rot) Schritten.
+Wichtiges bleibt in der Mitte, weil manche Layouts oben und unten beschneiden.
