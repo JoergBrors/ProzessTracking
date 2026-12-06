@@ -190,32 +190,43 @@ test('Menü: übersichtlich, mit „Über ProzessTracking“ (Version, Herausgeb
   await app.close();
 });
 
-test('Store-Fassung: Hinweis auf Datenverlust, bis ein Sicherungsordner außerhalb gewählt ist', async () => {
+/** Starts the app as the Store build; `answer` decides what happens to the question at the first start. */
+async function storeLaunch(answer) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-store-'));
-  const inside = path.join(dir, 'data', 'Backups'), outside = path.join(dir, 'Dokumente'), mirror = path.join(dir, 'OneDrive');
+  const outside = path.join(dir, 'Dokumente');
   fs.mkdirSync(outside, { recursive: true });
-  fs.mkdirSync(mirror, { recursive: true });
-  const env = { ...process.env, PT_STORE: '1', PT_DATA_DIR: path.join(dir, 'data'), PT_TEST_PATHS: JSON.stringify({ storeRoot: outside, backupRoot: inside, mirrorRoot: mirror }) };
+  const env = { ...process.env, PT_STORE: '1', PT_DATA_DIR: path.join(dir, 'data'), PT_TEST_PATHS: JSON.stringify({ backupRoot: outside }) };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await _electron.launch({ args: [path.join(__dirname, '..', '..')], env });
   const page = await app.firstWindow();
-  const view = (name) => page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name }).click();
+  const questions = [];
+  page.on('dialog', (d) => { questions.push(d.message()); return answer ? d.accept() : d.dismiss(); });
   await expect(page.locator('#title')).toHaveText('Projekte');
-  // The default backup folder lies outside the data folder: no warning.
+  return { app, page, questions, outside };
+}
+
+test('Store-Fassung, erster Start: Frage nach dem Sicherungsordner; mit Ja ist kein Hinweis nötig', async () => {
+  const { app, page, questions, outside } = await storeLaunch(true);
+  await expect.poll(() => questions.length).toBe(1);
+  expect(questions[0]).toContain('beim Deinstallieren gelöscht');
+  await expect.poll(() => page.evaluate(() => window.pt.settings().then((s) => s.backupRoot))).toBe(outside);
+  await page.reload();
+  await expect(page.locator('#title')).toHaveText('Projekte');
   await expect(page.locator('#store-notice')).toHaveCount(0);
-  // A backup folder inside the app data: warning on every view, with a button to choose another one.
-  await page.evaluate(() => window.pt.chooseBackupRoot());
-  await view('Einstellungen');
-  await expect(page.locator('#title')).toHaveText('Einstellungen');
+  expect(questions.length, 'the question comes once').toBe(1);
+  await app.close();
+});
+
+test('Store-Fassung: ohne Auswahl bleibt der Hinweis sichtbar, bis ein Ordner außerhalb gewählt ist', async () => {
+  const { app, page, questions } = await storeLaunch(false);
+  await expect.poll(() => questions.length).toBe(1);
   const notice = page.getByRole('region', { name: 'Hinweis zur Datensicherung' });
   await expect(notice).toContainText('Beim Deinstallieren werden Ihre Daten gelöscht');
-  await expect(notice.getByRole('button', { name: 'Sicherungsordner wählen …' })).toBeVisible();
-  await view('Projekte');
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Einstellungen' }).click();
+  await expect(page.locator('#title')).toHaveText('Einstellungen');
   await expect(notice).toBeVisible();
-  // A synchronised copy outside the package protects the data: the warning goes away.
-  await page.evaluate(() => window.pt.chooseMirrorRoot());
-  await view('Sicherungen');
-  await expect(page.locator('#title')).toHaveText('Sicherungen');
+  await notice.getByRole('button', { name: 'Sicherungsordner wählen …' }).click();
   await expect(page.locator('#store-notice')).toHaveCount(0);
+  expect(questions.length, 'the question comes once').toBe(1);
   await app.close();
 });

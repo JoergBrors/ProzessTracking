@@ -5,17 +5,14 @@ import { AppService } from '../../dist/service/app-service.js';
 import { tempDir } from './helpers.mjs';
 
 // Store (MSIX) build: the app's data folder is removed on uninstall, so backups must live outside of it.
-test('Store-Fassung: Standardordner außerhalb der Programmdaten, Warnung nur solange alles innen liegt', async (t) => {
+test('Store-Fassung: Warnung, solange alle Sicherungen im Datenordner liegen', async (t) => {
   const data = tempDir(), outside = tempDir(), mirror = tempDir();
-  const service = new AppService(data, undefined, outside);
+  const service = new AppService(data, undefined, true);
   t.after(() => service.close());
   let s = service.settings();
   assert.equal(s.store, true);
-  assert.equal(s.backupRoot, outside, 'the default backup folder is outside the package');
-  assert.equal(s.dataLoss, false);
-
-  await service.setBackupRoot(join(data, 'Backups'));
-  assert.equal(service.settings().dataLoss, true, 'inside the data folder: data would be lost with the uninstall');
+  assert.equal(s.backupRoot, join(data, 'Backups'));
+  assert.equal(s.dataLoss, true, 'inside the data folder: data would be lost with the uninstall');
 
   await service.setMirrorRoot(mirror);
   assert.equal(service.settings().dataLoss, false, 'a synchronised copy outside protects the data');

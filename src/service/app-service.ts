@@ -41,12 +41,12 @@ export class AppService {
   /** Store (MSIX) build: the program data is removed with the app, so backups belong outside of it. */
   private readonly store: boolean;
 
-  constructor(dataDir: string, debounceMs = DEBOUNCE_MS, storeRoot = '') {
+  constructor(dataDir: string, debounceMs = DEBOUNCE_MS, store = false) {
     this.debounceMs = debounceMs;
     this.dataDir = dataDir;
-    this.store = !!storeRoot;
+    this.store = store;
     this.repo = new Repository(join(dataDir, 'prozesstracking.db'));
-    this.defaultRoot = storeRoot || join(dataDir, 'Backups');
+    this.defaultRoot = join(dataDir, 'Backups');
   }
 
   // Failures survive a restart until the next success.

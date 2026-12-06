@@ -7,9 +7,9 @@ const port = process.parentPort;
 let service: AppService | null = null;
 let startupError = '';
 try {
-  const [dataDir, formerDir, storeRoot] = process.argv.slice(2);
+  const [dataDir, formerDir, store] = process.argv.slice(2);
   if (formerDir) migrateDataDir(dataDir!, formerDir);
-  service = new AppService(dataDir!, undefined, storeRoot || '');
+  service = new AppService(dataDir!, undefined, store === 'store');
 } catch (e) {
   startupError = explain(e);
 }

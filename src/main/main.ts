@@ -33,7 +33,7 @@ let quitting = false;
 function startService() {
   // Debugging only (VS Code: "Datendienst anhängen"): the data service listens on port 9230.
   const execArgv = !app.isPackaged && process.env['PT_DEBUG_SERVICE'] ? ['--inspect=9230'] : [];
-  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData'), formerDataDir, storeBuild ? (testDialogs?.['storeRoot'] ?? join(app.getPath('documents'), 'ProzessTracking Sicherungen')) : ''], { execArgv });
+  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData'), formerDataDir, storeBuild ? 'store' : ''], { execArgv });
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   let next = 0, dead = false;
   child.on('message', ({ id, result, error }) => {
@@ -59,9 +59,9 @@ async function pickOpen(key: string, title: string, extensions: string[]): Promi
   const r = await dialog.showOpenDialog(window!, { title, properties: ['openFile'], filters: [{ name: extensions.join(', '), extensions }] });
   return r.canceled ? null : r.filePaths[0] ?? null;
 }
-async function pickFolder(key: string, title: string): Promise<string | null> {
+async function pickFolder(key: string, title: string, defaultPath?: string): Promise<string | null> {
   if (testDialogs) return testDialogs[key] ?? null;
-  const r = await dialog.showOpenDialog(window!, { title, properties: ['openDirectory', 'createDirectory'] });
+  const r = await dialog.showOpenDialog(window!, { title, defaultPath, properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0] ?? null;
 }
 async function pickSave(key: string, name: string): Promise<string | null> {
@@ -107,7 +107,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
       return true;
     },
     chooseBackupRoot: async () => {
-      const path = await pickFolder('backupRoot', 'Ordner für Sicherungen');
+      const path = await pickFolder('backupRoot', 'Ordner für Sicherungen', storeBuild ? app.getPath('documents') : undefined);
       if (path) await service('setBackupRoot', path);
       return path;
     },

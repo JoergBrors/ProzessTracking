@@ -82,3 +82,12 @@ setInterval(() => {
 
 await run(async () => applyAppearance(await pt['settings']!()));
 await state.render();
+// Store build, first start: ask where the backups should go, because uninstalling deletes the program data.
+// The window is shown first; the question follows a moment later.
+setTimeout(() => void run(async () => {
+  const first = await pt['settings']!();
+  let asked = false;
+  try { asked = localStorage.getItem('pt.storeAsked') === '1'; localStorage.setItem('pt.storeAsked', '1'); } catch { /* ask again next time */ }
+  if (first.dataLoss && !asked && confirm('Willkommen bei ProzessTracking! Bei der Installation aus dem Microsoft Store werden die Programmdaten beim Deinstallieren gelöscht. Wählen Sie jetzt einen Ordner für Ihre Sicherungen, zum Beispiel in Ihren Dokumenten oder in OneDrive.\n\nJetzt einen Ordner wählen?')) await pt['chooseBackupRoot']!();
+}), 400);
+

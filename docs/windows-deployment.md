@@ -58,7 +58,7 @@ Die Konfiguration steht in `electron-builder.store.yml`; sie erweitert `electron
 - **Signatur:** Das Paket wird unsigniert gebaut. Der Store signiert bei der Einreichung selbst.
 - **Version:** MSIX braucht `a.b.c.0`. Aus `0.9.0-rc.5` wird `0.9.0.0`; die Store-Version muss bei jeder Einreichung steigen.
 - **Daten:** In einer MSIX-App werden Schreibzugriffe auf `%LOCALAPPDATA%` in einen paketeigenen Bereich umgeleitet und beim Deinstallieren gelöscht.
-  Die Store-Fassung (Erkennung über `process.windowsStore`) legt ihre Sicherungen deshalb standardmäßig in `Dokumente\ProzessTracking Sicherungen` ab, also außerhalb des Pakets.
+  Die Store-Fassung (Erkennung über `process.windowsStore`) fragt deshalb beim ersten Start, wo die Sicherungen liegen sollen (der Auswahldialog beginnt in „Dokumente“). Ohne Auswahl bleibt die Sicherung im Datenordner, und der Hinweis bleibt sichtbar.
   Liegt der Sicherungsordner im Datenordner der App und gibt es keinen synchronisierten Zweitordner, erscheint auf jeder Seite der Hinweis „Beim Deinstallieren werden Ihre Daten gelöscht“ mit der Schaltfläche „Sicherungsordner wählen …“.
   Zum Testen außerhalb des Stores: Umgebungsvariable `PT_STORE=1` (nur im Entwicklungsstart). Noch nicht geprüft: Verhalten der echten MSIX-Installation (Umleitung, Update, Deinstallation).
 - **Nicht geprüft:** Installation, Start unter Store-Bedingungen und die Zertifizierung (Windows App Cert Kit) sind noch nicht getestet.
