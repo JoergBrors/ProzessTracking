@@ -1,9 +1,8 @@
-# Tests and unsigned installers on native runners. No credentials, no releases.
+# Tests and unsigned installers on native runners. Only when a tag v* is pushed (owner's rule). No credentials, no releases.
 name: CI
 on:
   push:
-    branches: [main]
-  pull_request:
+    tags: ["v*"]
 permissions:
   contents: read
 jobs:

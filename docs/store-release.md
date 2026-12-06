@@ -6,7 +6,7 @@ Workflow: `.github/workflows/store.yml`. Apple-Signierung und macOS-Release (`re
 
 | Stufe | Wann | Was | Zugangsdaten |
 |---|---|---|---|
-| `package` | Pull Request (nur bei Änderungen an `store/`, `scripts/store/`, Store-Konfiguration), Tag `v*`, manuell | Unit- und End-to-End-Tests, MSIX für x64 und ARM64 mit der Identität aus den Repository-Variablen, Prüfung von Texten und Paketidentität | keine |
+| `package` | nur Tag `v*` (oder manuell); keine Läufe für Branches oder Pull Requests | Unit- und End-to-End-Tests, MSIX für x64 und ARM64 mit der Identität aus den Repository-Variablen, Prüfung von Texten und Paketidentität | keine |
 | `bundle` | nach `package` | ein `.msixupload` mit beiden Paketen | keine |
 | `store` | nur Tag `v*`, nur Eigentümer, **nach Freigabe** in der Umgebung `microsoft-store-production` | Verbindung zur Store-API (nur lesen), Texte (de-de, en-us) in die Einreichung einarbeiten, Zusammenfassung | Umgebungs-Secrets |
 | Einreichung | nur wenn `STORE_PUBLISH_ENABLED` = `true` | Paket hochladen, Texte setzen, zur Zertifizierung einreichen | wie oben |

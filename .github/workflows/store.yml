@@ -1,13 +1,11 @@
 # Microsoft Store: test, package (MSIX), check texts and identity, and - only after the owner's approval - talk to the Store.
-# - Pull request / manual: tests, packages, text and identity checks. No secrets, no contact with the Store.
+# - Only a pushed tag v* starts it (or a manual start): no run on branches or pull requests.
 # - Tag v*: additionally the job "store" in the environment "microsoft-store-production" (required reviewer, tags v* only).
 #   (reusable workflow store-submit.yml) It runs the read-only preflight and prepares the submission. It uploads and submits ONLY if the repository
 #   variable STORE_PUBLISH_ENABLED is "true". Releasing after certification stays a manual step in the Partner Center.
 # Apple signing and the macOS release live in release.yml and are not touched here. See docs/store-release.md.
 name: Microsoft Store
 on:
-  pull_request:
-    paths: ["store/**", "scripts/store/**", "electron-builder.store.yml", ".github/workflows/store.yml"]
   push:
     tags: ["v*"]
   workflow_dispatch:
