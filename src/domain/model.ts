@@ -1,3 +1,5 @@
+import type { Definitions } from './v2/definitions.js';
+
 export type Kind = 'status' | 'text' | 'number' | 'date' | 'yesno' | 'approval';
 export type Op = 'filled' | 'equals' | 'done' | 'positive' | 'dateOrder';
 export interface Gate { source: number; op: Op; expected?: string; compare?: number | null; whenDate?: number | null; days?: number | null }
@@ -29,6 +31,8 @@ export interface ProjectData {
   layout?: LayoutItem[];
   help?: ProjectHelp;
   entry?: EntryLayout;
+  /** V2: field types, lists, formulas, number ranges (optional; projects without it behave as in v1). */
+  defs?: Definitions;
 }
 export const STATUS = ['Offen', 'In Bearbeitung', 'Erledigt', 'Nicht erforderlich'];
 export const KINDS: Kind[] = ['status', 'text', 'number', 'date', 'yesno', 'approval'];

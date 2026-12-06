@@ -52,6 +52,8 @@ export function insertProject(db: DatabaseSync, info: ProjectInfo, input: Projec
   else run('DELETE FROM meta WHERE key = ?', 'help:' + p);
   if (data.entry) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'entry:' + p, JSON.stringify(data.entry));
   else run('DELETE FROM meta WHERE key = ?', 'entry:' + p);
+  if (data.defs) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'defs:' + p, JSON.stringify(data.defs));
+  else run('DELETE FROM meta WHERE key = ?', 'defs:' + p);
   const object = db.prepare('INSERT INTO object VALUES (?,?,?,?)');
   const cell = db.prepare('INSERT INTO cell VALUES (?,?,?,?)');
   data.rows.forEach((row, i) => {
@@ -104,6 +106,8 @@ export function readData(db: DatabaseSync, uuid: string): ProjectData {
   if (typeof help === 'string') data.help = JSON.parse(help);
   const entry = db.prepare('SELECT value FROM meta WHERE key = ?').get('entry:' + uuid)?.['value'];
   if (typeof entry === 'string') data.entry = JSON.parse(entry);
+  const defs = db.prepare('SELECT value FROM meta WHERE key = ?').get('defs:' + uuid)?.['value'];
+  if (typeof defs === 'string') data.defs = JSON.parse(defs);
   return validate(data);
 }
 

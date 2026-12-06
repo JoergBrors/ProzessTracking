@@ -7,6 +7,8 @@ import type { EntryLayout, ProjectData, Step } from '../domain/model.js';
 import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } from '../domain/schema-ops.js';
 import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations } from '../domain/rules.js';
 import { validate } from '../domain/validate.js';
+import { validateDefinitions } from '../domain/v2/definitions.js';
+import { nextNumber } from '../domain/v2/numbering.js';
 import { canonical, kindOf, todayKey } from '../domain/values.js';
 import { DEMOS, practiceSheets, type DemoKey } from '../domain/demos.js';
 import { delegationWorkbook, type Mode } from './delegate.js';
@@ -234,6 +236,30 @@ export class AppService {
       else delete next.entry;
       return next;
     });
+  }
+
+  /** V2: replaces the field definitions of a project (types, lists, regex, formulas, number ranges). Validated; the revision guards against concurrent edits. */
+  setDefinitions(uuid: unknown, revision: unknown, defs: unknown) {
+    return this.update(uuid, revision, (d) => {
+      const next = { ...d };
+      if (defs === null) delete next.defs; else next.defs = validateDefinitions(defs, d.headers);
+      return next;
+    });
+  }
+
+  /** V2: issues the next number of a number range. The counter and the revision change in the same transaction, so a number is never issued twice. */
+  issueNumber(uuid: unknown, revision: unknown, counterId: unknown, year?: unknown) {
+    let issued = '';
+    const y = year === undefined ? new Date().getFullYear() : index(year);
+    const result = this.update(uuid, revision, (d) => {
+      const defs = d.defs;
+      const counter = defs?.counters.find((c) => c.id === counterId);
+      if (!defs || !counter) throw Error('Nummernkreis nicht gefunden.');
+      const next = nextNumber(counter, y);
+      issued = next.id;
+      return { ...d, defs: { ...defs, counters: defs.counters.map((c) => (c.id === counter.id ? { ...next.counter, id: c.id, name: c.name } : c)) } };
+    });
+    return { ...result, id: issued };
   }
 
   /** Writes the delegation workbook for selected objects. The project itself is not changed. */

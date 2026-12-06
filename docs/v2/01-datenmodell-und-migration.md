@@ -1,5 +1,7 @@
 # V2: Datenmodell und Migration (Entwurf, Phase A)
 
+> **Überholt für die Definitionen:** [ADR 0021](../adr/0021-v2-definitions-storage.md) speichert sie ohne Schema 2 im `meta`-JSON. Der Tabellenvorschlag unten gilt erst wieder, wenn relationale Abfragen nötig werden (Phase E/F).
+
 Nichts davon ist in der App umgesetzt. Umsetzung ab Phase B in kleinen PRs; jede Tabelle hier ist ein Vorschlag, den die ADRs 0018 und 0020 begründen.
 
 ## Entitäten und stabile IDs

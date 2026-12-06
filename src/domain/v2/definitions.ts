@@ -1,0 +1,109 @@
+// V2 project definitions: field types, lists, regular expressions, formulas and number ranges of one project.
+// Stored with the project (meta key "defs:<uuid>", part of ProjectData), so that backups, .ptdb files and JSON exports carry them.
+// Fields are referenced by column index (columns are only ever appended); formulas refer to columns as [#3] so that renaming a field cannot break them.
+import { FIELD_TYPES, regexProblem } from './contract.js';
+import { orderFormulas, references } from './formula.js';
+import { parseValue, VALUE_TYPES, type ValueType } from './fieldtypes.js';
+import { resolve, resolveMany, type ListEntry } from './lists.js';
+import { schemaProblem, type Counter } from './numbering.js';
+
+export interface FieldDef {
+  col: number; type: string; mandatory?: boolean; default?: string;
+  list?: string; /** column of the parent field for a dependent list */ parent?: number; regex?: string; counter?: string;
+}
+export interface RegexDef { id: string; pattern: string; error: string }
+export interface FormulaDef { id: string; col: number; expr: string }
+export interface CounterDef extends Counter { id: string; name: string }
+export interface Definitions {
+  v: 1;
+  fields: FieldDef[];
+  lists: { id: string; name: string }[];
+  entries: ListEntry[];
+  regexes: RegexDef[];
+  formulas: FormulaDef[];
+  counters: CounterDef[];
+}
+export const emptyDefinitions = (): Definitions => ({ v: 1, fields: [], lists: [], entries: [], regexes: [], formulas: [], counters: [] });
+export const LIMITS = { fields: 250, lists: 100, entries: 5000, regexes: 100, formulas: 100, counters: 20, text: 200 };
+
+const isId = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(s);
+const str = (s: unknown, max = LIMITS.text) => typeof s === 'string' && s.length <= max;
+
+/** Throws an Error with a readable message for the first problem. `headers` are the project's column names. */
+export function validateDefinitions(input: unknown, headers: string[]): Definitions {
+  const d = input as Definitions;
+  const fail = (m: string): never => { throw new Error('Ungültige Felddefinitionen: ' + m); };
+  if (!d || d.v !== 1) fail('Version');
+  for (const k of ['fields', 'lists', 'entries', 'regexes', 'formulas', 'counters'] as const) if (!Array.isArray(d[k])) fail(k + ' fehlt');
+  const n = headers.length, col = (c: unknown) => Number.isInteger(c) && (c as number) >= 0 && (c as number) < n;
+  if (d.fields.length > LIMITS.fields || d.lists.length > LIMITS.lists || d.entries.length > LIMITS.entries || d.regexes.length > LIMITS.regexes
+    || d.formulas.length > LIMITS.formulas || d.counters.length > LIMITS.counters) fail('zu viele Einträge');
+  const unique = (what: string, ids: unknown[]) => { if (new Set(ids).size !== ids.length) fail(what + ' sind nicht eindeutig'); };
+
+  d.lists.forEach((l) => { if (!isId(l?.id) || !str(l.name) || !l.name.trim()) fail('Liste'); });
+  unique('Listen-IDs', d.lists.map((l) => l.id)); unique('Listennamen', d.lists.map((l) => l.name));
+  const listIds = new Set(d.lists.map((l) => l.id));
+  d.entries.forEach((e) => { if (!e || !isId(e.id) || !listIds.has(e.list) || !str(e.display) || !e.display.trim() || typeof e.active !== 'boolean' || (e.parent !== undefined && !isId(e.parent))) fail('Listeneintrag'); });
+  unique('Eintrags-IDs je Liste', d.entries.map((e) => e.list + '/' + e.id));
+  unique('Anzeigewerte je Liste', d.entries.map((e) => e.list + '/' + e.display.trim()));
+
+  d.regexes.forEach((r) => { if (!isId(r?.id) || !str(r.pattern, 200) || !str(r.error)) fail('Regex'); const p = regexProblem(r.pattern); if (p) fail(`Regex ${r.id}: ${p}`); });
+  unique('Regex-IDs', d.regexes.map((r) => r.id));
+  const regexIds = new Set(d.regexes.map((r) => r.id));
+
+  d.counters.forEach((c) => {
+    if (!isId(c?.id) || !str(c.name)) fail('Nummernkreis');
+    const p = schemaProblem(c.schema); if (p) fail(`Nummernkreis ${c.id}: ${p}`);
+    if (![c.start, c.step, c.last].every(Number.isInteger) || c.step < 1 || c.start < 0 || !['Nie', 'Jährlich'].includes(c.reset) || !Array.isArray(c.reservations)) fail(`Nummernkreis ${c.id}: Werte`);
+    if (c.year !== undefined && !Number.isInteger(c.year)) fail(`Nummernkreis ${c.id}: Jahr`);
+    for (const r of c.reservations) if (!r || !str(r.delegation) || !Number.isInteger(r.from) || !Number.isInteger(r.to) || r.to < r.from || !Array.isArray(r.used)) fail(`Nummernkreis ${c.id}: Reservierung`);
+  });
+  unique('Nummernkreis-IDs', d.counters.map((c) => c.id));
+  const counterIds = new Set(d.counters.map((c) => c.id));
+
+  d.fields.forEach((f) => {
+    if (!f || !col(f.col) || !FIELD_TYPES.includes(f.type)) fail('Feld ' + (f?.col ?? '?'));
+    const name = headers[f.col]!;
+    if (f.list !== undefined && !listIds.has(f.list)) fail(`${name}: Liste „${f.list}“ gibt es nicht`);
+    if (['Einzelauswahl', 'Mehrfachauswahl', 'Status', 'Referenz'].includes(f.type) && f.list === undefined) fail(`${name}: Auswahlfeld braucht eine Liste`);
+    if (f.parent !== undefined && (!col(f.parent) || f.parent === f.col)) fail(`${name}: Obergruppe ungültig`);
+    if (f.regex !== undefined && !regexIds.has(f.regex)) fail(`${name}: Regex „${f.regex}“ gibt es nicht`);
+    if (f.counter !== undefined && (!counterIds.has(f.counter) || f.type !== 'Auto-ID')) fail(`${name}: Nummernkreis nur für Auto-ID und nur ein vorhandener`);
+    if (f.default !== undefined && !str(f.default, 1000)) fail(`${name}: Standardwert`);
+  });
+  unique('Felder', d.fields.map((f) => f.col));
+
+  d.formulas.forEach((f) => {
+    if (!isId(f?.id) || !col(f.col) || !str(f.expr, 500)) fail('Formel');
+    if (d.fields.find((x) => x.col === f.col)?.type !== 'Formel') fail(`Formel ${f.id}: Ziel „${headers[f.col]}“ ist kein Formelfeld`);
+    for (const r of references(f.expr)) if (!/^#\d+$/.test(r) || !col(Number(r.slice(1)))) fail(`Formel ${f.id}: Verweis [${r}] ungültig`);
+  });
+  unique('Formelziele', d.formulas.map((f) => f.col)); unique('Formel-IDs', d.formulas.map((f) => f.id));
+  try { orderFormulas(d.formulas.map((f) => ({ field: '#' + f.col, expr: f.expr }))); } catch (e) { fail((e as Error).message); }
+  return d;
+}
+
+/** Formula text with field names ([Budget]) to the stored form with columns ([#13]). Unknown names throw. */
+export function exprFromNames(expr: string, headers: string[]): string {
+  return expr.replace(/\[([^\]]+)\]/g, (_, name: string) => { const i = headers.indexOf(name); if (i < 0) throw new Error(`Feld „${name}“ gibt es nicht`); return `[#${i}]`; });
+}
+export const exprToNames = (expr: string, headers: string[]): string => expr.replace(/\[#(\d+)\]/g, (_, i: string) => `[${headers[Number(i)] ?? '?'}]`);
+
+/** Checks and normalizes one input value against the field definition. Returns the canonical text or an error message. */
+export function checkCell(defs: Definitions, headers: string[], row: string[], col: number, raw: string): { ok: true; value: string } | { ok: false; error: string } {
+  const f = defs.fields.find((x) => x.col === col), name = headers[col]!;
+  if (!f) return { ok: true, value: raw };
+  const err = (error: string) => ({ ok: false as const, error: `${name}: ${error}` });
+  let value = raw;
+  if (raw.trim() === '') return f.mandatory ? err('Pflichtfeld') : { ok: true, value: '' };
+  if (f.type === 'Formel' || f.type === 'Auto-ID') return err('wird berechnet bzw. vergeben und ist nicht von Hand änderbar');
+  if ((VALUE_TYPES as readonly string[]).includes(f.type)) { const p = parseValue(f.type as ValueType, raw); if (!p.ok) return err(p.error); value = p.value; }
+  else if (f.list !== undefined) {
+    const parentId = f.parent === undefined ? undefined : resolve(defs.entries, defs.fields.find((x) => x.col === f.parent)?.list ?? '', row[f.parent] ?? '');
+    if (parentId && !parentId.ok) return err('Obergruppe zuerst wählen');
+    if (f.type === 'Mehrfachauswahl') { const r = resolveMany(defs.entries, f.list, raw); if (!r.ok) return err(r.error); value = raw.split(';').map((s) => s.trim()).filter(Boolean).join('; '); }
+    else { const r = resolve(defs.entries, f.list, raw, parentId?.ok ? parentId.entry.id : undefined); if (!r.ok) return err(r.error); value = r.entry.display; }
+  }
+  if (f.regex !== undefined) { const rx = defs.regexes.find((r) => r.id === f.regex)!; if (!new RegExp(rx.pattern).test(value)) return err(rx.error || 'entspricht nicht dem Muster'); }
+  return { ok: true, value };
+}

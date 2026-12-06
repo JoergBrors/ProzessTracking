@@ -124,5 +124,6 @@ Stand 06.12.2026, Version 0.9.0-rc.6. Nachweise: [Testbericht](test-report.md).
 | Datenmodell und Migration | Entwurf: `docs/v2/01-datenmodell-und-migration.md`, ADR 0018 und 0020; **nicht umgesetzt** |
 | Excel-Vertrag | Entwurf mit ausführbarer Prüfung (`checkMaster`), T auf der Strukturfixture; keine XLSX-Datei geprüft (F) |
 | Phase B, Teil 1: Regelkern (Feldtypen, Listen, Formeln, Nummernkreise) | T, nur Domäne: `docs/v2/03-phase-b-regelkern.md`; nicht an die App angeschlossen |
-| Phase B, Teil 2: Schema 2, Speicherung, Designer | offen |
+| Phase B, Teil 2: Speicherung der Definitionen (ohne Schemaänderung, ADR 0021) | T: `docs/v2/04-phase-b-speicherung.md`; nicht an Oberfläche angeschlossen |
+| Phase B, Teil 3: Designer-Oberfläche, Eingabeprüfung, Hilfe | offen |
 | Phasen C bis H | offen (nicht begonnen) |
