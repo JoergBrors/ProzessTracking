@@ -1029,6 +1029,7 @@ test('Berichte und Portfolio: Profil mit Risiko speichern, Bericht und Portfolio
 
 test('Menü „Hilfe & Anleitung“ öffnet die Hilfe (nicht eine andere Ansicht)', async () => {
   const { app, page } = await launch();
+  await nav(page, 'Einstellungen'); // the page is certainly ready to receive menu commands
   await menu(app, 'Hilfe & Anleitung');
   await expect(page.locator('#title')).toHaveText('Hilfe & Anleitung');
   await app.close();
