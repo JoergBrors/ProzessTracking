@@ -45,6 +45,10 @@ Der Job `store` ruft mit dem Store Developer CLI (`msstore` v0.4.4, Aktion `micr
 - Ursachenanalyse zu Exit-Code 127: `docs/store-rca-exit-127.md`. Der Statusabschnitt oben (Produkt nicht gefunden) ist überholt: Anmeldung und `apps get` funktionierten im 2. Versuch.
 - Nicht geprüft: REST-Lesen gegen den echten Store, Hochladen eines `.msixupload`, das erneute Deployment (kein Lauf bisher).
 
+## Markt: nur Deutschland (Entscheidung des Eigentümers, 06.12.2026)
+
+Die App wird **nur im Markt DE** veröffentlicht; alle anderen Märkte bleiben `NotAvailable` und werden von der Pipeline nie geändert (der Preflight listet sie nur). Die Sprache en-us muss deshalb im Partner Center nicht angelegt werden; fehlt sie in der Einreichung, meldet das Zusammenführen nur einen Hinweis. Die englischen Texte in `store/metadata.json` bleiben für eine spätere Öffnung erhalten.
+
 ## Zweisprachige Texte
 
 `store/metadata.json` enthält je `de-de` und `en-us`: Titel, Kurzbeschreibung, Beschreibung, Funktionen, Versionshinweise, Schlüsselwörter. `scripts/store/check-metadata.mjs` prüft Vollständigkeit, Längen (bewusst enger als im Partner Center) und dass keine E-Mail-Adressen oder Pfade im Text stehen.

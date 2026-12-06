@@ -40,5 +40,6 @@ if (process.argv[1]?.endsWith('merge-metadata.mjs')) {
   const { submission, report } = mergeListings(JSON.parse(readFileSync(input, 'utf8')), meta, { 'de-de': flag('--release-notes-de'), 'en-us': flag('--release-notes-en') });
   writeFileSync(output, JSON.stringify(submission, null, 2));
   console.log('Gesetzt: ' + report.applied.join(', '));
-  for (const s of report.skipped) console.log('::warning::' + s);
+  // Only the German market is released (owner's decision): a missing language is a notice, not a warning.
+  for (const s of report.skipped) console.log((s.includes('Sprache fehlt') ? '::notice::' : '::warning::') + s);
 }
