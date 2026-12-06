@@ -208,7 +208,7 @@ export const CHAPTERS: Chapter[] = [
     id: 'share', title: 'Projekt weitergeben',
     goal: 'Eine Kollegin erhält Ihr Projekt vollständig oder als Excel-Liste.',
     requirements: 'Ein geöffnetes Projekt.',
-    steps: ['Öffnen Sie „Sicherungen“.', '„Teilen als .ptdb …“ enthält Werte, Regeln und Layout. „Excel exportieren …“ enthält nur die Werte.',
+    steps: ['Öffnen Sie „Sicherungen“.', '„Teilen als .ptdb …“ enthält Werte, Regeln und Layout. „Excel exportieren …“ enthält nur die Werte. „Mastervorlage exportieren …“ schreibt eine Arbeitsmappe mit allen Blättern des V2-Vertrags (Felder, Listen, Nummernkreise, Regeln, Layout); sie wird vorher gegen den Vertrag geprüft.',
       'Lesen Sie den Datenschutzhinweis und speichern Sie die Datei.', 'Die Empfängerin wählt „Andere .ptdb-Datei prüfen …“ und „Als unabhängige Kopie importieren“.'],
     example: 'Sie übergeben den Bauabschnitt 2 an eine Kollegin als .ptdb-Datei.',
     result: 'Die Kopie ist unabhängig. Änderungen werden nicht zusammengeführt.',

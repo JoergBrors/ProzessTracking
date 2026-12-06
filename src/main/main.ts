@@ -100,8 +100,8 @@ function registerIpc(service: ReturnType<typeof startService>) {
     importPreviewed: () => service('importCopy', chosen()),
     replacePreviewed: () => service('restoreReplace', chosen()),
     exportProject: async (uuid: string, format: string) => {
-      if (format !== 'xlsx' && format !== 'ptdb') throw new Error('Ungültiges Format.');
-      const path = await pickSave('save_' + format, 'ProzessTracking-Export.' + format);
+      if (format !== 'xlsx' && format !== 'ptdb' && format !== 'master') throw new Error('Ungültiges Format.');
+      const path = await pickSave('save_' + format, format === 'master' ? 'ProzessTracking-Master.xlsx' : 'ProzessTracking-Export.' + format);
       if (!path) return false;
       await service('exportProject', uuid, path, format);
       return true;

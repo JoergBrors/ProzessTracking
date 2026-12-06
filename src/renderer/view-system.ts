@@ -32,7 +32,7 @@ export async function backupsView(root: HTMLElement) {
   if (open) {
     root.append(h('section', {}, h('h2', {}, 'Projekt sichern und teilen: ' + open.name), h('div', { className: 'toolbar' },
       button('Jetzt sichern', () => run(async () => { await pt['backupNow']!(open.uuid); await state.render(); }, '✓ Sicherung erstellt'), { className: 'primary' }),
-      button('Teilen als .ptdb …', () => exportAs('ptdb')), tip('ptdb'), button('Excel exportieren …', () => exportAs('xlsx')))));
+      button('Teilen als .ptdb …', () => exportAs('ptdb')), tip('ptdb'), button('Excel exportieren …', () => exportAs('xlsx')), button('Mastervorlage exportieren …', () => exportAs('master')))));
   }
 
   root.append(h('section', { id: 'roots' }, h('h2', {}, 'Sicherungsordner'),

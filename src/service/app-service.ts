@@ -15,6 +15,8 @@ import { delegationWorkbook, type Mode } from './delegate.js';
 import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
 import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
+import { checkMaster } from '../domain/v2/contract.js';
+import { masterSheets } from '../domain/v2/master.js';
 import { excelRows, workbook, xlsx } from './xlsx.js';
 import { Repository } from './repository.js';
 
@@ -608,13 +610,18 @@ export class AppService {
   }
 
   /** Manual export of exactly one project; never part of rotation. */
-  exportProject(uuid: unknown, path: string, format: 'xlsx' | 'ptdb') {
+  exportProject(uuid: unknown, path: string, format: 'xlsx' | 'ptdb' | 'master') {
     const id = text(uuid, 36);
     const info = this.repo.info(id), data = this.repo.data(id);
     const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp'; // never an existing file of the user
     try {
       if (format === 'ptdb') writePtdb(tmp, info, data);
-      else writeFileSync(tmp, xlsx(excelRows(data)));
+      else if (format === 'master') {
+        const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision });
+        const problems = checkMaster(sheets).filter((f) => f.severity === 'error');
+        if (problems.length) throw Error('Die Daten verletzen den Excel-Vertrag: ' + problems.slice(0, 3).map((f) => f.message).join('; '));
+        writeFileSync(tmp, workbook(Object.entries(sheets).map(([name, rows]) => ({ name, rows }))));
+      } else writeFileSync(tmp, xlsx(excelRows(data)));
       renameSync(tmp, path);
     } catch (e) {
       throw Error('Export fehlgeschlagen: ' + explain(e));

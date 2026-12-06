@@ -157,8 +157,6 @@ async function main() {
 
   // V2: field definitions (nothing is saved, the project stays as it is)
   await nav('Felddefinitionen');
-  await button('+ Liste').click();
-  await button('+ Eintrag').click();
   await button('+ Muster').click();
   await page.getByLabel('Typ für Straße').selectOption('Einzelauswahl');
   await page.getByLabel('Liste für Straße').selectOption({ index: 1 });
