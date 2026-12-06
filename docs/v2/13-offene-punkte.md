@@ -1,0 +1,55 @@
+# V2: Gesamtübersicht der offenen Punkte (Stand nach Phase H)
+
+Epic [#5](https://github.com/JoergBrors/ProzessTracking/issues/5). Grundlage sind die Phasen-Dokumente `00` bis `12` und `docs/soll-ist.md`. Alles Genannte ist **lokal** geprüft (`npm test`); auf GitHub läuft nach Vorgabe keine Aktion bei Push oder Pull Request, es gibt also **keine CI-Ergebnisse** zu den Pull Requests.
+
+## 1. Pull Requests (alle Entwürfe, nichts gemergt)
+Gestapelt; gemergt werden darf nur von unten nach oben und nur auf Freigabe.
+
+| PR | Branch (Basis) | Inhalt |
+|---|---|---|
+| #6 | `feature/v2-phase-a` (main) | Phase A: Analyse, ADRs 0018–0020, Datenmodell, Excel-Vertrag |
+| #7 | `feature/v2-phase-b` | B1: Regelkern (Feldtypen, Listen, Formeln, Nummernkreise) |
+| #8 | `feature/v2-phase-b2` | B2: Speicherung der Definitionen (ADR 0021) |
+| #9 | `feature/v2-phase-b3` | B3: Designer, Eingabeprüfung, Hilfe |
+| #10 | `feature/v2-phase-c` | C: Mastervorlage Export und Import |
+| #11 | `feature/v2-phase-d` | D: stabile UUIDs, reservierte Nummern in der Delegation |
+| #12 | `feature/v2-phase-e` | E: Themenblöcke (PSP), Abhängigkeiten |
+| #13 | `feature/v2-phase-f` | F: Terminplanung |
+| #14 | `feature/v2-phase-g` | G: Kanban, Sprints, Backlog |
+| #15 | `feature/v2-phase-h` | H: Profile, Berichte, Risiken, Portfolio |
+
+**Noch zu entscheiden:** Merge-Reihenfolge, ob PRs einzeln oder gebündelt, Versionsnummer (bisher unverändert 0.9.2; „Versionsnummern erst nach Basisabnahme“), Release nur über einen Tag `v*`. Die Datei `docs/v2/01-datenmodell-und-migration.md` ist für die Definitionen durch ADR 0021 überholt.
+
+## 2. Nicht geprüft (gilt für alle Phasen)
+- **Echtes Excel:** Keine erzeugte Datei (Mastervorlage, Delegation, Berichte, Portfolio) wurde in Excel geöffnet; gelesen wird mit dem eigenen Leser. Datenvalidierung, `REGEXTEST`, Blattschutz-Verhalten, bearbeitete und neu gespeicherte Dateien sind offen.
+- **Visuelle Referenzbilder** entstehen nur auf den CI-Runnern; Aussehen der neuen Ansichten ist nur per Screenshot im Handbuch und per Tests geprüft, nicht durch Sie von Hand.
+- **Screenreader und Tastaturbedienung** der neuen Ansichten: nur die vorhandene automatische Prüfung (Beschriftungen, Tab-Test, axe auf bestehenden Ansichten). Für Felddefinitionen, Struktur, Termine, Agil, Berichte und Portfolio gibt es keine eigene axe-Prüfung.
+- **Große Projekte:** Zuordnungstabellen (Struktur, Sprints) erzeugen je Objekt eine Auswahl; Terminberechnung und Berichte wurden nicht mit großen Datenmengen gemessen.
+- **Windows- und macOS-Pakete, Store:** unverändert nicht Teil dieser Arbeit; die Zertifizierung des Stores ist seit dem 06.12.2026 ungeprüft (siehe `docs/store-release.md`).
+
+## 3. Offene Punkte je Phase
+**A/B (Regeln):** Projekt-Aggregationen als Formelzielart `Projekt` sind spezifiziert, aber nicht berechnet; temporäre IDs (vorläufige Nummern bis zur Vergabe) fehlen; Excel-`REGEXTEST` nicht gegen echtes Excel geprüft; Listen-IDs sind in Excel nicht stabil (Listen heißen im Blatt nach ihrem Namen); Bestandswerte werden bei neuen Definitionen nicht nachträglich geprüft.
+**C (Mastervorlage):** Import verlustbehaftet: Gates der Prozessschritte, Namen der Nummernkreise, Hilfetexte, Tabellenansicht, **Planungskalender** (Phase F) gehen verloren; Historie und Delegationen bleiben leer; Demos A und D haben keine Felddefinitionen; kein automatischer Master-Export „nach bestätigten Änderungen“ und kein Sync-Ordner (Epic-Punkt 4), keine Vorschau/Merge für extern geänderte Dateien.
+**D (Delegation):** Schrittregeln für neue Objekte aus der Rückgabe werden nicht geprüft; keine Oberfläche, um Reservierungen einzusehen oder zu schließen; verfallene Nummern werden nie freigegeben; Historie der Delegationen und mehrere Empfänger je Objekt fehlen; Empfänger, Frist, Status und Delegations-ID (Epic-Punkt 5) sind nicht als Daten geführt; Themenblockprofile für Delegation und Auswahl nach Team/Sprint fehlen; Datenminimierung in versteckten Blättern nicht gesondert geprüft. `replace` erhält UUIDs nur bei eindeutiger Zuordnung (gleicher Name/ID oder genau eine Umbenennung); eine ausdrückliche Zuordnung durch den Aufrufer fehlt.
+**E (Struktur):** Reihenfolge der Themenblöcke nur durch Löschen und Neuanlegen änderbar; keine Grafik (PSP-Baum, Netzplan); Objekte lassen sich nicht löschen (kommt es, müssen Verweise bereinigt werden); die Spalte „Vorgänger“ der Konzept-Fixture wird nicht ausgewertet.
+**F (Termine):** Keine Gantt-Grafik, keine Ressourcen, keine Ist-Termine und kein Neuplanen; „spätestes Ende“ nur für feste Meilensteine; ein Kalender für alle Objekte, Feiertage von Hand; Planungsergebnis wird nicht in Zellen geschrieben und nicht mit den Fristregeln der Prozessschritte oder den Sprints abgeglichen.
+**G (Agil):** Keine Story Points, kein Burndown, keine Backlog-Rangfolge, keine Sprint-Kapazität; nur ein Board je Projekt; kein Ziehen und Ablegen (bewusst); neue Statuswerte erzeugen keine Spalte; das WIP-Limit kann über Tabelle, Import oder Delegation überschritten werden (Anzeige „Limit überschritten“).
+**H (Berichte):** Keine Berechtigungen, Benutzer, Anmeldung oder Verschlüsselung (bewusst: Einzelplatz, Profile begrenzen nur den Dateiinhalt); kein Budget-/Kostenreporting, keine Ressourcen, keine Diagramme, kein PDF, keine automatische Erzeugung; Profile mit unbekanntem Scope fallen beim Import ohne Hinweis in der Oberfläche weg; Portfolio ohne Programmebene, Ampel-Schwellen und projektübergreifende Abhängigkeiten.
+
+## 4. Anforderungen des Epics ohne Umsetzung
+Aus der Beschreibung von #5 ist **nicht** umgesetzt: Portfolio-/Teilprojekt-Ebenen als eigene Objekte (nur Themenblöcke im Projekt), Ressourcen, Kalender je Team, Methode „Scrum“ mit Rollen (Product Owner, Scrum Master), Konfiguration der Adressaten-Rollen (Lenkungskreis, QM/Security, Lieferanten/Kunden als Voreinstellungen), Delegation mit Auswahl nach Team/Sprint/Teilprojekt und Profilen, vollständige Wiederherstellung **allein aus XLSX** (Punkt 4 des Epics; heute nur teilweise, siehe C), Designer für Regeln (Prozessregeln bleiben in „Prozessvorlage“) und Vorlagen, automatische Master-XLSX nach Änderungen, Mehrbenutzerbetrieb (bewusst ausgeschlossen).
+
+## 5. Technische Schulden und Beobachtungen
+- Die Nummern der Ansichten sind fest verdrahtet (Menü, Tour, Hilfe, Tests) und verschieben sich bei jeder neuen Ansicht; zentralisieren wäre sinnvoll. Ein solcher Fehler war schon aufgetreten (Menü „Hilfe & Anleitung“, in Phase H behoben).
+- Die Navigation hat 14 Einträge; Tastenkürzel `Strg+10` und höher sind nicht verlässlich.
+- Mehrere e2e-Tests waren sporadisch unzuverlässig (Dialog-Ereignis, Messen vor dem Zeichnen); zwei wurden gehärtet, die Ursache des Dialog-Verhaltens ist nicht belegt. Andere Tests nutzen noch dieselbe Dialog-Technik.
+- `Repository.replace()` schreibt weiter das ganze Projekt neu; nur `setCell` ändert gezielt.
+- V2-Daten liegen als JSON in `meta` (`defs:`, `rel:`); relationale Abfragen oder sehr große Projekte würden Tabellen brauchen (ADR 0020/0021).
+- Dateiendungen und Zeilenenden: die Arbeitskopie meldet bei jedem Commit „LF wird zu CRLF“; es gibt keine `.gitattributes`-Regel dafür.
+
+## 6. Empfohlene nächste Schritte (zur Entscheidung, nichts davon begonnen)
+1. Draft-PRs von Ihnen sichten lassen und eine Merge-Reihenfolge festlegen.
+2. Excel-Prüfung mit echtem Excel (Mastervorlage, Delegation, Bericht) durch Sie oder eine Testperson; daraus Importgrenzen dokumentieren.
+3. Phase-F-Kalender und Phase-H-Profile in die Mastervorlage aufnehmen (heute verlustbehaftet).
+4. Neue Ansichten mit Screenreader und eigener axe-Prüfung testen.
+5. Ansichten-Nummern zentralisieren.
