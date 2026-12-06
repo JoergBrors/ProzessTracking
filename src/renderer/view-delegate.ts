@@ -15,16 +15,23 @@ export function delegationPanel(root: HTMLElement, rows: number[]) {
       : select([['write', 'Ausfüllen'], ['read', 'Nur lesen'], ['omit', 'Nicht mitgeben']], isStep ? 'write' : 'read');
     return { mode, control: field(name + ' (' + fieldGuide(data, col).type + ')', mode) };
   });
+  const counterId = data.defs?.fields.find((f) => f.col === data.id)?.counter;
+  const reserveCount = h('input', { type: 'number', min: '0', max: '500', value: '0' });
+  const reserveName = h('input', { type: 'text', maxLength: 80, value: '' });
+  const reserve = counterId ? h('div', { className: 'grid' },
+    field('Neue Objekte: Nummern reservieren (Anzahl, 0 = keine)', reserveCount), field('Name der Delegation (für die Reservierung)', reserveName)) : null;
   root.replaceChildren(h('section', { 'aria-label': 'Delegation' },
     h('h2', { id: 'delegation-title', tabIndex: -1 }, rows.length + ' Objekt(e) delegieren'),
     h('p', {}, 'Es entsteht eine Excel-Datei mit Deckblatt (Erklärungen und Beispiel) und dem Blatt „Erfassung“. Nur Felder mit „Ausfüllen“ sind darin beschreibbar. Der Blattschutz verhindert Versehen, er ist kein Zugriffsschutz.'),
     h('p', {}, `Deckblatt: ${data.help?.fields.length ?? 0} von ${data.headers.length} Feldern haben einen eigenen Erklärtext${data.help?.intro ? ', eine Projektbeschreibung ist vorhanden' : ''}. `,
       button('Erklärungen für das Deckblatt bearbeiten …', editExplanations)),
     h('div', { className: 'grid' }, ...choices.map((c) => c.control)),
+    ...(reserve ? [reserve] : []),
     h('div', { className: 'toolbar' },
       button('Excel zum Delegieren speichern …', () => run(async () => {
         if (!confirm('Die Datei enthält die ausgewählten Daten unverschlüsselt und kann personenbezogene Angaben enthalten. Speichern?')) return;
-        if (!(await pt['exportDelegation']!(open.uuid, rows, choices.map((c) => c.mode.value)))) throw Error('Export abgebrochen.');
+        if (!(await pt['exportDelegation']!(open.uuid, rows, choices.map((c) => c.mode.value), Number(reserveCount.value) > 0 ? { count: Number(reserveCount.value), delegation: reserveName.value } : undefined))) throw Error('Export abgebrochen.');
+        if (Number(reserveCount.value) > 0) await reload();
         status('✓ Delegationsdatei gespeichert');
       }), { className: 'primary' }),
       button('Abbrechen', () => root.replaceChildren()))));

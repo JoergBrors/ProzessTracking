@@ -126,10 +126,10 @@ function registerIpc(service: ReturnType<typeof startService>) {
       if (path) await service('addBackupRoot', path);
       return path;
     },
-    exportDelegation: async (uuid: string, rows: number[], modes: string[]) => {
+    exportDelegation: async (uuid: string, rows: number[], modes: string[], reserve?: { count: number; delegation: string }) => {
       const path = await pickSave('save_delegation', 'ProzessTracking-Erfassung.xlsx');
       if (!path) return false;
-      await service('exportDelegation', uuid, path, rows, modes);
+      await service('exportDelegation', uuid, path, rows, modes, reserve);
       return true;
     },
     savePracticeWorkbook: async () => {

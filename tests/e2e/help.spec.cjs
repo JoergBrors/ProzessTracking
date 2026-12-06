@@ -875,3 +875,34 @@ test('Mastervorlage: exportieren und als neues Projekt importieren', async () =>
   expect(errors).toEqual([]);
   await app.close();
 });
+
+test('Delegation mit reservierten Nummern: reservieren, neues Objekt aus der Rückgabe übernehmen', async () => {
+  const { app, page, errors, dir, paths } = await launch({ save_delegation: 'd.xlsx' });
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const uuid = await page.evaluate(async () => (await window.pt.overview()).projects[0].uuid);
+  await page.getByLabel('NE4-001 zum Delegieren auswählen').check();
+  await button(page, 'Ausgewählte delegieren (1) …').click();
+  await page.getByLabel('Neue Objekte: Nummern reservieren (Anzahl, 0 = keine)').fill('3');
+  await page.getByLabel('Name der Delegation (für die Reservierung)').fill('Team Nord');
+  await button(page, 'Excel zum Delegieren speichern …').click();
+  await expect(page.locator('#status')).toContainText('Delegationsdatei gespeichert');
+  expect(fs.readFileSync(paths.save_delegation).toString('utf8')).toContain('NE4-051');
+
+  const { workbook } = await import(require('node:url').pathToFileURL(path.join(root, 'dist/service/xlsx.js')).href);
+  const file = path.join(dir, 'zurueck.xlsx');
+  fs.writeFileSync(file, workbook([
+    { name: 'Erfassung', rows: [['Objekt-ID', 'Straße'], ['NE4-051', 'Neue Straße']] },
+    { name: '_Ursprung', rows: [['ProzessTracking-Delegation', '1'], ['Projekt', uuid, 'Team Nord', 'objekt'], ['Felder', 'Straße']] },
+  ]));
+  await button(page, 'Delegation zurücklesen …').click();
+  await page.getByLabel('Delegationsdatei (.xlsx)').setInputFiles(file);
+  await expect(page.getByLabel('NE4-051 (neues Objekt) übernehmen')).toBeChecked();
+  await button(page, 'Angehakte Änderungen übernehmen …').click();
+  await expect(page.locator('#status')).toContainText('1 Änderung(en) übernommen');
+  const rows = await page.evaluate(async (id) => (await window.pt.open(id)).data.rows, uuid);
+  expect(rows.length).toBe(51);
+  expect(rows[50][1]).toBe('Neue Straße');
+  expect(errors).toEqual([]);
+  await app.close();
+});

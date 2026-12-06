@@ -11,7 +11,8 @@ import { checkCell, recomputeRow, validateDefinitions, withDefaults } from '../d
 import { nextNumber } from '../domain/v2/numbering.js';
 import { canonical, kindOf, todayKey } from '../domain/values.js';
 import { DEMOS, practiceSheets, type DemoKey } from '../domain/demos.js';
-import { delegationWorkbook, type Mode } from './delegate.js';
+import { delegationWorkbook, type Mode, type Reserved } from './delegate.js';
+import { format as formatNumber, reserve as reserveNumbers } from '../domain/v2/numbering.js';
 import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
 import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
@@ -296,13 +297,31 @@ export class AppService {
   }
 
   /** Writes the delegation workbook for selected objects. The project itself is not changed. */
-  exportDelegation(uuid: unknown, path: string, rows: unknown, modes: unknown) {
+  exportDelegation(uuid: unknown, path: string, rows: unknown, modes: unknown, reserve?: unknown) {
     const id = text(uuid, 36);
     if (!Array.isArray(rows) || !Array.isArray(modes)) throw Error('Ungültige Eingabe.');
-    const file = delegationWorkbook(this.repo.data(id), this.repo.info(id), rows as number[], modes as Mode[], todayKey());
+    const data = this.repo.data(id), info = this.repo.info(id);
+    // Reserving numbers changes the project (the counter skips the block from now on), so it is stored together with the file.
+    let reserved: Reserved | undefined, next: ProjectData | undefined;
+    const r = reserve as { count?: unknown; delegation?: unknown } | undefined;
+    if (r && Number(r.count) > 0) {
+      const count = Number(r.count), who = text(r.delegation, 80).trim();
+      const counterId = data.defs?.fields.find((f) => f.col === data.id)?.counter, counter = data.defs?.counters.find((c) => c.id === counterId);
+      if (!data.defs || !counter) throw Error('Die Objekt-ID hat keinen Nummernkreis. Bitte unter „Felddefinitionen“ einen Nummernkreis zuordnen.');
+      if (!who) throw Error('Bitte einen Namen für die Delegation angeben.');
+      if (!Number.isInteger(count) || count > 500) throw Error('Reservierung: 1 bis 500 Nummern.');
+      const year = new Date().getFullYear();
+      const made = reserveNumbers(counter, who, count, year);
+      const ids: string[] = [];
+      for (let s = made.reservation.from; s <= made.reservation.to; s += counter.step) ids.push(formatNumber(counter.schema, s, year));
+      reserved = { delegation: who, counter: counter.id, ids };
+      next = { ...data, defs: { ...data.defs, counters: data.defs.counters.map((c) => (c.id === counter.id ? { ...made.counter, id: c.id, name: c.name } : c)) } };
+    }
+    const file = delegationWorkbook(data, info, rows as number[], modes as Mode[], todayKey(), reserved);
     const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp';
     try {
       writeFileSync(tmp, file);
+      if (next) { this.repo.replace(id, info.name, next, info.revision); this.changed(id); }
       renameSync(tmp, path);
     } catch (e) {
       throw Error('Export fehlgeschlagen: ' + explain(e));
@@ -317,6 +336,7 @@ export class AppService {
     if (!r || typeof r.project !== 'string' || !Array.isArray(r.columns) || r.columns.length > 250 || r.columns.some((c) => typeof c !== 'string') || !table(r.original) || !table(r.entry)) {
       throw Error('Die Delegationsdatei ist unvollständig oder beschädigt.');
     }
+    if (r.reservation !== undefined && (typeof r.reservation?.delegation !== 'string' || typeof r.reservation.counter !== 'string' || r.reservation.delegation.length > 80)) throw Error('Die Delegationsdatei ist unvollständig oder beschädigt.');
     if (r.project !== uuid) throw Error('Diese Datei wurde aus einem anderen Projekt delegiert. Bitte zuerst das passende Projekt öffnen.');
     return r;
   }
@@ -336,7 +356,7 @@ export class AppService {
     const info = this.repo.info(id), data = this.repo.data(id);
     const result = merge(data, returned, accept as string[]);
     if (result.applied) {
-      this.repo.replace(id, info.name, { ...data, rows: result.rows }, info.revision);
+      this.repo.replace(id, info.name, { ...data, rows: result.rows, ...(result.defs ? { defs: result.defs } : {}) }, info.revision);
       this.changed(id);
     }
     return { applied: result.applied, rejected: result.changes.filter((c) => accept.includes(c.key) && c.state === 'rejected') };

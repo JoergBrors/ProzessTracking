@@ -45,7 +45,10 @@ function sheet(rows: Cell[][], widths: number[], extra: { freeze?: boolean; vali
   return `<worksheet xmlns="${NS}">${views}${cols}<sheetData>${data}</sheetData><sheetProtection sheet="1" objects="1" scenarios="1" formatColumns="0" formatRows="0"/>${checks}</worksheet>`;
 }
 
-export function delegationWorkbook(data: ProjectData, project: { uuid: string; name: string }, rowIndices: number[], modes: Mode[], today: string): Buffer {
+/** Numbers reserved for this delegation: new objects may be entered under these ids. */
+export interface Reserved { delegation: string; counter: string; ids: string[] }
+
+export function delegationWorkbook(data: ProjectData, project: { uuid: string; name: string }, rowIndices: number[], modes: Mode[], today: string, reserved?: Reserved): Buffer {
   const projectName = project.name;
   if (!rowIndices.length || rowIndices.some((i) => !Number.isInteger(i) || !data.rows[i])) throw Error('Bitte mindestens ein Objekt auswählen.');
   if (modes.length !== data.headers.length || modes.some((m) => !['omit', 'read', 'write'].includes(m))) throw Error('Ungültige Feldauswahl.');
@@ -64,6 +67,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     [cell('1. Wechseln Sie auf das Blatt „Erfassung“.')],
     [cell('2. Füllen Sie nur die gelben Felder. Graue Felder sind gesperrt.')],
     [cell('3. Lassen Sie Objekt-ID, Spalten und Zeilen unverändert.')],
+    ...(reserved ? [[cell(`Neue Objekte: Die letzten ${reserved.ids.length} Zeilen haben eine reservierte Nummer (${reserved.ids[0]} bis ${reserved.ids[reserved.ids.length - 1]}). Füllen Sie nur so viele Zeilen aus, wie Sie brauchen; leere Zeilen verfallen.`)]] : []),
     [cell('4. Speichern Sie die Datei als .xlsx und senden Sie sie zurück. Sie kann personenbezogene Daten enthalten.')],
     [],
     ['Feld', 'Ausfüllen?', 'Art', 'Eingabe', 'Erklärung', 'Bedeutung der Werte', 'Voraussetzungen'].map((v) => cell(v, HEAD)),
@@ -81,15 +85,16 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
   const entry: Cell[][] = [
     guides.map((g) => cell(g.guide.name, HEAD)),
     ...rowIndices.map((r) => guides.map((g) => cell(data.rows[r]![g.col]!, g.mode === 'write' ? INPUT : LOCKED))),
+    ...(reserved?.ids ?? []).map((id) => guides.map((g) => (g.col === data.id ? cell(id, LOCKED) : cell('', g.mode === 'write' ? INPUT : LOCKED)))),
   ];
   const validations = guides.flatMap((g, i) => (g.mode === 'write' && g.guide.choices.length
-    ? [{ ref: `${colName(i)}2:${colName(i)}${rowIndices.length + 1}`, choices: g.guide.choices }] : []));
+    ? [{ ref: `${colName(i)}2:${colName(i)}${rowIndices.length + (reserved?.ids.length ?? 0) + 1}`, choices: g.guide.choices }] : []));
 
   // What was handed out, so that the return can be compared against it.
   const writable = guides.filter((g) => g.mode === 'write');
   const origin: Cell[][] = [
     [cell(MARKER), cell('1')],
-    [cell('Projekt'), cell(project.uuid)],
+    [cell('Projekt'), cell(project.uuid), ...(reserved ? [cell(reserved.delegation), cell(reserved.counter)] : [])],
     [cell('Felder'), ...writable.map((g) => cell(g.guide.name))],
     ...rowIndices.map((r) => [cell(data.rows[r]![data.id]!), ...writable.map((g) => cell(data.rows[r]![g.col]!))]),
   ];

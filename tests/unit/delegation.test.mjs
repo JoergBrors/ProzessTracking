@@ -109,3 +109,50 @@ test('Delegationsdatei: Deckblatt mit Erklärungen und Beispiel, nur Eingabezell
   assert.ok(!entry.includes('Musterstadt'), 'omitted fields are not handed over');
   assert.equal(revision(service, a), 2, 'delegating does not change the project');
 });
+
+test('reservierte Nummern: Export reserviert, Rückgabe legt neue Objekte an, Fremdes wird abgewiesen', async (t) => {
+  const service = setup(t);
+  const b = service.createExample('b'), out = join(tempDir(), 'r.xlsx');
+  const data = () => service.open(b).data;
+  const modes = data().headers.map((h) => (h === 'Straße' || h === 'Wohneinheiten' ? 'write' : 'read'));
+  assert.throws(() => service.exportDelegation(b, out, [0], modes, { count: 3, delegation: '' }), /Namen/);
+  assert.throws(() => service.exportDelegation(b, out, [0], modes, { count: 501, delegation: 'X' }), /1 bis 500/);
+  const rev = revision(service, b);
+  service.exportDelegation(b, out, [0, 1], modes, { count: 3, delegation: 'Team Nord' });
+  assert.equal(revision(service, b), rev + 1, 'a reservation changes the project');
+  const file = readFileSync(out).toString('utf8');
+  for (const id of ['NE4-051', 'NE4-052', 'NE4-053']) assert.ok(file.includes(id), id);
+  assert.ok(file.includes('Team Nord'));
+  const counter = () => data().defs.counters[0];
+  assert.deepEqual([counter().last, counter().reservations[0].from, counter().reservations[0].to], [53, 51, 53]);
+  assert.throws(() => service.exportDelegation(b, out, [0], modes, { count: 2, delegation: 'Team Nord' }), /besteht schon/);
+
+  const columns = ['Straße', 'Wohneinheiten'];
+  const row = (id) => [id, ...columns.map((c) => data().rows[Number(id.slice(4)) - 1][data().headers.indexOf(c)])];
+  const back = {
+    project: b, columns, reservation: { delegation: 'Team Nord', counter: 'objekt' },
+    original: [row('NE4-001'), row('NE4-002')],
+    entry: [row('NE4-001'), row('NE4-002'), ['NE4-051', 'Neue Straße', '7'], ['NE4-052', '', ''], ['NE4-053', 'Zweite', 'abc'], ['NE4-077', 'Fremd', '3']],
+  };
+  const preview = service.previewDelegation(b, back);
+  const created = Object.fromEntries(preview.filter((c) => c.column === '(neues Objekt)').map((c) => [c.objectId, c]));
+  assert.deepEqual(Object.keys(created).sort(), ['NE4-051', 'NE4-053', 'NE4-077'], 'an unused reserved number is no object');
+  assert.equal(created['NE4-077'].state, 'rejected');
+  assert.match(created['NE4-077'].reason, /außerhalb/);
+  assert.equal(created['NE4-051'].state, 'apply');
+  assert.equal(created['NE4-053'].state, 'rejected');
+  assert.match(created['NE4-053'].reason, /Keine Zahl/);
+  assert.equal(data().rows.length, 50, 'a preview writes nothing');
+
+  const result = await service.applyDelegation(b, back, [created['NE4-051'].key]);
+  assert.equal(result.applied, 1);
+  const rows = data().rows;
+  assert.equal(rows.length, 51);
+  assert.deepEqual([rows[50][0], rows[50][1], rows[50][3]], ['NE4-051', 'Neue Straße', '7']);
+  assert.deepEqual(counter().reservations[0].used, [51]);
+  // Applying the same return again must not create the object twice.
+  assert.equal(service.previewDelegation(b, back).some((c) => c.objectId === 'NE4-051'), false);
+  // The main counter keeps skipping the reserved block.
+  service.addObject(b, revision(service, b), '', 'Neu');
+  assert.equal(data().rows[51][0], 'NE4-054');
+});

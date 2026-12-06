@@ -1,5 +1,7 @@
 // Merging a returned delegation workbook: three-way comparison of handed-out, current and returned values.
 import type { ProjectData } from './model.js';
+import { checkCell, recomputeRow, withDefaults, type Definitions } from './v2/definitions.js';
+import { accept as acceptIds, checkReturned, parseId } from './v2/numbering.js';
 import { canChange, gateDescription, violations } from './rules.js';
 import { canonical, kindOf } from './values.js';
 
@@ -14,7 +16,11 @@ export interface Returned {
   /** [object id, value per column], as handed out and as returned. */
   original: string[][];
   entry: string[][];
+  /** Set when numbers were reserved for this delegation: new objects may come back with these ids. */
+  reservation?: { delegation: string; counter: string };
 }
+/** Label of the change that creates a new object from a reserved number. */
+export const NEW_OBJECT = '(neues Objekt)';
 export interface Change {
   key: string; objectId: string; column: string; before: string; handedOut: string; after: string;
   /** apply: safe; conflict: changed on both sides; rejected: not possible. */
@@ -46,6 +52,7 @@ export function parseReturned(entry: { number: number; values: string[] }[], met
   if (!width || positions.some((p) => p < 1)) throw Error('Spaltenüberschriften im Blatt „Erfassung“ wurden verändert.');
   return {
     project: String(at(2)[1] ?? ''), columns,
+    ...(at(2)[2] && at(2)[3] ? { reservation: { delegation: String(at(2)[2]), counter: String(at(2)[3]) } } : {}),
     original: meta.filter((r) => r.number > 3).map((r) => line(r.values, columns.map((_, i) => i + 1))),
     entry: entry.filter((r) => r.number > 1).map((r) => line(r.values, positions)),
   };
@@ -55,7 +62,7 @@ export function parseReturned(entry: { number: number; values: string[] }[], met
  * Compares every returned cell and applies the selected changes to a copy of the data.
  * `accept` null means: every safe change. Conflicts are applied only if named.
  */
-export function merge(data: ProjectData, returned: Returned, accept: string[] | null): { changes: Change[]; rows: string[][]; applied: number } {
+export function merge(data: ProjectData, returned: Returned, accept: string[] | null): { changes: Change[]; rows: string[][]; applied: number; defs?: Definitions } {
   const rows = data.rows.map((r) => r.slice());
   const rowOf = new Map(rows.map((r, i) => [r[data.id]!.trim(), i]));
   const handed = new Map(returned.original.map((r) => [r[0]!.trim(), r]));
@@ -65,6 +72,7 @@ export function merge(data: ProjectData, returned: Returned, accept: string[] | 
   for (const line of returned.entry) {
     const objectId = line[0]!.trim();
     if (!objectId) continue;
+    if (!handed.has(objectId) && returned.reservation && (!rowOf.has(objectId) || alreadyTaken(data, returned.reservation, objectId))) continue; // reserved number: handled below, or taken in an earlier return
     returned.columns.forEach((column, i) => {
       const key = objectId + '\u0000' + column;
       const col = data.headers.indexOf(column);
@@ -109,5 +117,41 @@ export function merge(data: ProjectData, returned: Returned, accept: string[] | 
     change.state = 'rejected';
     change.reason = 'Regel verletzt: ' + (newReasons(data, rows[row]!, next).join(' · ') || 'Wert nicht zulässig.');
   }
-  return { changes, rows, applied };
+  const created = newObjects(data, returned, accept, rows, changes);
+  return { changes, rows, applied: applied + created.applied, ...(created.defs ? { defs: created.defs } : {}) };
+}
+
+function alreadyTaken(data: ProjectData, res: { delegation: string; counter: string }, id: string): boolean {
+  const counter = data.defs?.counters.find((c) => c.id === res.counter);
+  const seq = counter ? parseId(counter.schema, id)?.seq : undefined;
+  return seq !== undefined && !!counter!.reservations.find((r) => r.delegation === res.delegation)?.used.includes(seq);
+}
+
+/** New objects that came back with a reserved number: the id must lie in the block reserved for this delegation and must not exist yet. */
+function newObjects(data: ProjectData, returned: Returned, accept: string[] | null, rows: string[][], changes: Change[]): { applied: number; defs?: Definitions } {
+  const res = returned.reservation, defs = data.defs;
+  const counter = defs?.counters.find((c) => c.id === res?.counter);
+  if (!res || !defs || !counter) return { applied: 0 };
+  const existing = new Set(rows.map((r) => r[data.id]!.trim()));
+  const wanted = returned.entry.filter((l) => l[0]!.trim() && !existing.has(l[0]!.trim()) && !returned.original.some((o) => o[0]!.trim() === l[0]!.trim()));
+  const filled = wanted.filter((l) => l.slice(1).some((v) => v.trim() !== '')); // an unused reserved number is not an object
+  const problems = checkReturned(counter, res.delegation, filled.map((l) => l[0]!.trim()), existing);
+  const taken: string[] = [];
+  for (const line of filled) {
+    const id = line[0]!.trim(), key = id + ' ' + NEW_OBJECT;
+    const row = Array<string>(data.headers.length).fill('');
+    row[data.id] = id;
+    const reasons = problems.filter((p) => p.startsWith(id + ':')).map((p) => p.slice(id.length + 2));
+    returned.columns.forEach((name, i) => {
+      const col = data.headers.indexOf(name), raw = line[i + 1] ?? '';
+      if (col < 0 || col === data.id) return;
+      const checked = checkCell(defs, data.headers, row, col, raw);
+      if (checked.ok) row[col] = checked.value; else reasons.push(checked.error);
+    });
+    const done = recomputeRow(defs, withDefaults(defs, row));
+    const change: Change = { key, objectId: id, column: NEW_OBJECT, before: '', handedOut: '', after: done.filter((v, c) => c !== data.id && v).join(' · '), state: reasons.length ? 'rejected' : 'apply', reason: reasons.join('; ') };
+    changes.push(change);
+    if (!reasons.length && (accept ? accept.includes(key) : true)) { rows.push(done); taken.push(id); }
+  }
+  return taken.length ? { applied: taken.length, defs: { ...defs, counters: defs.counters.map((c) => (c.id === counter.id ? { ...c, ...acceptIds(c, res.delegation, taken) } : c)) } } : { applied: 0 };
 }
