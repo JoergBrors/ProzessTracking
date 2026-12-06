@@ -109,6 +109,17 @@ export const CHAPTERS: Chapter[] = [
       marks: ['Gruppe', 'Breite', 'Reihenfolge ändern'] }],
   },
   {
+    id: 'fields', title: 'Felddefinitionen',
+    goal: 'Sie legen fest, was in einem Feld stehen darf, und lassen Nummern und Summen automatisch bilden.',
+    requirements: 'Ein geöffnetes Projekt. Felder ohne Eintrag verhalten sich wie bisher.',
+    steps: ['Öffnen Sie „Felddefinitionen“.', 'Wählen Sie bei einem Feld den Typ, zum Beispiel Währung, Datum oder Einzelauswahl.', 'Für eine Auswahl legen Sie zuerst mit „+ Liste“ eine Liste an und ergänzen Sie mit „+ Eintrag“ die Werte. Mit „Obergruppe“ hängen Einträge zusammen, zum Beispiel Personen an Teams.', 'Mit „+ Muster“ prüfen Sie Eingaben auf eine Form, zum Beispiel AB-123.', 'Mit „+ Nummernkreis“ vergibt die App Objekt-IDs wie AP-2027-0001. Wählen Sie beim ID-Feld den Typ Auto-ID und den Nummernkreis; beim Anlegen eines Objekts lassen Sie die ID leer.', 'Für berechnete Werte wählen Sie den Typ Formel und schreiben zum Beispiel [Budget] - [Ist].', 'Klicken Sie auf „Felddefinitionen speichern“.'],
+    example: 'Budget und Ist sind Währungsfelder, Rest hat die Formel [Budget] - [Ist]. Wer Ist ändert, sieht Rest sofort neu.',
+    result: 'Eingaben werden geprüft und einheitlich gespeichert (zum Beispiel 1.234,50 € als 1234.50). Berechnete Felder und Nummern lassen sich nicht von Hand ändern.',
+    errors: [['Ein Wert wird abgelehnt.', 'Die Meldung nennt das Feld und den Grund, zum Beispiel „Kein Betrag“. Bestehende Werte werden nicht geprüft, nur neue Eingaben.'], ['Die Formel meldet einen Fehler.', 'Feldnamen stehen in eckigen Klammern und müssen genau so heißen wie das Feld. Erlaubt sind Zahlen, + − * / und Klammern.'], ['Eine Nummer fehlt in der Reihe.', 'Vergebene Nummern werden nie wiederverwendet. Eine Lücke entsteht, wenn ein Objekt entfernt wird.']],
+    shots: [{ file: 'fields.png', alt: 'Ansicht Felddefinitionen mit Typ, Liste und Muster je Feld', caption: 'Typen, Listen, Muster, Nummernkreise und Formeln festlegen',
+      marks: ['Typ des Feldes', 'Liste', 'Muster'] }],
+  },
+  {
     id: 'objects', title: 'Objekte bearbeiten',
     goal: 'Sie erfassen Werte und dokumentieren den Fortschritt je Gebäude.',
     requirements: 'Ein geöffnetes Projekt.',
@@ -309,6 +320,8 @@ export const TIPS = {
   required: ['Pflichtschritt', 'Für den Projektabschluss erforderlich.', 'template'],
   deps: ['Vorgänger', 'Diese Schritte müssen erledigt sein, bevor dieser Schritt beginnen darf.', 'template'],
   gate: ['Wertregel', 'Eine Voraussetzung aus einem Feld, zum Beispiel „GEE = Ja“.', 'template'],
+  fielddefs: ['Felddefinitionen', 'Legt fest, was in einem Feld stehen darf: Typ, Auswahlliste, Muster, Nummernkreis oder Formel. Felder ohne Eintrag verhalten sich wie bisher.', 'fields'],
+  counters: ['Nummernkreis', 'Vergibt Objekt-IDs nach einem Schema, zum Beispiel AP-2027-0001. Eine vergebene Nummer wird nie wieder verwendet.', 'fields'],
   deadline: ['Terminregel', 'Die Voraussetzung gilt erst ab einigen Kalendertagen vor einem Datum. Beispiel: zwei Tage vor der Montage muss ein Team zugeordnet sein.', 'deadlines'],
   compare: ['Vergleichsdatum', 'Nur für die Prüfung „Datum spätestens am Vergleichsdatum“.', 'deadlines'],
   blocked: ['Blockiert', 'Eine Voraussetzung fehlt oder Daten widersprechen einer Regel.', 'objects'],
@@ -340,10 +353,10 @@ export const TOUR: { title: string; text: string; view: number; chapter: string 
   { title: 'Eingabelayout anpassen', view: 4, chapter: 'layout', text: 'Verschieben Sie ein Feld mit den Pfeilen oder vergeben Sie eine Gruppe.' },
   { title: 'Objekt bearbeiten', view: 2, chapter: 'objects', text: 'Wählen Sie ein Objekt und setzen Sie „Begehung“ auf „Erledigt“.' },
   { title: 'Dashboard verstehen', view: 1, chapter: 'dashboard', text: 'Sehen Sie, wie viele Objekte abgeschlossen und blockiert sind.' },
-  { title: 'Excel exportieren', view: 5, chapter: 'share', text: 'Mit „Excel exportieren …“ speichern Sie die Werte in eine neue Datei.' },
-  { title: 'Sichern und wiederherstellen', view: 5, chapter: 'restore', text: 'Wählen Sie „Jetzt sichern“, dann „Prüfen“ und „Als unabhängige Kopie importieren“.' },
+  { title: 'Excel exportieren', view: 6, chapter: 'share', text: 'Mit „Excel exportieren …“ speichern Sie die Werte in eine neue Datei.' },
+  { title: 'Sichern und wiederherstellen', view: 6, chapter: 'restore', text: 'Wählen Sie „Jetzt sichern“, dann „Prüfen“ und „Als unabhängige Kopie importieren“.' },
 ];
 export const TOUR_PROJECT = 'Einführung (Demo)';
 
 /** Which chapter F1 opens, by view index. */
-export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'dependencies', 'layout', 'restore', 'settings', 'start'];
+export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'dependencies', 'layout', 'fields', 'restore', 'settings', 'start'];

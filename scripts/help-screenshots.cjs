@@ -155,6 +155,16 @@ async function main() {
   await nav('Eingabelayout');
   await shot('layout.png', [page.getByLabel('Gruppe für Straße'), page.getByLabel('Breite für Straße'), page.getByRole('button', { name: 'Straße nach unten' })]);
 
+  // V2: field definitions (nothing is saved, the project stays as it is)
+  await nav('Felddefinitionen');
+  await button('+ Liste').click();
+  await button('+ Eintrag').click();
+  await button('+ Muster').click();
+  await page.getByLabel('Typ für Straße').selectOption('Einzelauswahl');
+  await page.getByLabel('Liste für Straße').selectOption({ index: 1 });
+  await page.getByLabel('Muster für Straße').selectOption({ index: 1 });
+  await shot('fields.png', [page.getByLabel('Typ für Straße'), page.getByLabel('Liste für Straße'), page.getByLabel('Muster für Straße')]);
+
   await nav('Objekte');
   await page.getByRole('region', { name: 'Objektliste' }).locator('tbody').getByRole('button').nth(3).click();
   const reason = page.getByText(/Voraussetzung: .*Teamzuordnung/).first();

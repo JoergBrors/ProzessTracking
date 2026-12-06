@@ -2,7 +2,7 @@
 // Stored with the project (meta key "defs:<uuid>", part of ProjectData), so that backups, .ptdb files and JSON exports carry them.
 // Fields are referenced by column index (columns are only ever appended); formulas refer to columns as [#3] so that renaming a field cannot break them.
 import { FIELD_TYPES, regexProblem } from './contract.js';
-import { orderFormulas, references } from './formula.js';
+import { computeRow, orderFormulas, references } from './formula.js';
 import { parseValue, VALUE_TYPES, type ValueType } from './fieldtypes.js';
 import { resolve, resolveMany, type ListEntry } from './lists.js';
 import { schemaProblem, type Counter } from './numbering.js';
@@ -106,4 +106,29 @@ export function checkCell(defs: Definitions, headers: string[], row: string[], c
   }
   if (f.regex !== undefined) { const rx = defs.regexes.find((r) => r.id === f.regex)!; if (!new RegExp(rx.pattern).test(value)) return err(rx.error || 'entspricht nicht dem Muster'); }
   return { ok: true, value };
+}
+
+/** Fills empty fields that have a default value (new objects). */
+export function withDefaults(defs: Definitions | undefined, row: string[]): string[] {
+  if (!defs) return row;
+  const out = row.slice();
+  for (const f of defs.fields) if (f.default !== undefined && f.default !== '' && (out[f.col] ?? '') === '') out[f.col] = f.default;
+  return out;
+}
+
+/** Computes the formula fields of one row. A formula that cannot be computed (missing value, division by zero) leaves its field empty. */
+export function recomputeRow(defs: Definitions | undefined, row: string[]): string[] {
+  if (!defs?.formulas.length) return row;
+  const out = row.slice();
+  const typeOf = (col: number) => defs.fields.find((f) => f.col === col)?.type;
+  const numbers: Record<string, number | null> = {};
+  const read = (col: number) => { const v = (out[col] ?? '').trim(); return v !== '' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : null; };
+  for (const f of defs.fields) numbers['#' + f.col] = read(f.col);
+  for (let c = 0; c < out.length; c++) if (!(('#' + c) in numbers)) numbers['#' + c] = read(c);
+  const r = computeRow(defs.formulas.map((f) => ({ field: '#' + f.col, expr: f.expr })), numbers);
+  for (const f of defs.formulas) {
+    const v = r.values['#' + f.col];
+    out[f.col] = v === null || v === undefined || r.errors['#' + f.col] ? '' : typeOf(f.col) === 'Formel' ? String(Math.round(v * 100) / 100) : String(v);
+  }
+  return out;
 }

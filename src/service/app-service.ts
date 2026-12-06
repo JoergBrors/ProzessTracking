@@ -7,7 +7,7 @@ import type { EntryLayout, ProjectData, Step } from '../domain/model.js';
 import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } from '../domain/schema-ops.js';
 import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations } from '../domain/rules.js';
 import { validate } from '../domain/validate.js';
-import { validateDefinitions } from '../domain/v2/definitions.js';
+import { checkCell, recomputeRow, validateDefinitions, withDefaults } from '../domain/v2/definitions.js';
 import { nextNumber } from '../domain/v2/numbering.js';
 import { canonical, kindOf, todayKey } from '../domain/values.js';
 import { DEMOS, practiceSheets, type DemoKey } from '../domain/demos.js';
@@ -180,7 +180,13 @@ export class AppService {
     const values = data.rows[r];
     if (!values || c >= data.headers.length || c === data.id) throw Error('Dieses Feld kann nicht geändert werden.');
     const step = data.steps.find((t) => t.col === c);
-    const value = step ? canonical(kindOf(step), text(raw)) : text(raw);
+    let value = step ? canonical(kindOf(step), text(raw)) : text(raw);
+    // V2: a field with a definition is checked and normalized by its type, list, pattern and mandatory flag.
+    if (data.defs?.fields.some((f) => f.col === c)) {
+      const checked = checkCell(data.defs, data.headers, values, c, text(raw));
+      if (!checked.ok) throw Error(checked.error);
+      value = checked.value;
+    }
     if (!canChange(data, values, c, value)) {
       const next = values.slice();
       next[c] = value;
@@ -188,8 +194,12 @@ export class AppService {
       throw Error('Änderung nicht zulässig. ' + (reasons.slice(0, 5).join(' · ') || 'Wert oder Pflichtregel prüfen.'));
     }
     this.repo.setCell(id, r, c, value);
+    // Formula fields of this object follow the change.
+    const after = values.map((v, i) => (i === c ? value : v));
+    const computed = recomputeRow(data.defs, after);
+    for (let i = 0; i < computed.length; i++) if (computed[i] !== after[i]) this.repo.setCell(id, r, i, computed[i]!);
     this.changed(id);
-    return { revision: this.repo.info(id).revision, conflicts: violations(data, data.rows[r]!.map((v, i) => (i === c ? value : v))).length };
+    return { revision: this.repo.info(id).revision, conflicts: violations(data, data.rows[r]!.map((v, i) => (i === c ? value : v))).length, row: computed };
   }
 
   private update(uuid: unknown, revision: unknown, change: (data: ProjectData) => ProjectData) {
@@ -201,7 +211,28 @@ export class AppService {
   }
 
   addObject(uuid: unknown, revision: unknown, id: unknown, label: unknown) {
-    return this.update(uuid, revision, (d) => addObject(d, text(id, 200), text(label, 500)));
+    return this.update(uuid, revision, (d) => {
+      let key = typeof id === 'string' ? id : '';
+      let defs = d.defs;
+      // Empty ID and a number range on the ID field: the next free number is issued (numbers already in use are skipped, never reused).
+      const counter = defs?.counters.find((c) => c.id === defs!.fields.find((f) => f.col === d.id)?.counter);
+      if (!key.trim() && defs && counter) {
+        const used = new Set(d.rows.map((r) => r[d.id]!.trim()));
+        let state = counter;
+        for (let tries = 0; tries < 10000; tries++) {
+          const n = nextNumber(state, new Date().getFullYear());
+          state = { ...n.counter, id: counter.id, name: counter.name };
+          if (!used.has(n.id)) { key = n.id; break; }
+        }
+        defs = { ...defs, counters: defs.counters.map((c) => (c.id === counter.id ? state : c)) };
+      }
+      const next = addObject({ ...d, ...(defs ? { defs } : {}) }, text(key, 200), text(label, 500));
+      // Default values and formula fields of the new object.
+      const last = next.rows.length - 1;
+      const rows = next.rows.slice();
+      rows[last] = recomputeRow(defs, withDefaults(defs, rows[last]!));
+      return { ...next, rows };
+    });
   }
   addColumn(uuid: unknown, revision: unknown, name: unknown, role: unknown) {
     return this.update(uuid, revision, (d) => addColumn(d, text(name, 200), role as 'data' | 'step'));

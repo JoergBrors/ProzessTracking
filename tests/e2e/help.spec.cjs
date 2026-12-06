@@ -45,7 +45,7 @@ test('Hilfe: Kapitel, Suche, alle Bilder laden offline, F1 öffnet das passende 
       pictures++;
     }
   }
-  expect(pictures).toBe(21);
+  expect(pictures).toBe(22);
   for (const name of ['Eigene Erklärungen je Projekt', 'Objekte delegieren', 'Abhängigkeiten verstehen', 'Tabelle: Eingabe wie in Excel', 'Karten für kleine Bildschirme']) expect(names).toContain(name);
 
   await page.getByLabel('Hilfe durchsuchen').fill('führende Nullen');
@@ -838,5 +838,21 @@ test('Details: axe mit Feldliste und eingeklapptem Prozessverlauf, hell und dunk
     const result = await new AxeBuilder({ page }).setLegacyMode(true).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(result.violations.map((v) => theme + ': ' + v.id + ' ' + v.nodes[0].target)).toEqual([]);
   }
+  await app.close();
+});
+
+test('Felddefinitionen: Zahlenfeld prüft Eingaben in der Tabelle', async () => {
+  const { app, page } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await nav(page, 'Felddefinitionen');
+  await page.getByLabel('Typ für Wohneinheiten').selectOption('Zahl');
+  await button(page, 'Felddefinitionen speichern').click();
+  await expect(page.locator('#status')).toContainText(/gespeichert/i);
+  await nav(page, 'Objekte');
+  await button(page, 'Tabelle').click();
+  const cell = page.getByLabel(/^Wohneinheiten für /).first();
+  await cell.fill('abc');
+  await cell.press('Enter');
+  await expect(page.locator('#alert')).toContainText('Keine Zahl');
   await app.close();
 });

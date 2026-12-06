@@ -125,5 +125,5 @@ Stand 06.12.2026, Version 0.9.0-rc.6. Nachweise: [Testbericht](test-report.md).
 | Excel-Vertrag | Entwurf mit ausführbarer Prüfung (`checkMaster`), T auf der Strukturfixture; keine XLSX-Datei geprüft (F) |
 | Phase B, Teil 1: Regelkern (Feldtypen, Listen, Formeln, Nummernkreise) | T, nur Domäne: `docs/v2/03-phase-b-regelkern.md`; nicht an die App angeschlossen |
 | Phase B, Teil 2: Speicherung der Definitionen (ohne Schemaänderung, ADR 0021) | T: `docs/v2/04-phase-b-speicherung.md`; nicht an Oberfläche angeschlossen |
-| Phase B, Teil 3: Designer-Oberfläche, Eingabeprüfung, Hilfe | offen |
+| Phase B, Teil 3: Designer-Oberfläche, Eingabeprüfung, Hilfe | T: Unit- und e2e-Tests lokal grün (`docs/v2/05-phase-b-designer.md`); Oberfläche nur per Test und Screenshot geprüft, keine visuelle Referenz (nur CI-Runner) |
 | Phasen C bis H | offen (nicht begonnen) |

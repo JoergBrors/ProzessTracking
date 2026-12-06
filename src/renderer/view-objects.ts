@@ -9,7 +9,7 @@ import { editExplanations } from './view-template.js';
 import { defaultColumns, tableColumns } from '../domain/entry.js';
 import { blockers, stepState } from '../domain/graph.js';
 import { cardList } from './view-cards.js';
-import { bulkPanel, gridBehaviour, gridCell } from './view-grid.js';
+import { bulkPanel, gridBehaviour, gridCell, listEditor } from './view-grid.js';
 import { matchesAll, opsFor, OP_LABELS, shownValue, sortRows, type FilterOp, type RowFilter } from '../domain/filter.js';
 import { flowDiagram, flowStrip } from './view-flow.js';
 import { fieldTip, tip, tipped } from './help.js';
@@ -347,7 +347,9 @@ export function objectsView(root: HTMLElement) {
       }
       const col = item.col, step = data.steps.find((t) => t.col === col), kind = step ? kindOf(step) : 'text', value = r[col]!;
       let input: HTMLInputElement | HTMLSelectElement;
-      if (step && kind === 'status') {
+      const listed = listEditor(data, r, col);
+      if (listed) input = listed;
+      else if (step && kind === 'status') {
         input = select([...new Set([...STATUS, value])].map((v) => [v, v]), value);
         for (const o of (input as HTMLSelectElement).options) o.disabled = o.value !== value && !canChange(data, r, col, o.value);
       } else if (kind === 'yesno' || kind === 'approval') input = select([...new Set(['', 'Ja', 'Nein', value])].map((v) => [v, v || '– auswählen –']), value);
@@ -368,6 +370,8 @@ export function objectsView(root: HTMLElement) {
           const result = await pt['setValue']!(open.uuid, selected, col, next);
           open.revision = result.revision;
           r[col] = next;
+          // V2: the service may normalize the value and recompute formula fields.
+          if (result.row) result.row.forEach((v: string, i: number) => { r[i] = v; });
           status('✓ Gespeichert (Revision ' + result.revision + ')');
           draw();
           drawDetail();
@@ -403,7 +407,8 @@ export function objectsView(root: HTMLElement) {
     const first = data.rows.findIndex((r) => r.join(' ').toLowerCase().includes(search.value.toLowerCase()));
     if (first >= 0) { selected = first; draw(); drawDetail(); document.getElementById('field-' + data.id)?.scrollIntoView({ block: 'nearest' }); }
   };
-  const newId = h('input', { type: 'text' }), newLabel = h('input', { type: 'text' });
+  const autoId = !!data.defs?.fields.find((f) => f.col === data.id)?.counter;
+  const newId = h('input', { type: 'text', ...(autoId ? { placeholder: 'leer lassen: nächste Nummer' } : {}) }), newLabel = h('input', { type: 'text' });
   const add = async () => {
     if (await atField(newId, async () => {
       await pt['addObject']!(open.uuid, open.revision, newId.value, newLabel.value);

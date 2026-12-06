@@ -150,3 +150,61 @@ test('v1-Projekte ohne Definitionen verhalten sich unverändert', (t) => {
   service.exportProject(id, file, 'ptdb');
   assert.equal(readPtdb(file).data.defs, undefined);
 });
+
+function budgetProject(service) {
+  const data = {
+    version: 1, headers: ['ID', 'Name', 'Budget', 'Ist', 'Rest', 'Status', 'Notiz'], id: 0, label: 1,
+    steps: [{ col: 5, required: true, deps: [], kind: 'status' }],
+    rows: [['AP-2027-0001', 'Erstes', '1000.00', '250.00', '750', 'Offen', '']],
+  };
+  const id = service.createFromImport('Budget', data);
+  const defs = {
+    v: 1,
+    fields: [{ col: 0, type: 'Auto-ID', counter: 'NK' }, { col: 1, type: 'Text' }, { col: 6, type: 'Text', default: 'keine' }, { col: 2, type: 'Währung' }, { col: 3, type: 'Währung' }, { col: 4, type: 'Formel' }],
+    lists: [], entries: [], regexes: [],
+    formulas: [{ id: 'FX', col: 4, expr: '[#2] - [#3]' }],
+    counters: [{ id: 'NK', name: 'AP', schema: 'AP-{YYYY}-{SEQ:4}', start: 1, step: 1, last: 1, year: 2027, reset: 'Nie', reservations: [] }],
+  };
+  service.setDefinitions(id, service.open(id).info.revision, defs);
+  return id;
+}
+
+test('Eingabe im Dienst: Wert wird nach Typ geprüft und normalisiert, Formelfeld rechnet mit, Fehler ändern nichts', (t) => {
+  const service = setup(t);
+  const id = budgetProject(service);
+  const row = () => service.open(id).data.rows[0];
+  service.setValue(id, 0, 3, '1.250,5 €');
+  assert.equal(row()[3], '1250.50', 'normalized');
+  assert.equal(row()[4], '-250.5', 'the formula field follows (1000 - 1250.5)');
+  const before = service.open(id).info.revision;
+  assert.throws(() => service.setValue(id, 0, 2, 'viel'), /Kein Betrag/);
+  assert.throws(() => service.setValue(id, 0, 4, '5'), /berechnet/, 'a formula field is not editable by hand');
+  assert.equal(service.open(id).info.revision, before, 'a refused input changes nothing');
+  service.setValue(id, 0, 3, '');
+  assert.equal(row()[4], '', 'a formula with a missing value leaves its field empty');
+});
+
+test('Neues Objekt: leere ID vergibt die nächste Nummer, Standardwert und Formel greifen, belegte Nummern werden übersprungen', (t) => {
+  const service = setup(t);
+  const id = budgetProject(service);
+  const rev = () => service.open(id).info.revision;
+  const rows = () => service.open(id).data.rows;
+  const year = new Date().getFullYear();
+  service.addObject(id, rev(), '', '');
+  assert.equal(rows()[1][0], `AP-${year}-0002`, 'number from the range (the counter stood at 1)');
+  assert.equal(rows()[1][1], rows()[1][0], 'an empty label becomes the id');
+  assert.equal(rows()[1][6], 'keine', 'default value');
+  assert.equal(rows()[1][4], '', 'formula without numbers stays empty');
+  assert.equal(service.open(id).data.defs.counters[0].last, 2);
+  service.addObject(id, rev(), 'MANUELL-1', 'x');
+  assert.equal(rows()[2][0], 'MANUELL-1', 'a typed id works as before and does not touch the counter');
+  assert.equal(service.open(id).data.defs.counters[0].last, 2);
+  // The counter is set back on purpose: the next number is already in use and is skipped, not issued twice.
+  const d = structuredClone(service.open(id).data.defs); d.counters[0].last = 1;
+  service.setDefinitions(id, rev(), d);
+  service.addObject(id, rev(), '', 'drittes');
+  const ids = rows().map((r) => r[0]);
+  assert.equal(new Set(ids).size, ids.length, 'no duplicate id: ' + ids.join());
+  assert.equal(ids.at(-1), `AP-${year}-0003`);
+  assert.equal(service.open(id).data.defs.counters[0].last, 3);
+});

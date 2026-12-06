@@ -8,7 +8,7 @@ import { CHAPTERS, FAQ, QUICKSTART, TIPS, TOUR, VIEW_CHAPTER } from '../../dist/
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 // Everything that can show a label: views, menu and dialogs, but not the help itself.
-const sources = ['src/renderer', 'src/main', 'src/domain', 'src/service'].flatMap((dir) => readdirSync(new URL(dir, root))
+const sources = ['src/renderer', 'src/main', 'src/domain', 'src/domain/v2', 'src/service'].flatMap((dir) => readdirSync(new URL(dir, root))
   .filter((f) => f.endsWith('.ts') && f !== 'help-content.ts').map((f) => read(join(dir, f).replaceAll('\\', '/')))).join('\n');
 // Quoted in the help but not a fixed label: example data, field names, column names, composed texts.
 const EXAMPLES = new Set(['Ausbau', 'Montage', 'Ausbau / Montage', 'GEE', 'GEE = Ja', 'Planung', 'Montagetermin', 'Teamzuordnung', 'Gebäude', 'Team 02', 'Fotodokumentation',

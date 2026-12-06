@@ -7,6 +7,16 @@ import { canonical, dateKey, kindOf, numberValue } from '../domain/values.js';
 import { pt, showError, state, status, type Open } from './context.js';
 import { button, field, h, select } from './dom.js';
 
+/** V2: a list field is chosen from its active entries (restricted by the field it depends on); null for every other field. */
+export function listEditor(data: ProjectData, row: string[], col: number): HTMLSelectElement | null {
+  const defs = data.defs, def = defs?.fields.find((f) => f.col === col);
+  if (!defs || !def?.list || def.type === 'Mehrfachauswahl') return null;
+  const parent = def.parent === undefined ? undefined : defs.entries.find((e) => e.list === defs.fields.find((f) => f.col === def.parent)?.list && e.display === row[def.parent!]);
+  const value = row[col] ?? '';
+  const shown = defs.entries.filter((e) => e.list === def.list && e.active && (def.parent === undefined || !parent || e.parent === parent.id)).map((e) => e.display);
+  return select([...new Set(['', ...shown, ...(value ? [value] : [])])].map((v) => [v, v || '– auswählen –']), value);
+}
+
 /** The editor for one value: a list for status and yes/no, a date or number field, otherwise text. */
 export function makeEditor(data: ProjectData, row: string[], col: number): HTMLInputElement | HTMLSelectElement {
   const step = data.steps.find((t) => t.col === col), kind = step ? kindOf(step) : 'text', value = row[col] ?? '';
@@ -16,6 +26,8 @@ export function makeEditor(data: ProjectData, row: string[], col: number): HTMLI
     return input;
   }
   if (step && (kind === 'yesno' || kind === 'approval')) return select([...new Set(['', 'Ja', 'Nein', value])].map((v) => [v, v || '– auswählen –']), value);
+  const listed = listEditor(data, row, col);
+  if (listed) return listed;
   const input = h('input', { type: step && (kind === 'date' || kind === 'number') ? kind : 'text' });
   if (kind === 'number') { input.step = 'any'; input.value = Number.isFinite(numberValue(value)) ? String(numberValue(value)) : ''; }
   else input.value = step && kind === 'date' ? dateKey(value) || '' : value;
@@ -30,6 +42,8 @@ export async function saveCell(open: Open, row: number, col: number, raw: string
     const result = await pt['setValue']!(open.uuid, row, col, next);
     open.revision = result.revision;
     data.rows[row]![col] = next;
+    // V2: the service may normalize the value and recompute formula fields of the object.
+    if (result.row) result.row.forEach((v: string, i: number) => { data.rows[row]![i] = v; });
     return { ok: true };
   } catch (e) {
     return { ok: false, message: (e as Error).message };
