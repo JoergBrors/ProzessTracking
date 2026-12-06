@@ -70,7 +70,7 @@ export const CHAPTERS: Chapter[] = [
       'Wählen Sie unter „Nur wenn Datum nahe ist“ die Datumsspalte.', 'Tragen Sie die „Kalendertage vorher“ ein.', 'Speichern Sie die Regeln.'],
     example: 'Spätestens zwei Tage vor dem Montagetermin muss ein Team zugeordnet sein: Feld „Teamzuordnung“, Prüfung „Wert vorhanden“, Datum „Montagetermin“, 2 Tage.',
     result: 'Ab zwei Tagen vor dem Termin sperrt die Regel die Montage, solange kein Team eingetragen ist. Ist der Termin vorbei, zählt der Schritt als überfällig.',
-    errors: [['Die Regel greift nicht.', 'Ohne Datum im Bedingungsfeld ist die Regel nicht aktiv.'], ['„Frist muss zwischen 0 und 3650 liegen“', 'Tragen Sie ganze Kalendertage ein.']],
+    errors: [['Die Regel greift nicht.', 'Ohne Datum im Bedingungsfeld ist die Regel nicht aktiv.'], ['„Frist muss zwischen 0 und 3650 Kalendertagen liegen“', 'Tragen Sie ganze Kalendertage ein.']],
     shots: [{ file: 'deadline.png', alt: 'Terminregel mit Vergleichsdatum und Anzahl Tage', caption: 'Zeitabhängige Voraussetzung',
       marks: ['Voraussetzung aus Feld', 'Datum, auf das sich die Frist bezieht', 'Kalendertage vorher'] }],
   },
@@ -189,7 +189,7 @@ export const CHAPTERS: Chapter[] = [
       'Legen Sie je Feld fest: „Ausfüllen“, „Nur lesen“ oder „Nicht mitgeben“.', 'Fehlen Erklärungen für das Deckblatt, wählen Sie „Erklärungen für das Deckblatt bearbeiten …“. Die Auswahl der Objekte bleibt erhalten.', 'Wählen Sie „Excel zum Delegieren speichern …“ und bestätigen Sie den Hinweis.',
       'Ist die Datei zurück: „Delegation zurücklesen …“ wählen und die Datei öffnen.', 'Die Vorschau zeigt jede Änderung. Übernehmbare sind angehakt, Konflikte nicht, regelwidrige sind abgewiesen.', '„Angehakte Änderungen übernehmen …“ sichert zuerst den jetzigen Stand.'],
     example: 'Ein Montageteam erhält fünf Gebäude. „Montage“ und „Fotodokumentation“ sind zum Ausfüllen, die Adresse nur zum Lesen.',
-    result: 'Die Datei hat ein Deckblatt mit Erklärungen und Beispiel und das Blatt „Erfassung“: gelbe Felder sind beschreibbar, graue gesperrt.',
+    result: 'Die Datei hat zwei sichtbare Blätter. Das „Deckblatt“ nennt Projekt, Datum und Anzahl der Objekte, Ihre Projektbeschreibung, die Ausfüllanleitung, je Feld Art, erlaubte Eingabe, Ihren Erklärtext, die Bedeutung der Werte und die Voraussetzungen, sowie ein Beispiel mit erfundenen Werten. Im Blatt „Erfassung“ sind gelbe Felder beschreibbar und graue gesperrt; Statusfelder haben eine Auswahlliste.',
     errors: [['Der Knopf ist grau.', 'Es ist noch kein Objekt angehakt.'], ['„Konflikt“', 'Der Wert wurde im Projekt und in der Datei geändert. Haken Sie ihn nur an, wenn der Wert aus der Datei gelten soll.'], ['„aus einem anderen Projekt“', 'Öffnen Sie das Projekt, aus dem delegiert wurde. Kopien zählen als eigenes Projekt.'],
       ['Gesperrte Zellen wurden geändert.', 'Der Blattschutz hat kein Kennwort und ist kein Zugriffsschutz. Prüfen Sie zurückgegebene Dateien.']],
     shots: [{ file: 'delegate.png', alt: 'Auswahl der Felder für eine Delegation', caption: 'Objekte und Felder wählen', marks: ['Je Feld: ausfüllen, lesen oder weglassen', 'Excel speichern', 'Auswahl delegieren', 'Ausgefüllte Datei zurücklesen'] }],
@@ -220,6 +220,9 @@ export const FAQ: [question: string, answer: string][] = [
   ['Kann ich ein gelöschtes Projekt zurückholen?', 'Ja, unter „Sicherungen“, solange Sie die Sicherungen nicht endgültig gelöscht haben.'],
   ['Wird meine Excel-Datei verändert?', 'Nein. Sie wird nur gelesen. Der Export erzeugt eine neue Datei.'],
   ['Warum bleiben bei archivierten Projekten Sicherungen?', 'Die letzte gültige Sicherung ist eine Sicherheitsreserve.'],
+  ['Wo schreibe ich die Erklärungen für meine Felder?', 'Unter „Objekte“ mit „Hilfetexte zu den Feldern bearbeiten …“ oder in der „Prozessvorlage“ ganz oben unter „Eigene Hilfetexte bearbeiten“.'],
+  ['Wie kommt die Erklärung in die Excel-Datei?', 'Automatisch: Ihre Hilfetexte stehen auf dem Deckblatt jeder neu gespeicherten Delegationsdatei.'],
+  ['Kann ich die Eingabemaske verkleinern?', 'Ja. Klicken Sie auf den Gruppennamen oder wählen Sie „Alle Gruppen einklappen“.'],
   ['Löscht „Endgültig löschen“ wirklich alles?', 'Nein: Vollbackups (bis sie nach fünf Tagen rotieren), manuelle Exporte, Versionen in OneDrive und weitergegebene Dateien bleiben.'],
 ];
 
