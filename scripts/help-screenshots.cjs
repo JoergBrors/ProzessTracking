@@ -113,7 +113,7 @@ async function main() {
   await page.locator('#title', { hasText: 'Objekte' }).waitFor();
   await nav('Prozessvorlage');
   const gee = page.getByRole('group', { name: 'GEE', exact: true });
-  await shot('template.png', [page.locator('#main section').first(), gee.getByLabel('Eingabetyp'), gee.getByText('Pflicht für Abschluss')], { height: 1100 });
+  await shot('template.png', [page.locator('#main section', { has: page.getByRole('heading', { name: 'Feldnamen und Spalten' }) }), gee.getByLabel('Eingabetyp'), gee.getByText('Pflicht für Abschluss')], { height: 1100 });
   const montage = page.getByRole('group', { name: 'Montage', exact: true });
   await montage.getByText(/^Vorgänger \(/).click();
   await montage.getByText(/^Wert- und Fristregeln/).click();

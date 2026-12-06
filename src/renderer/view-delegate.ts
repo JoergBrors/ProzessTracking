@@ -3,6 +3,7 @@ import { META_SHEET, parseReturned } from '../domain/delegation.js';
 import { fieldGuide } from '../domain/guide.js';
 import { pt, reload, run, state, status } from './context.js';
 import { button, field, h, select, table } from './dom.js';
+import { editExplanations } from './view-template.js';
 import { openWorkbook } from './xlsx-read.js';
 
 export function delegationPanel(root: HTMLElement, rows: number[]) {
@@ -17,6 +18,8 @@ export function delegationPanel(root: HTMLElement, rows: number[]) {
   root.replaceChildren(h('section', { 'aria-label': 'Delegation' },
     h('h2', { id: 'delegation-title', tabIndex: -1 }, rows.length + ' Objekt(e) delegieren'),
     h('p', {}, 'Es entsteht eine Excel-Datei mit Deckblatt (Erklärungen und Beispiel) und dem Blatt „Erfassung“. Nur Felder mit „Ausfüllen“ sind darin beschreibbar. Der Blattschutz verhindert Versehen, er ist kein Zugriffsschutz.'),
+    h('p', {}, `Deckblatt: ${data.help?.fields.length ?? 0} von ${data.headers.length} Feldern haben einen eigenen Erklärtext${data.help?.intro ? ', eine Projektbeschreibung ist vorhanden' : ''}. `,
+      button('Erklärungen für das Deckblatt bearbeiten …', editExplanations)),
     h('div', { className: 'grid' }, ...choices.map((c) => c.control)),
     h('div', { className: 'toolbar' },
       button('Excel zum Delegieren speichern …', () => run(async () => {

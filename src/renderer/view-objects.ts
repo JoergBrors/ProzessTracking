@@ -5,6 +5,7 @@ import { canonical, dateKey, kindOf, numberValue, stepStatus, validValue } from 
 import { pt, reload, run, state, status } from './context.js';
 import { atField, button, field, h, pill, select, table } from './dom.js';
 import { delegationPanel, returnPanel } from './view-delegate.js';
+import { editExplanations } from './view-template.js';
 import { fieldTip, tip, tipped } from './help.js';
 
 let selected = 0;
@@ -12,6 +13,8 @@ let query = '';
 let filter = '';
 let lastProject = '';
 const marked = new Set<number>();
+/** Input groups the user has folded away; kept while the app runs, per project and group name. */
+const folded = new Set<string>();
 const STATES = ['', 'Abgeschlossen', 'In Bearbeitung', 'Blockiert', 'Offen'];
 
 export function dashboardView(root: HTMLElement) {
@@ -62,12 +65,17 @@ export function objectsView(root: HTMLElement) {
     const m = metrics(data, r);
     detail.replaceChildren(h('h2', {}, r[data.label] || r[data.id]!), h('p', {}, 'Objekt-ID: ' + r[data.id] + ' · ' + m.progress + ' % Pflichtfortschritt · ', pill(m.status)));
     const groups = new Map<string, HTMLElement>();
+    const fold = (open_: boolean) => detail.querySelectorAll<HTMLDetailsElement>('details.group').forEach((d) => (d.open = open_));
+    detail.append(h('div', { className: 'toolbar' }, button('Alle Gruppen einklappen', () => fold(false)), button('Alle Gruppen ausklappen', () => fold(true))));
     for (const item of layoutFields(data)) {
       const group = item.group || 'Weitere Felder';
       if (!groups.has(group)) {
         const grid = h('div', { className: 'two' });
         groups.set(group, grid);
-        detail.append(h('fieldset', {}, h('legend', {}, group), grid));
+        const key = open.uuid + '/' + group;
+        const box = h('details', { className: 'group', open: !folded.has(key) }, h('summary', {}, group), grid);
+        box.ontoggle = () => { if (box.open) folded.delete(key); else folded.add(key); };
+        detail.append(box);
       }
       const col = item.col, step = data.steps.find((t) => t.col === col), kind = step ? kindOf(step) : 'text', value = r[col]!;
       let input: HTMLInputElement | HTMLSelectElement;
@@ -128,7 +136,8 @@ export function objectsView(root: HTMLElement) {
   };
   root.append(h('section', {}, h('div', { className: 'toolbar' }, field('Objekt suchen', search), field('Statusfilter', states),
     tipped('Neue Objekt-ID', newId, 'objectid'), tipped('Anzeigename', newLabel, 'label'), button('+ Objekt', add))),
-    data.help?.intro ? h('details', {}, h('summary', {}, 'Über dieses Projekt'), h('p', { className: 'pre' }, data.help.intro)) : '', delegation, list, detail);
+    data.help?.intro ? h('details', {}, h('summary', {}, 'Über dieses Projekt'), h('p', { className: 'pre' }, data.help.intro)) : '',
+    h('div', { className: 'toolbar' }, button('Hilfetexte zu den Feldern bearbeiten …', editExplanations), tip('projecthelp')), delegation, list, detail);
   draw();
   drawDetail();
 }

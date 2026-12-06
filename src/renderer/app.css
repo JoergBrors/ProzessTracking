@@ -59,3 +59,4 @@ button.tip{min-height:1.7rem;width:1.7rem;border-radius:50%;padding:0;line-heigh
 textarea{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:.45rem;padding:.4rem .6rem;width:100%;resize:vertical}
 .tip-box.above{bottom:auto;top:1rem}.tip-box{max-height:45vh}
 .field-tip{font-style:italic;font-family:Georgia,serif}.labelled{display:flex;gap:.35rem;align-items:center}.pre{white-space:pre-wrap}
+details.group{border:1px solid var(--line);border-radius:.6rem;padding:0 .8rem;margin:.6rem 0;min-width:0}details.group[open]{padding-bottom:.8rem}details.group>summary{font-weight:700}

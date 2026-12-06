@@ -288,3 +288,35 @@ test('ausgefüllte Delegationsdatei zurücklesen: Vorschau, Konflikt nicht angeh
   expect(errors).toEqual([]);
   await app.close();
 });
+
+test('Eingabegruppen einklappen und Hilfetexte direkt aus Objekten und Delegation erreichen', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const team = page.getByLabel('Teamzuordnung', { exact: true });
+  await expect(team).toBeVisible();
+  await page.locator('details.group > summary', { hasText: 'Vorbereitung' }).click();
+  await expect(team).toBeHidden();
+  // The folded state survives choosing another object.
+  await page.getByRole('region', { name: 'Objektliste' }).getByRole('button', { name: 'NE4-002' }).click();
+  await expect(team).toBeHidden();
+  await button(page, 'Alle Gruppen ausklappen').click();
+  await expect(team).toBeVisible();
+  await button(page, 'Alle Gruppen einklappen').click();
+  await expect(page.getByLabel('Straße', { exact: true })).toBeHidden();
+
+  await button(page, 'Hilfetexte zu den Feldern bearbeiten …').click();
+  await expect(page.locator('#title')).toHaveText('Prozessvorlage');
+  await expect(page.getByLabel('Über dieses Projekt: Ziel und Zusammenhänge')).toBeFocused();
+
+  await nav(page, 'Objekte');
+  await page.getByLabel('NE4-001 zum Delegieren auswählen').check();
+  await page.getByRole('button', { name: /Ausgewählte delegieren/ }).click();
+  await expect(page.getByRole('region', { name: 'Delegation' })).toContainText('3 von 15 Feldern');
+  await button(page, 'Erklärungen für das Deckblatt bearbeiten …').click();
+  await expect(page.getByLabel('Erklärung zu GEE', { exact: true })).toBeVisible();
+  await nav(page, 'Objekte');
+  await expect(page.getByLabel('NE4-001 zum Delegieren auswählen')).toBeChecked();
+  expect(errors).toEqual([]);
+  await app.close();
+});

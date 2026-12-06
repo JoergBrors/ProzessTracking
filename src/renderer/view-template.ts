@@ -10,6 +10,7 @@ import { KIND_LABELS, OP_LABELS } from './labels.js';
 
 export function templateView(root: HTMLElement) {
   const open = state.open!, { data } = open;
+  explanations(root);
   const columns = (exclude = -1): [number, string][] => data.headers.flatMap((n, i) => (i === exclude ? [] : [[i, n] as [number, string]]));
 
   const names = data.headers.map((n, i) => h('input', { type: 'text', value: n, 'aria-label': 'Fachlicher Name für ' + n + ' (Excel ' + excelPosition(data, i) + ')' }));
@@ -82,7 +83,16 @@ export function templateView(root: HTMLElement) {
   root.append(h('section', {}, h('h2', {}, 'Prozessschritte und Regeln'),
     h('p', { className: 'terms' }, 'Begriffe: ', ...([['Datentyp', 'kind'], ['Pflichtschritt', 'required'], ['Vorgänger', 'deps'], ['Wertregel', 'gate'], ['Terminregel', 'deadline']] as const)
       .map(([label, key]) => h('span', {}, label, ' ', tip(key)))), ...cards, button('Regeln speichern', save, { className: 'primary' })));
-  explanations(root);
+}
+
+/** Opens the template view with the help texts unfolded. */
+export async function editExplanations() {
+  state.view = 3;
+  await state.render();
+  const details = document.querySelector<HTMLDetailsElement>('#explanations details')!;
+  details.open = true;
+  details.scrollIntoView();
+  details.querySelector('textarea')!.focus();
 }
 
 /** The project's own explanations: shown beside the fields and printed on the cover sheet of delegations. */
