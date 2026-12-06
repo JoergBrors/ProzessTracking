@@ -1,7 +1,7 @@
 // Bundles the per-architecture packages into one .msixupload (a ZIP with the packages) for the Store.
 // Usage: node scripts/store/make-upload.mjs <out.msixupload> <package.appx|msix> [...]
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -19,6 +19,6 @@ try {
   } else {
     execFileSync('zip', ['-j', '-q', zip, ...names.map((n) => join(work, n))]);
   }
-  renameSync(zip, resolve(out));
+  copyFileSync(zip, resolve(out)); // copy, not rename: the temp folder can be on another drive
   console.log('Upload-Paket: ' + out + ' mit ' + names.join(', '));
 } finally { rmSync(work, { recursive: true, force: true }); }
