@@ -1,9 +1,10 @@
-import { openProject, pt, reload, run, state } from './context.js';
+import { openProject, pt, reload, run, state, status } from './context.js';
 import { atField, button, field, h } from './dom.js';
 import { startTour, tip } from './help.js';
 import { TOUR_PROJECT } from './help-content.js';
 import { importPanel } from './view-import.js';
 import { openWorkbook } from './xlsx-read.js';
+import { skippedProfiles } from '../domain/v2/master.js';
 
 /** Reads every sheet of a master workbook as text rows and lets the service check it against the Excel contract. */
 function masterPanel(root: HTMLElement, name: () => string, done: (uuid: string) => Promise<void>) {
@@ -12,8 +13,10 @@ function masterPanel(root: HTMLElement, name: () => string, done: (uuid: string)
     const book = await openWorkbook(file.files![0]!);
     const sheets: Record<string, string[][]> = {};
     book.sheets.forEach((sheet, i) => { sheets[sheet] = book.read(i).records.map((r) => Array.from(r.values, (v) => String(v ?? ''))); });
+    const skipped = skippedProfiles(sheets);
     await done(await pt['importMaster']!(name() === 'Neues Projekt' ? '' : name(), sheets));
-  }, '✓ Mastervorlage importiert');
+    return skipped;
+  }, '✓ Mastervorlage importiert').then((skipped) => { if (skipped?.length) status(`✓ Mastervorlage importiert – nicht übernommen (Geltungsbereich unbekannt): ${skipped.join(', ')}`); });
   root.replaceChildren(h('section', {}, h('h2', {}, 'Mastervorlage importieren'), field('Mastervorlage (.xlsx)', file), button('Import abbrechen', () => root.replaceChildren())));
   file.focus();
 }

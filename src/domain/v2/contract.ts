@@ -9,6 +9,8 @@ export interface Finding { severity: 'error' | 'warn'; code: string; sheet: stri
 
 export const FORMAT_VERSION = 2;
 /** Required sheets with their exact column headers, in order. Optional sheets are checked when present. */
+/** Optional trailing columns that are accepted after the fixed header (older files without them stay valid). */
+export const TAIL: Record<string, string[]> = { 'Adressaten': ['ID'] };
 export const SHEETS: Record<string, { required: boolean; columns: string[] }> = {
   'Projekt': { required: true, columns: ['Projekt-ID', 'Name', 'Methode', 'Revision', 'Formatversion'] },
   'Arbeitspakete': { required: true, columns: [] }, // columns come from Felddefinitionen
@@ -71,7 +73,7 @@ export function checkMaster(sheets: Sheets): Finding[] {
   for (const [name, spec] of Object.entries(SHEETS)) {
     const rows = sheets[name];
     if (!rows) { if (spec.required) out.push(find(name, 'sheet-missing', `Blatt „${name}“ fehlt`)); continue; }
-    if (spec.columns.length && JSON.stringify(rows[0]?.map((h) => String(h).trim())) !== JSON.stringify(spec.columns)) out.push(find(name, 'header', `Kopfzeile weicht ab; erwartet: ${spec.columns.join(' | ')}`));
+    if (spec.columns.length && ![spec.columns, [...spec.columns, ...(TAIL[name] ?? [])]].some((ok) => JSON.stringify(rows[0]?.map((h) => String(h).trim())) === JSON.stringify(ok))) out.push(find(name, 'header', `Kopfzeile weicht ab; erwartet: ${spec.columns.join(' | ')}`));
   }
   if (out.some((f) => f.code === 'sheet-missing' || f.code === 'header')) return out;
 
@@ -242,6 +244,9 @@ export function checkMaster(sheets: Sheets): Finding[] {
   // --- audiences and risks. Scope is "Projekt" or "Themenblock=<id>", optionally with "; Felder=A|B"; other text is allowed but not understood by the app.
   const LEVEL = ['Niedrig', 'Mittel', 'Hoch'];
   unique('Adressaten', 'Profil', T('Adressaten').rows.map((a) => a['Profil']!));
+  const aids = T('Adressaten').rows.map((a) => a['ID'] ?? '').filter(Boolean);
+  unique('Adressaten', 'ID', aids);
+  for (const id of aids) if (!/^A\d+$/.test(id)) out.push(find('Adressaten', 'audience-id', `Profil-ID „${id}“ ist ungültig (erwartet A1, A2 …)`));
   for (const a of T('Adressaten').rows) {
     const parts = (a['Scope'] ?? '').split(';').map((x) => x.trim()).filter(Boolean);
     if (!parts.length || !parts.every((p) => p === 'Projekt' || /^Themenblock=|^Felder=/.test(p))) { out.push(find('Adressaten', 'audience-scope', `${a['Profil']}: Scope „${a['Scope']}“ wird von der App nicht verstanden; das Profil wird nicht importiert`, 'warn')); continue; }

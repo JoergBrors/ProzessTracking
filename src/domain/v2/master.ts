@@ -76,7 +76,7 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
     'Abhängigkeiten': [['Vorgänger', 'Nachfolger', 'Typ', 'Versatz AT'], ...(data.rel?.links ?? []).map((l) => [l.from, l.to, l.type, String(l.lag)])],
     ...(data.rel?.agile ? agileSheets(data) : {}),
     ...(data.rel?.plan ? planSheets(data) : {}),
-    ...(data.rel?.audiences?.length ? { 'Adressaten': [['Profil', 'Ansichten', 'Scope'], ...data.rel.audiences.map((a) => [a.name, a.sections.join('; '), [a.block ? 'Themenblock=' + a.block : 'Projekt', ...(a.fields.length ? ['Felder=' + a.fields.map((c) => data.headers[c]).join('|')] : [])].join('; ')])] } : {}),
+    ...(data.rel?.audiences?.length ? { 'Adressaten': [['Profil', 'Ansichten', 'Scope', 'ID'], ...data.rel.audiences.map((a) => [a.name, a.sections.join('; '), [a.block ? 'Themenblock=' + a.block : 'Projekt', ...(a.fields.length ? ['Felder=' + a.fields.map((c) => data.headers[c]).join('|')] : [])].join('; '), a.id])] } : {}),
     ...(data.rel?.risks?.length ? { 'Risiken': [['ID', 'Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme', 'Verantwortlicher'], ...data.rel.risks.map((k) => [k.id, k.risk, k.probability, k.impact, k.measure, k.owner])] } : {}),
     ...(data.rel?.blocks.length ? { 'Themenblöcke': [['ID', 'Name', 'Übergeordnete ID', 'Objekte'], ...data.rel.blocks.map((b) => [b.id, b.name, b.parent ?? '', Object.entries(data.rel!.blockOf).filter(([, x]) => x === b.id).map(([o]) => o).join('; ')])] } : {}),
     'Meilensteine': [['Objekt-ID', 'Bezeichnung', 'Soll', 'Prognose', 'Ist'], ...milestones(data)],
@@ -89,6 +89,12 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
 const KINDS_BACK: Kind[] = ['status', 'text', 'number', 'date', 'yesno', 'approval'];
 
 /** Inverse of `masterSheets` for a workbook that passed `checkMaster`. Gates of steps, history and delegations are not part of the sheets. */
+const understood = (parts: string[]) => parts.length > 0 && parts.every((p) => p === 'Projekt' || /^Themenblock=|^Felder=/.test(p));
+/** Names of profiles that the import cannot take over because their scope is not understood. Shown to the user before importing. */
+export function skippedProfiles(sheets: Sheets): string[] {
+  return (sheets['Adressaten'] ?? []).slice(1).filter((r) => !understood(String(r[2] ?? '').split(';').map((x) => x.trim()).filter(Boolean))).map((r) => String(r[0] ?? '').trim());
+}
+
 export function projectFromMaster(sheets: Sheets): { name: string; data: ProjectData } {
   const body = (n: string) => (sheets[n] ?? []).slice(1).map((r) => r.map((c) => String(c ?? '').trim()));
   const fields = body('Felddefinitionen');
@@ -155,13 +161,15 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
     holidays: body('Feiertage').map(([d]) => d!),
   } : undefined;
   const audiences: Audience[] = [];
-  body('Adressaten').forEach(([name, views, scope], i) => {
+  const taken = new Set(body('Adressaten').filter((r) => understood((r[2] ?? '').split(';').map((x) => x.trim()).filter(Boolean))).map((r) => r[3] ?? '').filter((x) => /^A\d+$/.test(x)));
+  const freeId = () => { let n = 1; while (taken.has('A' + n)) n++; taken.add('A' + n); return 'A' + n; };
+  body('Adressaten').forEach(([name, views, scope, given]) => {
     const parts = (scope ?? '').split(';').map((x) => x.trim()).filter(Boolean);
-    if (!parts.length || !parts.every((p) => p === 'Projekt' || /^Themenblock=|^Felder=/.test(p))) return; // unknown scope: never widened to "whole project", the profile is skipped
+    if (!understood(parts)) return; // unknown scope: never widened to "whole project", the profile is skipped
     const block = parts.find((p) => p.startsWith('Themenblock='))?.slice(12);
     const names = parts.find((p) => p.startsWith('Felder='))?.slice(7).split('|').filter(Boolean) ?? [];
     const tokens = (views ?? '').split(';').map((x) => x.trim());
-    audiences.push({ id: 'A' + (i + 1), name: name!, sections: tokens.includes('Alle') ? [...SECTIONS] : SECTIONS.filter((s) => tokens.includes(s)), fields: names.map((n) => headers.indexOf(n)).filter((c) => c >= 0), ...(block ? { block } : {}) });
+    audiences.push({ id: /^A\d+$/.test(given ?? '') && !audiences.some((a) => a.id === given) ? given! : freeId(), name: name!, sections: tokens.includes('Alle') ? [...SECTIONS] : SECTIONS.filter((s) => tokens.includes(s)), fields: names.map((n) => headers.indexOf(n)).filter((c) => c >= 0), ...(block ? { block } : {}) });
   });
   const risks: Risk[] = body('Risiken').map(([rid, risk, probability, impact, measure, owner]) => ({ id: rid!, risk: risk!, probability: probability!, impact: impact!, measure: measure!, owner: owner! }));
   const rel: Relations = {

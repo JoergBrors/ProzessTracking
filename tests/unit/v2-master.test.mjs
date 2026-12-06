@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { checkMaster } from '../../dist/domain/v2/contract.js';
-import { masterSheets } from '../../dist/domain/v2/master.js';
+import { masterSheets, skippedProfiles } from '../../dist/domain/v2/master.js';
 import { AppService } from '../../dist/service/app-service.js';
 import { readBack } from '../../dist/service/xlsx.js';
 import { tempDir } from './helpers.mjs';
@@ -178,4 +178,28 @@ test('Mastervorlage: Planungskalender (Start, Spalten, Arbeitstage, Feiertage) g
   assert.ok(code(set('Arbeitstage', 'Montag')).includes('plan-workdays'));
   assert.ok(code({ ...sheets, 'Feiertage': [['Datum'], ['2027-01-06'], ['2027-01-06']] }).includes('duplicate-id'));
   assert.ok(code({ ...sheets, 'Feiertage': [['Datum'], ['bald']] }).includes('holiday-date'));
+});
+
+test('Mastervorlage: Profil-IDs bleiben erhalten; Dateien ohne ID-Spalte und übersprungene Profile', (t) => {
+  const service = new AppService(tempDir());
+  t.after(() => { try { service.close(); } catch { /* closed */ } });
+  const uuid = service.createExample('b');
+  const rel = { v: 1, blocks: [], blockOf: {}, links: [],
+    audiences: [{ id: 'A3', name: 'Management', sections: ['Kennzahlen'], fields: [] }, { id: 'A7', name: 'PMO', sections: ['Objekte'], fields: [] }] };
+  service.setRelations(uuid, service.repo.info(uuid).revision, rel);
+  const sheets = masterSheets(service.repo.data(uuid), { id: uuid, name: 'P', revision: 1 });
+  assert.deepEqual(sheets['Adressaten'][0], ['Profil', 'Ansichten', 'Scope', 'ID']);
+  assert.deepEqual(service.repo.data(service.importMaster('', sheets)).rel.audiences.map((a) => a.id), ['A3', 'A7']);
+  // old files have no ID column: still valid, IDs are assigned
+  const old = { ...sheets, 'Adressaten': sheets['Adressaten'].map((r) => r.slice(0, 3)) };
+  assert.deepEqual(checkMaster(old).filter((f) => f.severity === 'error'), []);
+  assert.deepEqual(service.repo.data(service.importMaster('', old)).rel.audiences.map((a) => a.id), ['A1', 'A2']);
+  // duplicate or malformed IDs are rejected; an ID that is free keeps the others stable
+  const dup = { ...sheets, 'Adressaten': [sheets['Adressaten'][0], ['X', 'Kennzahlen', 'Projekt', 'A1'], ['Y', 'Kennzahlen', 'Projekt', 'A1']] };
+  assert.ok(checkMaster(dup).some((f) => f.severity === 'error'));
+  const bad = { ...sheets, 'Adressaten': [sheets['Adressaten'][0], ['X', 'Kennzahlen', 'Projekt', 'xyz']] };
+  assert.ok(checkMaster(bad).some((f) => f.code === 'audience-id'));
+  const mixed = { ...sheets, 'Adressaten': [sheets['Adressaten'][0], ['Fremd', 'Kennzahlen', 'Backend-Team', 'A1'], ['Ok', 'Kennzahlen', 'Projekt', '']] };
+  assert.deepEqual(skippedProfiles(mixed), ['Fremd']);
+  assert.deepEqual(service.repo.data(service.importMaster('', mixed)).rel.audiences.map((a) => [a.id, a.name]), [['A1', 'Ok']]);
 });

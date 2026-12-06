@@ -6,7 +6,7 @@
 
 **Portfolio:** `portfolio()` berechnet je aktivem Projekt (archivierte fehlen) Methode, Objekte, Fortschritt Ø, Blockierte, berechnetes Projektende, kritische Objekte, hohe Risiken, laufende Sprints und Planungshinweise — bei jedem Aufruf neu, nichts wird gespeichert. Ansicht „Portfolio“ (ohne geöffnetes Projekt) und Excel-Export.
 
-**Excel:** Blätter `Adressaten` (Scope `Projekt` oder `Themenblock=<id>`, optional `; Felder=A|B`) und `Risiken` aus dem Vertrag werden geschrieben und importiert; `checkMaster` prüft Risikostufen, eindeutige Profile/Risiken, vorhandene Themenblöcke und Felder. Ein Scope, den die App nicht versteht (zum Beispiel „Backend-Team“ in der Fixture), wird **nie** zu „ganzes Projekt“ erweitert: das Profil wird nicht importiert, `checkMaster` meldet eine Warnung.
+**Excel:** Blätter `Adressaten` (Scope `Projekt` oder `Themenblock=<id>`, optional `; Felder=A|B`) und `Risiken` aus dem Vertrag werden geschrieben und importiert; `checkMaster` prüft Risikostufen, eindeutige Profile/Risiken, vorhandene Themenblöcke und Felder. Ein Scope, den die App nicht versteht (zum Beispiel „Backend-Team“ in der Fixture), wird **nie** zu „ganzes Projekt“ erweitert: das Profil wird nicht importiert, `checkMaster` meldet eine Warnung. Die Oberfläche nennt die übersprungenen Profile nach dem Import beim Namen. Die optionale vierte Spalte `ID` erhält die Profil-Kennungen über Export und Import.
 
 **Nebenbei behoben:** Das Menü „Hilfe & Anleitung“ öffnete seit Phase B die falsche Ansicht (feste Nummer 7); jetzt richtet es sich nach der Zahl der Ansichten.
 

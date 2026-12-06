@@ -50,6 +50,6 @@ Aus der Beschreibung von #5 ist **nicht** umgesetzt: Portfolio-/Teilprojekt-Eben
 ## 6. Empfohlene nächste Schritte (zur Entscheidung, nichts davon begonnen)
 1. Draft-PRs von Ihnen sichten lassen und eine Merge-Reihenfolge festlegen.
 2. Excel-Prüfung mit echtem Excel (Mastervorlage, Delegation, Bericht) durch Sie oder eine Testperson; daraus Importgrenzen dokumentieren.
-3. Erledigt: Phase-F-Kalender (Blätter `Planung`, `Feiertage`); Profile waren seit Phase H im Blatt `Adressaten`. Rest: Profil-IDs werden nach Position neu vergeben, unbekannter Geltungsbereich überspringt das Profil ohne Hinweis in der Oberfläche.
+3. Erledigt: Phase-F-Kalender (Blätter `Planung`, `Feiertage`); Profile waren seit Phase H im Blatt `Adressaten`. Profil-IDs bleiben über die optionale Spalte `ID` im Blatt `Adressaten` erhalten (ältere Dateien ohne sie werden weiter angenommen), und ein Profil mit unbekanntem Geltungsbereich wird beim Import mit Namen gemeldet.
 4. Neue Ansichten mit Screenreader und eigener axe-Prüfung testen.
 5. Ansichten-Nummern zentralisieren.
