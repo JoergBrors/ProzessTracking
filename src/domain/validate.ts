@@ -29,7 +29,7 @@ export function validate(input: unknown): ProjectData {
   if (s.issued !== undefined && (!Array.isArray(s.issued) || s.issued.length > 500 || s.issued.some((i) => !i || typeof i.id !== 'string' || i.id.length > 64 || typeof i.at !== 'string' || !Number.isInteger(i.revision)
     || !Array.isArray(i.objects) || !Array.isArray(i.columns) || !Array.isArray(i.values) || i.values.length !== i.objects.length || i.objects.some((o) => typeof o !== 'string')
     || i.columns.some((c) => typeof c !== 'string') || i.values.some((v) => !Array.isArray(v) || v.length !== i.columns.length || v.some((x) => typeof x !== 'string'))
-    || (i.reservation !== undefined && (typeof i.reservation?.delegation !== 'string' || typeof i.reservation.counter !== 'string'))))) throw Error('Ungültige Delegationsstände.');
+    || (i.state !== undefined && !['prepared', 'issued', 'failed'].includes(i.state)) || (i.reservation !== undefined && (typeof i.reservation?.delegation !== 'string' || typeof i.reservation.counter !== 'string'))))) throw Error('Ungültige Delegationsstände.');
   if (s.defs !== undefined) validateDefinitions(s.defs, s.headers);
   if (s.rel !== undefined) validateRelations(s.rel, s.rows.map((r) => String(r?.[s.id] ?? '').trim()), s.headers.length);
   if (!valid(s.id) || !valid(s.label) || !s.steps.length || new Set(s.steps.map((t) => t?.col)).size !== s.steps.length

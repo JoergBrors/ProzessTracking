@@ -8,17 +8,17 @@ Status: ✔ umgesetzt und getestet · ◐ teilweise · ○ offen
 | ID | Aufgabe | Status | Nachweis |
 |---|---|---|---|
 | I-F01 | Vertrauenswürdige Delegationsbaseline | ✔ | `17-review-findings.md` |
-| I-F02 | Zentrale Validierungspipeline | ◐ | nur Rückimport-Pfad |
+| I-F02 | Zentrale Validierungspipeline | ✔ | Eingabe, Rückimport, Master-Import (siehe Befunde) |
 | I-F03 | Reservierungsprüfung | ✔ | |
 | I-F04 | Nummernkreis-Roundtrip | ✔ | |
-| I-F05 | Typisierte Excel-Zellen | ○ | |
-| I-F06 | Exakte Feldzuordnung (Anzeigename, Layout, Hilfetexte, Tabellenansicht) im Master | ○ | |
-| I-F07 | Atomare Reservierung/Dateierstellung, Fehlerinjektionstests | ◐ | |
+| I-F05 | Typisierte Excel-Zellen | ✔ (Mastervorlage; Excel-Praxistest offen) | |
+| I-F06 | Exakte Feldzuordnung (Anzeigename, Layout, Hilfetexte, Tabellenansicht, Gates) im Master | ✔ | |
+| I-F07 | Atomare Reservierung/Dateierstellung, Fehlerinjektionstests | ✔ | |
 
 ## Phasen J bis P (Auftrag Teil D bis Q)
 | Phase | Inhalt | Status |
 |---|---|---|
-| J | Vollständiger Excel-Roundtrip, automatischer Master-Export, Merge, Full-Roundtrip-Test (Abschnitt 19) | ○ (Kalender, Profile, Nummernkreis-Zustand sind drin; Gates, Hilfetexte, Layout, Historie, Delegationen nicht) |
+| J | Vollständiger Excel-Roundtrip, automatischer Master-Export, Merge, Full-Roundtrip-Test (Abschnitt 19) | ◐ (Kalender, Profile, Nummernkreis-Zustand, Gates, Hilfetexte, Layout, Tabellenansicht sind drin; Historie, Delegationen, Stammdaten, Auto-Export, Merge nicht) |
 | K | Native Excel-Funktionen (Dropdowns, Regex-Formeln, Kompatibilitätsprofile) | ○ |
 | L | Delegationsmanagement (Profile, Cockpit, Fristen, Widerruf) | ○ |
 | M | PSP-Grafik, Netzplan, Gantt, Baseline, Ist-Termine, Neuplanung | ○ |
@@ -39,7 +39,7 @@ Status: ✔ umgesetzt und getestet · ◐ teilweise · ○ offen
 Viele dieser Punkte setzen Funktionen voraus, die selbst noch offen sind (Baseline-/Ist-Termine, Ressourcen, Budget, Story Points, Delegationsprofile). Die Demos sollten deshalb **nach** den jeweiligen Fachfunktionen entstehen; vorher wären sie Datenhüllen ohne die geforderten Inhalte.
 
 ## Nächste Schritte (Reihenfolge)
-1. I-F05, I-F06, I-F07, I-F02 abschließen.
+1. Phase I ist abgeschlossen (F01–F07).
 2. Phase J (Full-Roundtrip-Test zuerst schreiben, Lücken daraus schließen).
 3. K, L, M, N, O in dieser Reihenfolge.
 4. D-Punkte, dann P.

@@ -60,7 +60,24 @@ async function unzip(buffer: ArrayBuffer): Promise<Map<string, string>> {
 
 export interface Workbook { sheets: string[]; read(index: number): SheetData & { formulas: number } }
 
-export async function openWorkbook(file: File): Promise<Workbook> {
+/** Built-in Excel number formats that show a date. */
+const DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
+/** Which cell styles (xf index) are date formats: built-in ids or custom formats with date letters outside quotes. */
+function dateStyles(styles: Document | null): Set<number> {
+  const out = new Set<number>();
+  if (!styles) return out;
+  const custom = new Map(nodes(styles, 'numFmt').map((n) => [Number(n.getAttribute('numFmtId')), n.getAttribute('formatCode') ?? '']));
+  const cellXfs = nodes(styles, 'cellXfs')[0];
+  nodes(cellXfs ?? styles, 'xf').forEach((xf, i) => {
+    const id = Number(xf.getAttribute('numFmtId') ?? 0), code = (custom.get(id) ?? '').replace(/"[^"]*"|\.|\[[^\]]*\]/g, '');
+    if (DATE_FORMATS.has(id) || (custom.has(id) && /[ymd]/i.test(code) && !/^General$/i.test(code))) out.add(i);
+  });
+  return out;
+}
+const isoOfSerial = (serial: number) => new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000).toISOString().slice(0, 10);
+
+/** `typed`: dates become ISO text and numbers canonical decimal text (used for master workbooks; the import wizard keeps the raw values). */
+export async function openWorkbook(file: File, options: { typed?: boolean } = {}): Promise<Workbook> {
   if (file.size > 20000000) throw Error('Maximal 20 MB XLSX.');
   const z = await unzip(await file.arrayBuffer());
   const get = (p: string) => {
@@ -71,6 +88,7 @@ export async function openWorkbook(file: File): Promise<Workbook> {
   const sheets = nodes(get('xl/workbook.xml'), 'sheet');
   if (!sheets.length) throw Error('Kein Tabellenblatt.');
   const rels = nodes(get('xl/_rels/workbook.xml.rels'), 'Relationship');
+  const dates = options.typed && z.has('xl/styles.xml') ? dateStyles(get('xl/styles.xml')) : new Set<number>();
   const shared = z.has('xl/sharedStrings.xml') ? nodes(get('xl/sharedStrings.xml'), 'si').map((si) => nodes(si, 't').map((t) => t.textContent).join('')) : [];
   return {
     sheets: sheets.map((s) => s.getAttribute('name') ?? ''),
@@ -103,6 +121,12 @@ export async function openWorkbook(file: File): Promise<Workbook> {
           if (nodes(cell, 'f').length) formulas++;
           const v = type === 's' ? shared[Number(value)] ?? '' : type === 'inlineStr' ? nodes(cell, 't').map((t) => t.textContent).join('') : type === 'b' ? (value === '1' ? 'true' : 'false') : value;
           if (!String(v).trim()) continue;
+          if (options.typed && (type === null || type === 'n') && /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(String(v).trim())) {
+            const serial = Number(v);
+            values[column] = dates.has(Number(cell.getAttribute('s') ?? -1)) && serial >= 1 && serial < 2958466 ? isoOfSerial(serial) : String(serial);
+            if (column >= 250) throw Error('Maximal 250 befüllte Excel-Spalten.');
+            continue;
+          }
           if (column >= 250) throw Error('Maximal 250 befüllte Excel-Spalten.');
           values[column] = String(v);
         }

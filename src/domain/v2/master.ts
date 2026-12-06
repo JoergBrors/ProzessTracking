@@ -3,14 +3,24 @@
 import type { ProjectData } from '../model.js';
 import { FORMAT_VERSION, WEEKDAYS, type Sheets } from './contract.js';
 import { exprFromNames, exprToNames, type Definitions, type FieldDef } from './definitions.js';
-import type { Kind, Step } from '../model.js';
+import type { EntryLayout, ExcelColumn, Gate, Kind, Step } from '../model.js';
 import { validate } from '../validate.js';
+import { parseValue, type ValueType } from './fieldtypes.js';
 import { SECTIONS, type Agile, type PlanConfig, type Audience, type Relations, type Risk } from './relations.js';
 import { planOf } from './planning.js';
 
 export interface MasterMeta { id: string; name: string; revision: number }
 const yes = (b: boolean | undefined) => (b ? 'Ja' : 'Nein');
 export const fieldId = (col: number) => 'F' + String(col + 1).padStart(2, '0');
+
+/** Native Excel cell kind per column of the sheet Arbeitspakete, from the field types (the object id is always text). */
+export function workColumnTypes(data: ProjectData): ('s' | 'n' | 'date' | 'cur' | 'pct')[] {
+  return data.headers.map((_, col) => {
+    if (col === data.id) return 's';
+    const t = data.defs?.fields.find((f) => f.col === col)?.type;
+    return t === 'Zahl' ? 'n' : t === 'Währung' ? 'cur' : t === 'Prozent' ? 'pct' : t === 'Datum' ? 'date' : 's';
+  });
+}
 
 /** Everything of a number range that the main sheet cannot hold: name, year, per reservation its year, consumed numbers and whether it is closed. */
 function counterState(defs: Definitions | undefined): string[][] | undefined {
@@ -71,7 +81,17 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
     ...s.deps.map((dep, i) => [`R${s.col + 1}-${i + 1}`, 'Voraussetzung', fieldId(dep), fieldId(s.col), 'Erledigt']),
   ]);
   const group = new Map((data.layout ?? []).map((l) => [l.col, l]));
-  const layout = data.headers.map((_, col) => [fieldId(col), group.get(col)?.group ?? '', String(col + 1), group.get(col)?.width ?? 'half']);
+  // in layout order, so that a deliberately different order survives; without a stored layout every field gets the default
+  const layout = data.layout
+    ? [...data.layout.map((l) => l.col), ...data.headers.map((_, c) => c).filter((c) => !group.has(c))].map((col, i) => [fieldId(col), group.get(col)?.group ?? '', String(i + 1), group.get(col)?.width ?? 'half'])
+    : data.headers.map((_, col) => [fieldId(col), '', String(col + 1), 'half']);
+  const names = (cols: number[]) => cols.map((c) => data.headers[c]!);
+  const config: string[][] = [['Einstellung', 'Wert'], ['Objekt-ID-Feld', data.headers[data.id]!], ['Anzeigefeld', data.headers[data.label]!],
+    ['Layout', data.layout ? 'Eigenes' : 'Standard'], ...(data.layout ? [] : []),
+    ...(data.help?.intro ? [['Hilfe: Einleitung', data.help.intro]] : []),
+    ...(data.entry ? [['Tabellenansicht', JSON.stringify({ ...data.entry, columns: names(data.entry.columns), ...(data.entry.card ? { card: names(data.entry.card) } : {}) })]] : []),
+    ...(data.excelColumns ? [['Excel-Spalten', JSON.stringify(data.excelColumns)]] : [])];
+  const gates = data.steps.flatMap((s) => (s.gates ?? []).map((g, i) => [data.headers[s.col]!, String(i + 1), data.headers[g.source]!, g.op, g.expected ?? '', g.compare == null ? '' : data.headers[g.compare]!, g.whenDate == null ? '' : data.headers[g.whenDate]!, Number.isInteger(g.days) ? String(g.days) : '']));
 
   return {
     'Projekt': [['Projekt-ID', 'Name', 'Methode', 'Revision', 'Formatversion'], [meta.id, meta.name, method(data), String(meta.revision), String(FORMAT_VERSION)]],
@@ -93,6 +113,9 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
     'Delegationen': [['ID', 'Empfänger', 'Block', 'Ausgangsrevision', 'Status', 'Rückgabe', 'Bearbeitbar', 'Nur lesen', 'Weglassen']],
     'Historie': [['Revision', 'Ereignis', 'Objekt']],
     'Eingabelayout': [['Feld-ID', 'Gruppe', 'Reihenfolge', 'Breite'], ...layout],
+    'Projektkonfiguration': config,
+    ...(data.help?.fields.length ? { 'Feldhilfe': [['Feld', 'Text', 'Werte'], ...data.help.fields.map((f) => [data.headers[f.col]!, f.text, f.values])] } : {}),
+    ...(gates.length ? { 'Prozess-Gates': [['Feld', 'Nr', 'Quelle', 'Operator', 'Erwartet', 'Vergleichsfeld', 'Datumsfeld', 'Tage'], ...gates] } : {}),
   };
 }
 
@@ -112,7 +135,10 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
   const colOf = (fid: string) => fields.findIndex((f) => f[0] === fid);
   const arbeit = sheets['Arbeitspakete'] ?? [];
   const index = (arbeit[0] ?? []).map((h) => String(h).trim());
-  const rows = arbeit.slice(1).filter((r) => r.some((c) => String(c ?? '').trim() !== '')).map((r) => headers.map((h) => String(r[index.indexOf(h)] ?? '')));
+  const typeOf = (col: number) => fields[col]?.[2] as ValueType | undefined;
+  // Excel hands numbers and dates back in its own shape (1234.5, 46027): the canonical text of the field type is restored; unreadable values stay as they are.
+  const canon = (col: number, v: string) => { const t = typeOf(col); if (t && /^-?\d+(\.\d+)?$/.test(v.trim()) && ['Zahl', 'Währung', 'Prozent'].includes(t)) return t === 'Währung' ? Number(v).toFixed(2) : v.trim(); const p = t && ['Zahl', 'Währung', 'Prozent', 'Datum'].includes(t) && v.trim() ? parseValue(t, v) : undefined; return p?.ok ? p.value : v; };
+  const rows = arbeit.slice(1).filter((r) => r.some((c) => String(c ?? '').trim() !== '')).map((r) => headers.map((h, col) => canon(col, String(r[index.indexOf(h)] ?? ''))));
 
   const listNames = [...new Set(body('Wertelisten').map((e) => e[0]!))];
   const listId = (name: string) => 'L' + (listNames.indexOf(name) + 1);
@@ -162,9 +188,24 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
     }
   }
   for (const [, type, source, target] of body('Regeln') as string[][]) if (type === 'Voraussetzung') steps.get(colOf(target!))?.deps.push(colOf(source!));
-  const id = fields.findIndex((f) => f[2] === 'Auto-ID');
-  const nameCol = headers.indexOf('Name');
-  const layout = body('Eingabelayout').map(([fid, group, , width]) => ({ col: colOf(fid!), group: group!, width: width as 'half' | 'wide' })).filter((l) => l.col >= 0);
+  const config = Object.fromEntries(body('Projektkonfiguration').map(([k, v]) => [k, v ?? '']));
+  const named = (n: string | undefined) => (n ? headers.indexOf(n) : -1);
+  const id = named(config['Objekt-ID-Feld']) >= 0 ? named(config['Objekt-ID-Feld']) : fields.findIndex((f) => f[2] === 'Auto-ID');
+  const nameCol = named(config['Anzeigefeld']) >= 0 ? named(config['Anzeigefeld']) : headers.indexOf('Name');
+  const layoutRows = body('Eingabelayout').map(([fid, group, order, width]) => ({ col: colOf(fid!), group: group!, width: width as 'half' | 'wide', order: Number(order) })).filter((l) => l.col >= 0);
+  const layout = config['Layout'] === 'Standard' ? undefined : layoutRows.map((l, i) => ({ l, i })).sort((a, b) => (a.l.order - b.l.order) || (a.i - b.i)).map(({ l: { col, group, width } }) => ({ col, group, width }));
+  for (const [field, , source, op, expected, compare, whenDate, days] of body('Prozess-Gates') as string[][]) {
+    const step = steps.get(named(field));
+    if (step && named(source) >= 0) (step.gates ??= []).push({ source: named(source), op: op as Gate['op'], ...(expected ? { expected } : {}), ...(compare && named(compare) >= 0 ? { compare: named(compare) } : {}), ...(whenDate && named(whenDate) >= 0 ? { whenDate: named(whenDate) } : {}), ...(days !== '' && days !== undefined ? { days: Number(days) } : {}) });
+  }
+  const helpFields = body('Feldhilfe').filter(([f]) => named(f) >= 0).map(([f, text, values]) => ({ col: named(f), text: text ?? '', values: values ?? '' }));
+  const help = config['Hilfe: Einleitung'] || helpFields.length ? { intro: config['Hilfe: Einleitung'] ?? '', fields: helpFields } : undefined;
+  let entry: EntryLayout | undefined, excelColumns: ExcelColumn[] | undefined;
+  try {
+    if (config['Tabellenansicht']) { const e = JSON.parse(config['Tabellenansicht']); entry = { ...e, columns: (e.columns as string[]).map(named).filter((c) => c >= 0), ...(e.card ? { card: (e.card as string[]).map(named).filter((c) => c >= 0) } : {}) }; }
+    if (config['Excel-Spalten']) excelColumns = JSON.parse(config['Excel-Spalten']);
+  } catch { /* checkMaster reports invalid JSON before an import gets here */ }
+  if (excelColumns && excelColumns.length !== headers.length) excelColumns = undefined;
   const sprintRows = body('Sprints'), laneRows = body('Kanban'), setting = body('Kanban-Einstellung')[0];
   const statusCol = setting ? headers.indexOf(setting[0]!) : -1;
   const doneNames = new Set((setting?.[1] ?? '').split(';').map((x) => x.trim()).filter(Boolean));
@@ -201,7 +242,7 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
     links: body('Abhängigkeiten').map(([from, to, type, lag]) => ({ from: from!, to: to!, type: type!, lag: Number(lag) })),
   };
   const data = validate({
-    version: 1, headers, id, label: nameCol >= 0 && nameCol !== id ? nameCol : id, steps: [...steps.values()], rows, layout, defs,
+    version: 1, headers, id, label: nameCol >= 0 && nameCol !== id ? nameCol : id, steps: [...steps.values()], rows, ...(layout ? { layout } : {}), defs, ...(help ? { help } : {}), ...(entry ? { entry } : {}), ...(excelColumns ? { excelColumns } : {}),
     ...(rel.links.length || rel.blocks.length || rel.agile || rel.plan || rel.audiences || rel.risks ? { rel } : {}),
   });
   return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data };

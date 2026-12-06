@@ -49,6 +49,7 @@ function newReasons(data: ProjectData, before: string[], after: string[]): strin
 export function trusted(data: ProjectData, r: Returned): Returned {
   const base = r.delegation ? data.issued?.find((i) => i.id === r.delegation) : undefined;
   if (!base) throw Error('Diese Delegationsdatei wurde von diesem Projekt nicht ausgegeben oder stammt aus einer älteren Programmversion. Bitte die Delegation neu ausgeben.');
+  if (base.state === 'failed') throw Error('Diese Delegation wurde nie ausgegeben (die Datei konnte nicht gespeichert werden). Bitte neu ausgeben.');
   const at = base.columns.map((c) => r.columns.indexOf(c));
   if (at.some((i) => i < 0)) throw Error('Die Spalten der Delegationsdatei wurden verändert.');
   return {

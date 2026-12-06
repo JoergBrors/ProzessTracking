@@ -232,3 +232,73 @@ test('Mastervorlage: Nummernkreis-Zustand (Name, Jahr, Reservierungen, verbrauch
   const codes = checkMaster(bad).map((f) => f.code);
   assert.ok(codes.includes('state-counter') && codes.includes('state-used'));
 });
+
+// F05: numbers, dates, currency and percentages are native Excel cells; IDs and risky text stay text.
+test('Excel-Export: native Zellen für Zahl, Datum, Währung, Prozent; IDs mit führenden Nullen und Formeltext bleiben Text', async () => {
+  const { workbook, serialOf } = await import('../../dist/service/xlsx.js');
+  const file = workbook([{ name: 'Arbeitspakete', types: ['s', 'n', 'date', 'cur', 'pct', 's', 'n'],
+    rows: [['ID', 'Zahl', 'Datum', 'Betrag', 'Anteil', 'Notiz', 'Groß'],
+      ['007', '1234.5', '2027-01-12', '1999.90', '12.5', '=SUMME(A1)', '12345678901234567'],
+      ['008', 'abc', '2027-02-30', '', '', '+x', '']] }]).toString('utf8');
+  const sheet = file.split('<worksheet')[1];
+  assert.match(sheet, /<c r="A2" s="1" t="inlineStr">.*?007/, 'leading zeros stay text');
+  assert.match(sheet, /<c r="B2" s="5"><v>1234.5<\/v><\/c>/);
+  assert.match(sheet, new RegExp(`<c r="C2" s="2"><v>${serialOf('2027-01-12')}</v></c>`));
+  assert.equal(serialOf('2027-01-12'), 46399);
+  assert.match(sheet, /<c r="D2" s="3"><v>1999.90<\/v><\/c>/);
+  assert.match(sheet, /<c r="E2" s="4"><v>12.5<\/v><\/c>/);
+  assert.match(sheet, /<c r="F2" s="6" t="inlineStr">.*?=SUMME/, 'formula-like text gets a quote prefix and is never a formula');
+  assert.ok(!sheet.includes('<f>'));
+  assert.match(sheet, /<c r="G2" t="inlineStr">.*?12345678901234567/, 'more than 15 digits stays text, not rounded');
+  assert.match(sheet, /<c r="B3" t="inlineStr">.*?abc/, 'invalid values are not converted');
+  assert.match(sheet, /<c r="C3" t="inlineStr">.*?2027-02-30/);
+  assert.match(sheet, /<c r="F3" s="6" t="inlineStr">/);
+  assert.ok(file.includes('xl/styles.xml') && file.includes('formatCode="yyyy'));
+});
+
+// F06: display field, layout order, explanations, table view, original Excel mapping and process gates survive the master workbook.
+test('Mastervorlage: Anzeigefeld, Layoutreihenfolge, Hilfetexte, Tabellenansicht und Gates gehen verlustfrei hin und zurück', async (t) => {
+  const service = new AppService(tempDir());
+  t.after(() => { try { service.close(); } catch { /* closed */ } });
+  const uuid = service.createDemo('A');
+  const d0 = service.repo.data(uuid);
+  const rev = () => service.repo.info(uuid).revision;
+  const order = d0.headers.map((_, i) => i).reverse();
+  service.setLayout(uuid, rev(), order.map((col, i) => ({ col, group: i % 2 ? 'Zweite Gruppe' : 'Erste Gruppe', width: i % 3 ? 'wide' : 'half' })));
+  service.setHelp(uuid, rev(), { intro: 'Eigene Einleitung; mit Semikolon', fields: [{ col: 6, text: 'Text mit "Anführungszeichen" & <Tags>', values: 'Erledigt = fertig\nOffen = nicht begonnen' }] });
+  const cols = d0.headers.map((_, i) => i).filter((c) => c !== d0.id).slice(0, 3);
+  service.setEntry(uuid, rev(), { mode: 'table', columns: cols, card: cols.slice(0, 2), narrowCards: false, detail: 'list' });
+  const plain = service.repo.data(uuid);
+  const other = plain.headers.findIndex((_, c) => c !== plain.id && !plain.steps.some((st) => st.col === c));
+  const second = plain.steps[1].col;
+  service.saveRules(uuid, rev(), plain.steps.map((st, i) => (i === 0 ? { ...st, gates: [{ source: other, op: 'filled' }, { source: second, op: 'equals', expected: 'Erledigt' }] } : st)), true);
+  const a = service.repo.data(uuid);
+  assert.ok(a.steps.some((s) => s.gates?.length), 'the project has process gates');
+  const sheets = masterSheets(a, { id: uuid, name: 'Konfig', revision: 1 });
+  assert.deepEqual(checkMaster(sheets).filter((f) => f.severity === 'error'), []);
+  const b = service.repo.data(service.importMaster('', sheets));
+  for (const key of ['headers', 'id', 'label', 'layout', 'help', 'entry']) assert.deepEqual(b[key], a[key], key);
+  // "no kind" and "status" mean the same (default kind), "no gates" and an empty list too: compared in that one normalisation only
+  const steps = (d) => d.steps.map((s) => ({ ...s, kind: s.kind ?? 'status', gates: s.gates ?? [] }));
+  assert.deepEqual(steps(b), steps(a), 'steps');
+  assert.deepEqual(b.excelColumns, a.excelColumns);
+  // a renamed display column is restored through the stored mapping, not through a header called "Name"
+  const renamed = { ...a, headers: a.headers.map((h, i) => (i === a.label ? 'Bezeichnung des Objekts' : h)) };
+  const c = service.repo.data(service.importMaster('', masterSheets(renamed, { id: uuid, name: 'X', revision: 1 })));
+  assert.equal(c.label, a.label);
+  assert.equal(c.headers[c.label], 'Bezeichnung des Objekts');
+});
+
+// F02: the master import applies the same type parser as every other way of entering a value.
+test('Master-Import: ungültige Zahl- und Datumswerte werden wie bei der Eingabe abgewiesen', (t) => {
+  const service = new AppService(tempDir());
+  t.after(() => { try { service.close(); } catch { /* closed */ } });
+  const uuid = service.createExample('b');
+  const sheets = masterSheets(service.repo.data(uuid), { id: uuid, name: 'Typen', revision: 1 });
+  const head = sheets['Arbeitspakete'][0], numberCol = head.indexOf('Wohneinheiten');
+  assert.ok(numberCol >= 0);
+  const bad = { ...sheets, 'Arbeitspakete': sheets['Arbeitspakete'].map((r, i) => (i === 1 ? r.map((v, c) => (c === numberCol ? 'viele' : v)) : r)) };
+  assert.ok(checkMaster(bad).some((f) => f.code === 'type-value' && f.severity === 'error'));
+  assert.throws(() => service.importMaster('', bad), /Vertrag/);
+  assert.deepEqual(checkMaster(sheets).filter((f) => f.severity === 'error'), []);
+});

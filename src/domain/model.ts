@@ -44,6 +44,8 @@ export interface Issued {
   /** Object ids and the names of the editable columns, with the values as handed out. */
   objects: string[]; columns: string[]; values: string[][];
   reservation?: { delegation: string; counter: string };
+  /** prepared: stored before the file was published (a crash may leave it so; the file might exist). issued: file published. failed: file was not published, numbers stay burnt. */
+  state?: 'prepared' | 'issued' | 'failed';
 }
 export const STATUS = ['Offen', 'In Bearbeitung', 'Erledigt', 'Nicht erforderlich'];
 export const KINDS: Kind[] = ['status', 'text', 'number', 'date', 'yesno', 'approval'];

@@ -922,6 +922,13 @@ test('Mastervorlage: exportieren und als neues Projekt importieren', async () =>
   await page.getByLabel('Mastervorlage (.xlsx)').setInputFiles(paths.save_master);
   await expect(page.locator('#title')).toHaveText('Objekte');
   await expect(page.locator('#status')).toContainText('Mastervorlage importiert');
+  // Native Excel cells (numbers, dates) come back as exactly the same values.
+  const same = await page.evaluate(async () => {
+    const list = (await window.pt.overview()).projects;
+    const [x, y] = await Promise.all(list.slice(0, 2).map((p) => window.pt.open(p.uuid)));
+    return JSON.stringify(x.data.rows) === JSON.stringify(y.data.rows) && x.data.rows.length > 0;
+  });
+  expect(same).toBe(true);
   await nav(page, 'Felddefinitionen');
   await expect(page.getByLabel('Typ für Wohneinheiten')).toHaveValue('Zahl');
   expect(errors).toEqual([]);

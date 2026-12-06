@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { merge } from '../../dist/domain/delegation.js';
@@ -218,4 +218,41 @@ test('Neue Objekte ohne Reservierung oder mit ungültiger Nummer werden sichtbar
   const gone = service.previewDelegation(b, { ...good, entry: [[ids[1], 'B']] });
   assert.equal(gone.find((c) => c.objectId === ids[1]).state, 'rejected');
   assert.match(gone.find((c) => c.objectId === ids[1]).reason, /eservierung/);
+});
+
+// F07: failure injection at every interruption point of publishing a delegation file.
+test('Ausgabe: Fehler an jedem Unterbrechungspunkt verliert keine Baseline und vergibt keine Nummer doppelt', async (t) => {
+  for (const point of ['after-file', 'after-prepare', 'after-publish']) {
+    const service = setup(t);
+    const b = service.createExample('b'), out = join(tempDir(), 'r.xlsx');
+    const data = () => service.open(b).data;
+    const modes = data().headers.map((h) => (h === 'Straße' ? 'write' : 'read'));
+    service.fault = (p) => { if (p === point) throw new Error('Unterbrechung ' + point); };
+    assert.throws(() => service.exportDelegation(b, out, [0], modes, { count: 3, delegation: 'Team' }), /Export fehlgeschlagen/, point);
+    service.fault = undefined;
+    const issued = data().issued ?? [];
+    const counter = () => data().defs.counters[0];
+    if (point === 'after-file') {
+      assert.equal(issued.length, 0, 'nothing stored before the baseline');
+      assert.equal(counter().reservations.length, 0, 'no reservation without baseline');
+      assert.equal(existsSync(out), false);
+    } else if (point === 'after-prepare') {
+      assert.equal(existsSync(out), false, 'file was not published');
+      assert.equal(issued.at(-1).state, 'failed');
+      assert.equal(counter().reservations[0].closed, true, 'reservation closed, numbers burnt');
+    } else {
+      assert.equal(existsSync(out), true, 'the file was published');
+      assert.equal(issued.at(-1).state, 'prepared', 'crash before the confirmation: still usable');
+      const back = { project: b, delegation: issued.at(-1).id, columns: ['Straße'], original: [], entry: [['NE4-001', 'Neu']] };
+      assert.equal(service.previewDelegation(b, back).length, 1);
+    }
+    // a failed baseline is refused on return; a new hand-out never reuses a burnt number
+    if (point === 'after-prepare') assert.throws(() => service.previewDelegation(b, { project: b, delegation: issued.at(-1).id, columns: ['Straße'], original: [], entry: [] }), /nie ausgegeben/);
+    const burnt = counter().last;
+    const second = service.exportDelegation(b, join(tempDir(), 'z.xlsx'), [0], modes, { count: 2, delegation: 'Team Zwei' });
+    assert.ok(second.id);
+    const fresh = counter().reservations.find((r) => r.delegation === 'Team Zwei');
+    assert.ok(fresh.from > burnt || point === 'after-file', point + ': no overlap with burnt numbers');
+    assert.equal(data().issued.at(-1).state, 'issued');
+  }
 });

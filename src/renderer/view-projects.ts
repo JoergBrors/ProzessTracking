@@ -11,7 +11,7 @@ import { skippedProfiles } from '../domain/v2/master.js';
 function masterPanel(root: HTMLElement, name: () => string, done: (uuid: string) => Promise<void>) {
   const file = h('input', { type: 'file', accept: '.xlsx' });
   file.onchange = () => run(async () => {
-    const book = await openWorkbook(file.files![0]!);
+    const book = await openWorkbook(file.files![0]!, { typed: true });
     const sheets: Record<string, string[][]> = {};
     book.sheets.forEach((sheet, i) => { sheets[sheet] = book.read(i).records.map((r) => Array.from(r.values, (v) => String(v ?? ''))); });
     const skipped = skippedProfiles(sheets);

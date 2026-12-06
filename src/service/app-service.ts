@@ -3,7 +3,7 @@ import { join, resolve, sep } from 'node:path';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { merge, trusted, type Returned } from '../domain/delegation.js';
 import { demoData } from '../domain/demo.js';
-import type { EntryLayout, ProjectData, Step } from '../domain/model.js';
+import type { EntryLayout, Issued, ProjectData, Step } from '../domain/model.js';
 import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } from '../domain/schema-ops.js';
 import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations } from '../domain/rules.js';
 import { validate } from '../domain/validate.js';
@@ -20,7 +20,7 @@ import { PORTFOLIO_HEAD, portfolioCells, portfolioRow, reportOf } from '../domai
 import { moveProblem } from '../domain/v2/agile.js';
 import { validateRelations } from '../domain/v2/relations.js';
 import { checkMaster, type Sheets } from '../domain/v2/contract.js';
-import { masterSheets, projectFromMaster } from '../domain/v2/master.js';
+import { masterSheets, projectFromMaster, workColumnTypes } from '../domain/v2/master.js';
 import { excelRows, workbook, xlsx } from './xlsx.js';
 import { Repository } from './repository.js';
 
@@ -43,6 +43,8 @@ export class AppService {
   private readonly defaultRoot: string;
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private queue: Promise<unknown> = Promise.resolve();
+  /** Test hook: called at the interruption points of publishing a delegation file; a thrown error simulates a failure there. */
+  fault?: (point: 'after-file' | 'after-prepare' | 'after-publish') => void;
   private readonly debounceMs: number;
 
   private readonly dataDir: string;
@@ -374,20 +376,44 @@ export class AppService {
     const handout = delegationWorkbook(data, info, rows as number[], modes as Mode[], todayKey(), issuedId, reserved);
     const file = handout.file;
     const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp';
+    // Recovery strategy (file system and SQLite cannot share one transaction):
+    //   1. temporary file written   2. baseline (state "prepared") and reservation stored   3. file published by rename   4. baseline set to "issued".
+    // A crash after 2 leaves "prepared": the file may exist, so a return is still checked against the baseline, and the numbers stay burnt.
+    // A failure after 2 is caught here: the baseline becomes "failed" and the reservation is closed. Numbers are never given out twice.
+    let prepared = false;
     try {
       writeFileSync(tmp, file);
-      // The baseline is stored first: a file that was handed out can always be checked. A baseline without a file is harmless.
-      const baseline = { id: issuedId, at: new Date().toISOString(), revision: info.revision + (next ? 1 : 0), objects: handout.objects, columns: handout.columns, values: handout.values, ...(reserved ? { reservation: { delegation: reserved.delegation, counter: reserved.counter } } : {}) };
+      this.fault?.('after-file');
+      const baseline: Issued = { id: issuedId, at: new Date().toISOString(), revision: info.revision + (next ? 1 : 0), objects: handout.objects, columns: handout.columns, values: handout.values, ...(reserved ? { reservation: { delegation: reserved.delegation, counter: reserved.counter } } : {}), state: 'prepared' };
       const issuedList = [...(data.issued ?? []), baseline];
       this.repo.saveIssued(id, issuedList);
+      prepared = true;
       if (next) { this.repo.replace(id, info.name, { ...next, issued: issuedList }, info.revision); this.changed(id); }
+      this.fault?.('after-prepare');
       renameSync(tmp, path);
+      this.fault?.('after-publish');
+      this.repo.saveIssued(id, issuedList.map((i) => (i.id === issuedId ? { ...i, state: 'issued' as const } : i)));
       return { id: issuedId };
     } catch (e) {
+      if (prepared && !existsSync(path)) this.failIssue(id, issuedId, reserved?.delegation);
       throw Error('Export fehlgeschlagen: ' + explain(e));
     } finally {
       rmSync(tmp, { force: true });
     }
+  }
+
+  /** The file was not published: the baseline is marked failed and the reserved block is closed (its numbers stay burnt). Best effort, never throws. */
+  private failIssue(uuid: string, issuedId: string, delegation?: string) {
+    try {
+      const data = this.repo.data(uuid), info = this.repo.info(uuid);
+      const issued = (data.issued ?? []).map((i) => (i.id === issuedId ? { ...i, state: 'failed' as const } : i));
+      this.repo.saveIssued(uuid, issued);
+      if (delegation && data.defs) {
+        const defs = { ...data.defs, counters: data.defs.counters.map((c) => ({ ...c, reservations: c.reservations.map((r) => (r.delegation === delegation ? { ...r, closed: true } : r)) })) };
+        this.repo.replace(uuid, info.name, { ...data, defs, issued }, info.revision);
+        this.changed(uuid);
+      }
+    } catch { /* the original error is reported; a "prepared" baseline is still safe */ }
   }
 
   private returned(uuid: string, input: unknown): Returned {
@@ -714,7 +740,7 @@ export class AppService {
         const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision });
         const problems = checkMaster(sheets).filter((f) => f.severity === 'error');
         if (problems.length) throw Error('Die Daten verletzen den Excel-Vertrag: ' + problems.slice(0, 3).map((f) => f.message).join('; '));
-        writeFileSync(tmp, workbook(Object.entries(sheets).map(([name, rows]) => ({ name, rows }))));
+        writeFileSync(tmp, workbook(Object.entries(sheets).map(([name, rows]) => ({ name, rows, ...(name === 'Arbeitspakete' ? { types: workColumnTypes(data) } : {}) }))));
       } else writeFileSync(tmp, xlsx(excelRows(data)));
       renameSync(tmp, path);
     } catch (e) {

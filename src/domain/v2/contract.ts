@@ -3,6 +3,7 @@
 // The checker is the executable form of docs/v2/02-excel-vertrag.md and docs/adr/0019-excel-format-contract.md.
 
 import { evalFormula } from './formula.js';
+import { parseValue, VALUE_TYPES, type ValueType } from './fieldtypes.js';
 
 export type Sheets = Record<string, string[][]>;
 export interface Finding { severity: 'error' | 'warn'; code: string; sheet: string; message: string }
@@ -26,6 +27,9 @@ export const SHEETS: Record<string, { required: boolean; columns: string[] }> = 
   'Historie': { required: true, columns: ['Revision', 'Ereignis', 'Objekt'] },
   'Eingabelayout': { required: true, columns: ['Feld-ID', 'Gruppe', 'Reihenfolge', 'Breite'] },
   'Themenblöcke': { required: false, columns: ['ID', 'Name', 'Übergeordnete ID', 'Objekte'] },
+  'Projektkonfiguration': { required: false, columns: ['Einstellung', 'Wert'] },
+  'Feldhilfe': { required: false, columns: ['Feld', 'Text', 'Werte'] },
+  'Prozess-Gates': { required: false, columns: ['Feld', 'Nr', 'Quelle', 'Operator', 'Erwartet', 'Vergleichsfeld', 'Datumsfeld', 'Tage'] },
   'Nummernkreis-Zustand': { required: false, columns: ['Nummernkreis', 'Delegation', 'Name', 'Jahr', 'Reservierungsjahr', 'Verbraucht', 'Geschlossen'] },
   'Planung': { required: false, columns: ['Einstellung', 'Wert'] },
   'Feiertage': { required: false, columns: ['Datum'] },
@@ -104,6 +108,16 @@ export function checkMaster(sheets: Sheets): Finding[] {
   }
   for (const h of packages.head) if (!fields.some((f) => f['Name'] === h)) out.push(find('Arbeitspakete', 'column-no-field', `Spalte „${h}“ hat keine Felddefinition`));
 
+  // --- typed values: the same parser as for every other way of editing (type, length, canonical form)
+  for (const f of fields.filter((x) => (VALUE_TYPES as readonly string[]).includes(x['Typ']!) && x['Typ'] !== 'Text' && x['Typ'] !== 'Langtext')) {
+    for (const o of objects) {
+      const v = o[f['Name']!] ?? '';
+      if (v === '') continue;
+      const p = parseValue(f['Typ'] as ValueType, v);
+      if (!p.ok) out.push(find('Arbeitspakete', 'type-value', `${o[idCol]}: „${f['Name']}“ (${f['Typ']}): ${p.error}`));
+    }
+  }
+
   // --- lists: cells hold the display value, resolved to the stable entry id; dependent lists
   const entries = (list: string) => lists.filter((l) => l['Liste'] === list);
   const resolve = (list: string, shown: string) => { const m = entries(list).filter((l) => l['Anzeigewert'] === shown); return m.length === 1 ? m[0]! : null; };
@@ -150,6 +164,17 @@ export function checkMaster(sheets: Sheets): Finding[] {
       else reserved.push({ id: nk['ID']!, from, to });
       if (!nk['Delegation']) out.push(find('Nummernkreise', 'reservation', `${nk['ID']}: Reservierung ohne Delegation`));
     }
+  }
+  // project configuration, field help and gates refer to fields by their names
+  const fieldNames = new Set(fields.map((f) => f['Name']));
+  for (const c of T('Projektkonfiguration').rows) {
+    if ((c['Einstellung'] === 'Anzeigefeld' || c['Einstellung'] === 'Objekt-ID-Feld') && !fieldNames.has(c['Wert'])) out.push(find('Projektkonfiguration', 'config-field', `${c['Einstellung']}: Feld „${c['Wert']}“ gibt es nicht`));
+    if (['Tabellenansicht', 'Excel-Spalten'].includes(c['Einstellung']!)) { try { JSON.parse(c['Wert']!); } catch { out.push(find('Projektkonfiguration', 'config-json', `${c['Einstellung']} ist kein gültiges JSON`)); } }
+  }
+  for (const h of T('Feldhilfe').rows) if (!fieldNames.has(h['Feld'])) out.push(find('Feldhilfe', 'help-field', `Feld „${h['Feld']}“ gibt es nicht`));
+  for (const g of T('Prozess-Gates').rows) {
+    for (const col of ['Feld', 'Quelle']) if (!fieldNames.has(g[col])) out.push(find('Prozess-Gates', 'gate-field', `${col} „${g[col]}“ gibt es nicht`));
+    if (!['filled', 'equals', 'done', 'positive', 'dateOrder'].includes(g['Operator']!)) out.push(find('Prozess-Gates', 'gate-op', `Operator „${g['Operator']}“ unbekannt`));
   }
   // state sheet: refers to existing counters; consumed numbers lie inside their reservation
   for (const z of T('Nummernkreis-Zustand').rows) {
