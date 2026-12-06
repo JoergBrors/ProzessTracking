@@ -62,3 +62,10 @@ Die Konfiguration steht in `electron-builder.store.yml`; sie erweitert `electron
   einem eigenen Ordner empfehlen. Vor der Einreichung prüfen: Daten nach Update und Deinstallation.
 - **Nicht geprüft:** Installation, Start unter Store-Bedingungen und die Zertifizierung (Windows App Cert Kit) sind noch nicht getestet.
 - Veröffentlichung im Store nur mit Ihrer Freigabe.
+
+### Trailer für den Store
+
+`npm run trailer` (Windows, Umgebungsvariable `FFMPEG` mit dem Pfad zu `ffmpeg.exe`) nimmt die laufende App mit Beispieldaten auf und schreibt nach `build.noindex/trailer`:
+`trailer-de.mp4` (1920 × 1080, gesprochener Text), `trailer-de.vtt`/`.srt` (Untertitel), `trailer-de-audiodescription.mp4` und `.wav` (Audiodeskription), `trailer-de-audiodescription.vtt` (Text der Beschreibung).
+Die Stimme ist die Offline-Stimme „Microsoft Hedda“. Persönliche Pfade werden im Bild ersetzt. Die Texte stehen im Skript `scripts/trailer.cjs` und müssen bei sichtbaren Änderungen angepasst werden.
+Die Dateien werden nicht eingecheckt. Nur Deutsch; eine englische Fassung fehlt.
