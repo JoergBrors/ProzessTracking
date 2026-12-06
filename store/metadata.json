@@ -1,0 +1,37 @@
+{
+  "_comment": "Store listing texts. Keys are Partner Center language codes. Checked by scripts/store/check-metadata.mjs; merged into the submission by scripts/store/merge-metadata.mjs. Release notes are replaced per release.",
+  "listings": {
+    "de-de": {
+      "title": "ProzessTracking",
+      "shortDescription": "Prozesse für viele Objekte verfolgen: offline, mit Prüfung von Voraussetzungen und Fristen.",
+      "description": "ProzessTracking verfolgt Arbeitsprozesse für viele Objekte, zum Beispiel Wohneinheiten in einem Ausbauprojekt. Alle Daten bleiben auf Ihrem Computer, es wird keine Cloud und kein Konto benötigt.\n\nSo funktioniert es:\n• Sie importieren eine Excel-Tabelle oder legen ein Beispielprojekt an.\n• Sie legen fest, welche Spalten Schritte des Prozesses sind, welche Pflicht sind und was vorher erledigt sein muss.\n• Das Programm zeigt für jedes Objekt, was erledigt ist, was in Arbeit ist und was noch fehlt, und prüft Fristen und Voraussetzungen.\n\nDie wichtigsten Funktionen:\n• Prozessverlauf als Diagramm mit Abhängigkeiten; ein Klick auf einen gesperrten Schritt zeigt die fehlende Voraussetzung.\n• Objektliste mit Suche, Filtern, Sortieren und frei wählbaren Spalten.\n• Eingabe als Formular, als Tabelle wie in Excel oder als Karten für kleine Bildschirme.\n• Dashboard mit Fortschritt, blockierten und überfälligen Schritten.\n• Delegation: einzelne Objekte als geschützte Excel-Datei weitergeben und die Ergebnisse wieder zusammenführen.\n• Sicherungen mit Prüfsumme, auf Wunsch zusätzlich in einem zweiten Ordner, zum Beispiel OneDrive.\n• Eingebaute Hilfe mit Einführung, Beispielen und eigenen Erklärungen je Projekt.\n\nHinweis: Die Oberfläche ist derzeit auf Deutsch. Bei der Installation aus dem Microsoft Store werden die Programmdaten beim Deinstallieren gelöscht. Das Programm fragt deshalb beim ersten Start nach einem Sicherungsordner.",
+      "features": [
+        "Prozessverlauf mit Abhängigkeiten und Hinweis auf fehlende Voraussetzungen",
+        "Objektliste mit Suche, Filtern, Sortieren und wählbaren Spalten",
+        "Eingabe als Formular, Tabelle wie in Excel oder Karten",
+        "Dashboard mit Fortschritt, Blockaden und überfälligen Schritten",
+        "Delegation per geschützter Excel-Datei mit Zusammenführung",
+        "Sicherungen mit Prüfsumme und optionalem Zweitordner",
+        "Alle Daten bleiben auf Ihrem Computer"
+      ],
+      "releaseNotes": "Neue Ansichten für Objektliste und Details, sichtbarer Prozessverlauf, Delegation per Excel, bessere Sicherung.",
+      "keywords": ["Prozess", "Tracking", "Projektverfolgung", "Excel", "Fortschritt", "Fristen", "Offline"]
+    },
+    "en-us": {
+      "title": "ProzessTracking",
+      "shortDescription": "Track processes for many objects: offline, with checks of prerequisites and deadlines.",
+      "description": "ProzessTracking follows work processes for many objects, for example housing units in a fit-out project. All data stays on your computer; no cloud and no account are needed.\n\nHow it works:\n• Import an Excel table or create a sample project.\n• Define which columns are steps of the process, which are mandatory and what must be done first.\n• The app shows for every object what is done, what is in progress and what is still missing, and checks deadlines and prerequisites.\n\nKey features:\n• Process flow as a diagram with dependencies; clicking a blocked step shows the missing prerequisite.\n• Object list with search, filters, sorting and freely selectable columns.\n• Entry as a form, as a table like in Excel, or as cards for small screens.\n• Dashboard with progress, blocked and overdue steps.\n• Delegation: hand out single objects as a protected Excel file and merge the results back.\n• Backups with checksum, optionally also to a second folder such as OneDrive.\n• Built-in help with an introduction, examples and your own explanations per project.\n\nNote: The user interface is currently in German. When installed from the Microsoft Store, the program data is removed on uninstall. The app therefore asks for a backup folder at the first start.",
+      "features": [
+        "Process flow with dependencies and hints about missing prerequisites",
+        "Object list with search, filters, sorting and selectable columns",
+        "Entry as form, Excel-like table or cards",
+        "Dashboard with progress, blockers and overdue steps",
+        "Delegation through protected Excel files with merge",
+        "Backups with checksum and optional second folder",
+        "All data stays on your computer"
+      ],
+      "releaseNotes": "New views for the object list and details, always visible process flow, delegation through Excel, improved backups.",
+      "keywords": ["process", "tracking", "project tracking", "excel", "progress", "deadlines", "offline"]
+    }
+  }
+}

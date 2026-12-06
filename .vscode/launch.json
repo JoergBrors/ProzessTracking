@@ -1,0 +1,87 @@
+{
+  // ProzessTracking debuggen. Alle Konfigurationen bauen vorher neu (Task "Bauen").
+  // Die Entwicklungsversion heißt "ProzessTracking Debug" und hat einen eigenen Datenordner
+  // (Windows: %LOCALAPPDATA%\ProzessTracking Debug). Ihre echten Daten bleiben unberührt.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "App starten (Hauptprozess)",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron",
+      "windows": { "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron.cmd" },
+      "args": [".", "--remote-debugging-port=9223"],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "Bauen",
+      "outFiles": ["${workspaceFolder}/dist/main/**/*.js", "${workspaceFolder}/dist/service/**/*.js"],
+      "env": { "PT_DEBUG_SERVICE": "1" },
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "App starten mit leeren Testdaten",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron",
+      "windows": { "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron.cmd" },
+      "args": [".", "--remote-debugging-port=9223"],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "Bauen und Testdaten leeren",
+      "outFiles": ["${workspaceFolder}/dist/main/**/*.js", "${workspaceFolder}/dist/service/**/*.js"],
+      "env": { "PT_DEBUG_SERVICE": "1", "PT_DATA_DIR": "${workspaceFolder}/.debug-data" },
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Oberfläche (Renderer) anhängen",
+      "type": "chrome",
+      "request": "attach",
+      "port": 9223,
+      "webRoot": "${workspaceFolder}/dist",
+      "urlFilter": "app://bundle/*",
+      // Die Quellkarten zeigen auf ../../src: aufgelöst wird daraus app://bundle/src/...
+      "pathMapping": { "app://bundle/src/": "${workspaceFolder}/src/", "app://bundle/": "${workspaceFolder}/dist/" },
+      "sourceMaps": true,
+      "timeout": 30000
+    },
+    {
+      "name": "Datendienst (Utility-Prozess) anhängen",
+      "type": "node",
+      "request": "attach",
+      "port": 9230,
+      "restart": true,
+      "outFiles": ["${workspaceFolder}/dist/service/**/*.js", "${workspaceFolder}/dist/domain/**/*.js"],
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Unit-Tests (aktuelle Datei)",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron",
+      "windows": { "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron.cmd" },
+      "runtimeArgs": ["--test", "${file}"],
+      "env": { "ELECTRON_RUN_AS_NODE": "1" },
+      "preLaunchTask": "Bauen",
+      "outFiles": ["${workspaceFolder}/dist/**/*.js"],
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Playwright-Test (aktuelle Datei, sichtbar)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/node_modules/@playwright/test/cli.js",
+      "args": ["test", "${file}", "--workers=1", "--timeout=0", "--reporter=list"],
+      "preLaunchTask": "Bauen",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    }
+  ],
+  "compounds": [
+    {
+      "name": "App + Oberfläche + Datendienst",
+      "configurations": ["App starten (Hauptprozess)", "Oberfläche (Renderer) anhängen", "Datendienst (Utility-Prozess) anhängen"],
+      "stopAll": true
+    }
+  ]
+}

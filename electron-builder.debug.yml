@@ -1,0 +1,9 @@
+# Separate identity and data directory, so a debug build never touches release data.
+extends: ./electron-builder.yml
+appId: app.prozesstracking.ProzessTracking.debug
+productName: ProzessTracking Debug
+extraMetadata:
+  productName: ProzessTracking Debug
+directories:
+  output: build.noindex/debug
+  buildResources: build-resources

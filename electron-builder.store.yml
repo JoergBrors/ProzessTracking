@@ -1,0 +1,16 @@
+# Microsoft Store package (MSIX). Identity values come from Partner Center (Product identity);
+extends: electron-builder.yml
+directories:
+  output: build.noindex/store
+win:
+  target: [appx]
+  artifactName: ${productName}-Store-${version}-${arch}.${ext}
+appx:
+  applicationId: ProzessTracking
+  displayName: ProzessTracking
+  identityName: JoergBrors.ProzessTracking
+  publisher: CN=25ABFD36-DFC0-4D03-B7F4-B4840CBBD457
+  publisherDisplayName: Joerg Brors
+  languages: [de-DE, en-US]
+  showNameOnTiles: true
+  backgroundColor: "#132842"

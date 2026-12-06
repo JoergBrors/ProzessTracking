@@ -1,0 +1,842 @@
+// Integrated help, explanations, demo projects, guided introduction and former backup folders.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { test, expect, _electron } = require('@playwright/test');
+const { AxeBuilder } = require('@axe-core/playwright');
+
+const root = path.resolve(__dirname, '../..');
+async function launch(paths = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-e2e-'));
+  const resolved = Object.fromEntries(Object.entries(paths).map(([k, v]) => [k, path.join(dir, v)]));
+  const env = { ...process.env, PT_DATA_DIR: path.join(dir, 'data'), PT_TEST_PATHS: JSON.stringify(resolved) };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app = await _electron.launch({ args: [root], env });
+  const page = await app.firstWindow();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('dialog', (d) => d.accept());
+  await expect(page.locator('#title')).toHaveText('Projekte');
+  return { dir, app, page, errors, paths: resolved };
+}
+const nav = (page, name) => page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name }).click();
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const menu = (app, label) => app.evaluate(({ Menu }, wanted) => {
+  const item = Menu.getApplicationMenu().items.flatMap((i) => i.submenu?.items ?? []).find((i) => i.label === wanted);
+  item.click();
+  return item.accelerator ?? null;
+}, label);
+
+test('Hilfe: Kapitel, Suche, alle Bilder laden offline, F1 öffnet das passende Kapitel', async () => {
+  const { app, page, errors } = await launch();
+  await nav(page, 'Hilfe & Anleitung');
+  const chapters = page.getByRole('navigation', { name: 'Kapitel' }).getByRole('button');
+  const names = await chapters.allTextContents();
+  for (const name of ['Erste Schritte', 'Excel-Import', 'Prozessvorlage', 'Terminregeln', 'Eingabelayout', 'Objekte bearbeiten', 'Dashboard',
+    'Datensicherung und Aufbewahrung', 'Projekt weitergeben', 'Wiederherstellung', 'Fehlerbehebung', 'Schnellstart', 'Häufige Fragen']) expect(names).toContain(name);
+  let pictures = 0;
+  for (const name of names) {
+    await chapters.filter({ hasText: name }).first().click();
+    await expect(page.locator('#chapter-title')).toHaveText(name);
+    for (const image of await page.locator('.article img').all()) {
+      await expect.poll(() => image.evaluate((i) => i.complete && i.naturalWidth > 200), name).toBe(true);
+      expect((await image.getAttribute('alt')).length).toBeGreaterThan(10);
+      pictures++;
+    }
+  }
+  expect(pictures).toBe(21);
+  for (const name of ['Eigene Erklärungen je Projekt', 'Objekte delegieren', 'Abhängigkeiten verstehen', 'Tabelle: Eingabe wie in Excel', 'Karten für kleine Bildschirme']) expect(names).toContain(name);
+
+  await page.getByLabel('Hilfe durchsuchen').fill('führende Nullen');
+  await expect(chapters).toHaveCount(1);
+  await expect(page.locator('#chapter-title')).toHaveText('Excel-Import');
+  await page.getByLabel('Hilfe durchsuchen').fill('gibtesnicht');
+  await expect(page.getByText('Nichts gefunden')).toBeVisible();
+
+  await nav(page, 'Einstellungen');
+  expect(await menu(app, 'Hilfe zu dieser Ansicht')).toBe('F1');
+  await expect(page.locator('#chapter-title')).toHaveText('Darstellung und Tastatur');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Erklärungen: Maus, Tastatur, Esc und „Mehr erfahren“', async () => {
+  const { app, page } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await nav(page, 'Prozessvorlage');
+  const mark = button(page, '? Erklärung: Pflichtschritt').or(page.getByRole('button', { name: 'Erklärung: Pflichtschritt' }));
+  await mark.focus();
+  await page.keyboard.press('Enter');
+  const box = page.getByRole('note');
+  await expect(box).toContainText('Für den Projektabschluss erforderlich');
+  await expect(mark).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(mark).toBeFocused();
+
+  // Scrolling may already have put the pointer on the mark; entering needs a movement from elsewhere.
+  await page.mouse.move(0, 0);
+  await mark.hover();
+  await expect(box).toBeVisible();
+  await page.locator('#title').hover();
+  await expect(box).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Erklärung: Terminregel' }).first().click();
+  await button(page, 'Mehr erfahren').click();
+  await expect(page.locator('#chapter-title')).toHaveText('Terminregeln');
+  await app.close();
+});
+
+test('Demoprojekte anlegen und zurücksetzen, Übungsimport der Musterarbeitsmappe', async () => {
+  const { app, page, errors } = await launch({ practice: 'muster.xlsx' });
+  await button(page, 'Demo A anlegen').click();
+  await expect(page.locator('#current')).toContainText('Demo A');
+  await nav(page, 'Projekte');
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.getByText('50 von 50 Objekten')).toBeVisible();
+  await page.getByLabel('Statusfilter').selectOption('Blockiert');
+  await expect(page.getByText(/^\d+ von 50 Objekten$/)).not.toHaveText('0 von 50 Objekten');
+  await page.getByLabel('Statusfilter').selectOption('');
+  await page.getByLabel('Straße', { exact: true }).fill('Geändert');
+  await page.getByLabel('Straße', { exact: true }).press('Tab');
+  await expect(page.locator('#status')).toContainText('Gespeichert');
+  await nav(page, 'Projekte');
+  await page.locator('[data-project="Demo B – NE4-Ausbau"]').getByRole('button', { name: 'Demo zurücksetzen …' }).click();
+  await expect(page.locator('#status')).toContainText('Zurückgesetzt');
+  await page.getByRole('button', { name: 'Demo B – NE4-Ausbau öffnen' }).click();
+  await expect(page.getByLabel('Straße', { exact: true })).toHaveValue('Lindenstraße');
+
+  await nav(page, 'Projekte');
+  await button(page, 'Übungsimport (Demo C)').click();
+  await page.getByLabel('Tabellenblatt').selectOption({ label: 'Ausbauliste' });
+  for (const [label, value] of [['Kopfzeile (0 = keine)', '3'], ['Unterkopfzeile (0 = keine)', '4'], ['Erste Datenzeile', '6']]) {
+    await page.getByLabel(label, { exact: true }).fill(value);
+    await page.getByLabel(label, { exact: true }).press('Tab');
+  }
+  await page.getByLabel('Ausbau / Montage als Prozessschritt', { exact: true }).check();
+  await button(page, 'Importieren …').click();
+  await expect(page.getByText('12 von 12 Objekten')).toBeVisible();
+  await expect(page.getByLabel('Kunden-ID', { exact: true })).toHaveValue('004700');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Einführung: neun Schritte, überspringen, abbrechen, erneut starten, eigene Projekte unverändert', async () => {
+  const { app, page, errors } = await launch();
+  await page.getByLabel('Projektname').fill('Produktiv');
+  await button(page, 'NE4-Demo anlegen').click();
+  await page.getByLabel('Ort', { exact: true }).fill('Echtort');
+  await page.getByLabel('Ort', { exact: true }).press('Tab');
+  await expect(page.locator('#status')).toContainText('Gespeichert');
+  await menu(app, 'Einführung starten');
+  const tour = page.getByRole('region', { name: 'Einführung' });
+  await expect(tour).toContainText('Einführung 1 von 9');
+  await expect(page.locator('#current')).toContainText('Einführung (Demo)');
+  await tour.getByRole('button', { name: 'Weiter' }).click();
+  await tour.getByRole('button', { name: 'Schritt überspringen' }).click();
+  await expect(tour).toContainText('Einführung 3 von 9');
+  await tour.getByRole('button', { name: 'Zurück' }).click();
+  await expect(tour).toContainText('Einführung 2 von 9');
+  await tour.getByRole('button', { name: 'Einführung abbrechen' }).click();
+  await expect(tour).toHaveCount(0);
+
+  await menu(app, 'Einführung starten');
+  for (let step = 1; step < 9; step++) {
+    await expect(tour).toContainText(`Einführung ${step} von 9`);
+    await tour.getByRole('button', { name: 'Weiter' }).click();
+  }
+  await tour.getByRole('button', { name: 'Einführung beenden' }).click();
+  await expect(tour).toHaveCount(0);
+  await nav(page, 'Projekte');
+  await expect(page.locator('[data-project="Einführung (Demo)"]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Produktiv öffnen' }).click();
+  await expect(page.getByLabel('Ort', { exact: true })).toHaveValue('Echtort');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('früherer Sicherungsordner: sichtbar, wiederherstellbar, gelöschtes Projekt endgültig entfernbar', async () => {
+  const { app, page, errors, paths } = await launch({ backupRoot: 'neu' });
+  await button(page, 'NE4-Demo anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await nav(page, 'Sicherungen');
+  await button(page, 'Jetzt sichern').click();
+  await expect(page.locator('#status')).toContainText('Sicherung erstellt');
+  fs.mkdirSync(paths.backupRoot);
+  await nav(page, 'Einstellungen');
+  await button(page, 'Ordner wählen …').first().click();
+  await expect(page.locator('#status')).toContainText('Gespeichert');
+  await nav(page, 'Sicherungen');
+  const roots = page.getByRole('region', { name: 'Sicherungsordner' });
+  await expect(roots).toContainText('früher, nur lesend');
+  const points = page.getByRole('region', { name: 'Sicherungsstände' });
+  const old = points.getByRole('row').filter({ hasText: 'Backups' }).first();
+  await old.getByRole('button', { name: /prüfen/ }).click();
+  await button(page, 'Als unabhängige Kopie importieren').click();
+  await expect(page.locator('#status')).toContainText('Als Kopie importiert');
+
+  await nav(page, 'Projekte');
+  await page.locator('[data-project="NE4-Demo"]').getByRole('button', { name: 'Löschen …' }).click();
+  await expect(page.locator('[data-project="NE4-Demo"]')).toHaveCount(0);
+  await nav(page, 'Sicherungen');
+  await page.getByLabel('Auch in früheren Sicherungsordnern löschen').check();
+  await page.getByRole('button', { name: 'Sicherungen von NE4-Demo endgültig löschen' }).click();
+  await expect(page.locator('#status')).toContainText('Sicherungen gelöscht');
+  await expect(points.getByRole('row').filter({ hasText: 'NE4-Demo (gelöscht)' })).toHaveCount(0);
+  await page.locator('#roots').getByRole('button', { name: 'Aus Liste entfernen' }).click();
+  await expect(roots).not.toContainText('früher');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Hilfe und Einführung: axe hell und dunkel, 200 % Zoom', async () => {
+  const { app, page } = await launch();
+  const scan = async (label) => {
+    const result = await new AxeBuilder({ page }).setLegacyMode(true).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(result.violations.map((v) => label + ': ' + v.id + ' ' + v.nodes[0].target), label).toEqual([]);
+  };
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    await nav(page, 'Hilfe & Anleitung');
+    await expect(page.locator('#chapter-title')).toBeVisible();
+    await scan(theme + ' Hilfe');
+    await menu(app, 'Einführung starten');
+    // The introduction is ready once its heading has the focus; an earlier one may still be on screen until then.
+    await expect(page.locator('#tour-title')).toBeFocused();
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    await scan(theme + ' Einführung');
+    await nav(page, 'Sicherungen');
+    await page.getByRole('button', { name: 'Erklärung: Projektwiederherstellung' }).click();
+    await scan(theme + ' Erklärung');
+    await page.keyboard.press('Escape');
+  }
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setContentSize(1280, 800); w.webContents.setZoomFactor(2); });
+  await nav(page, 'Hilfe & Anleitung');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  await app.close();
+});
+
+test('Windows-Abmelden: das session-end-Signal sichert offene Änderungen', async () => {
+  test.skip(process.platform !== 'win32', 'Ereignis gibt es nur unter Windows');
+  const { dir, app, page } = await launch();
+  await button(page, 'NE4-Demo anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const projects = path.join(dir, 'data', 'Backups', 'projects');
+  const count = () => (fs.existsSync(projects) ? fs.readdirSync(projects).flatMap((p) => fs.readdirSync(path.join(projects, p)).filter((f) => f.endsWith('.manifest.json'))).length : 0);
+  expect(count()).toBe(0);
+  // Only the handler is exercised; a real logoff cannot be triggered in a test.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].emit('session-end', {}));
+  await expect.poll(count).toBeGreaterThan(0);
+  await app.close();
+});
+
+test('eigene Erklärungen schreiben, am Feld lesen und Objekte als Excel delegieren', async () => {
+  const { app, page, errors, paths } = await launch({ save_delegation: 'auftrag.xlsx' });
+  await button(page, 'NE4-Demo anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await nav(page, 'Prozessvorlage');
+  await page.getByText('Eigene Hilfetexte bearbeiten').click();
+  await page.getByLabel('Über dieses Projekt: Ziel und Zusammenhänge').fill('Erst Freigabe, dann Montage.');
+  await page.getByLabel('Erklärung zu Montage', { exact: true }).fill('Arbeiten im Gebäude.');
+  await page.getByLabel('Bedeutung der Werte von Montage', { exact: true }).fill('Erledigt = fertig');
+  await button(page, 'Erklärungen speichern').click();
+  await expect(page.locator('#status')).toContainText('Erklärungen gespeichert');
+  await nav(page, 'Objekte');
+  await page.getByText('Über dieses Projekt').click();
+  await expect(page.getByText('Erst Freigabe, dann Montage.')).toBeVisible();
+  await page.getByRole('button', { name: 'Projekterklärung: Montage' }).click();
+  const note = page.getByRole('note');
+  await expect(note).toContainText('Arbeiten im Gebäude.');
+  await expect(note).toContainText('Erledigt = fertig');
+  await expect(note).toContainText('Planung muss erledigt sein');
+  await page.keyboard.press('Escape');
+
+  await expect(button(page, 'Ausgewählte delegieren (0) …')).toBeDisabled();
+  await page.getByLabel('NE4-001 zum Delegieren auswählen').check();
+  await page.getByLabel('NE4-003 zum Delegieren auswählen').check();
+  await button(page, 'Ausgewählte delegieren (2) …').click();
+  await page.getByLabel('Ort (Stammdatum)').selectOption('omit');
+  await button(page, 'Excel zum Delegieren speichern …').click();
+  await expect(page.locator('#status')).toContainText('Delegationsdatei gespeichert');
+  expect(fs.statSync(paths.save_delegation).size).toBeGreaterThan(2000);
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('ausgefüllte Delegationsdatei zurücklesen: Vorschau, Konflikt nicht angehakt, Übernahme', async () => {
+  const { app, page, errors, dir } = await launch();
+  await button(page, 'NE4-Demo anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const uuid = await page.evaluate(async () => (await window.pt.overview()).projects[0].uuid);
+  const { workbook } = await import(require('node:url').pathToFileURL(path.join(root, 'dist/service/xlsx.js')).href);
+  const file = path.join(dir, 'zurueck.xlsx');
+  fs.writeFileSync(file, workbook([
+    { name: 'Erfassung', rows: [['Objekt-ID', 'Freigabe', 'Ort'], ['NE4-002', 'Erledigt', 'Aus der Datei']] },
+    { name: '_Ursprung', rows: [['ProzessTracking-Delegation', '1'], ['Projekt', uuid], ['Felder', 'Freigabe', 'Ort'], ['NE4-002', 'Offen', 'Anderer Ausgangswert']] },
+  ]));
+  await button(page, 'Delegation zurücklesen …').click();
+  await page.getByLabel('Delegationsdatei (.xlsx)').setInputFiles(file);
+  await expect(page.getByLabel('NE4-002 Freigabe übernehmen')).toBeChecked();
+  await expect(page.getByLabel('NE4-002 Ort übernehmen')).not.toBeChecked();
+  await expect(page.getByRole('region', { name: 'Änderungen aus der Delegation' })).toContainText('Konflikt');
+  await button(page, 'Angehakte Änderungen übernehmen …').click();
+  await expect(page.locator('#status')).toContainText('1 Änderung(en) übernommen');
+  const row = await page.evaluate(async (id) => (await window.pt.open(id)).data.rows[1], uuid);
+  expect([row[3], row[2]]).toEqual(['Erledigt', 'Musterstadt']);
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Eingabegruppen einklappen und Hilfetexte direkt aus Objekten und Delegation erreichen', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const team = page.getByLabel('Teamzuordnung', { exact: true });
+  await expect(team).toBeVisible();
+  await page.locator('details.group > summary', { hasText: 'Vorbereitung' }).click();
+  await expect(team).toBeHidden();
+  // The folded state survives choosing another object.
+  await page.getByRole('region', { name: 'Objektliste' }).getByRole('button', { name: 'NE4-002' }).click();
+  await expect(team).toBeHidden();
+  await button(page, 'Alle Gruppen ausklappen').click();
+  await expect(team).toBeVisible();
+  await button(page, 'Alle Gruppen einklappen').click();
+  await expect(page.getByLabel('Straße', { exact: true })).toBeHidden();
+
+  await button(page, 'Hilfetexte zu den Feldern bearbeiten …').click();
+  await expect(page.locator('#title')).toHaveText('Prozessvorlage');
+  await expect(page.getByLabel('Über dieses Projekt: Ziel und Zusammenhänge')).toBeFocused();
+
+  await nav(page, 'Objekte');
+  await page.getByLabel('NE4-001 zum Delegieren auswählen').check();
+  await page.getByRole('button', { name: /Ausgewählte delegieren/ }).click();
+  await expect(page.getByRole('region', { name: 'Delegation' })).toContainText('3 von 15 Feldern');
+  await button(page, 'Erklärungen für das Deckblatt bearbeiten …').click();
+  await expect(page.getByLabel('Erklärung zu GEE', { exact: true })).toBeVisible();
+  await nav(page, 'Objekte');
+  await expect(page.getByLabel('NE4-001 zum Delegieren auswählen')).toBeChecked();
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('lange Objektliste: ID und Name in einer Zeile, schrittweise nachladen, Suche und Sprung per Eingabetaste', async () => {
+  const { app, page, errors } = await launch();
+  await page.evaluate(async () => {
+    const headers = ['Objekt-ID', 'Adresse', 'Montage'];
+    const rows = Array.from({ length: 250 }, (_, i) => ['NE4-' + String(i + 1).padStart(3, '0'), 'Teststraße ' + (i + 1), 'Offen']);
+    await window.pt.createFromImport('Lang', { version: 1, headers, id: 0, label: 1, steps: [{ col: 2, required: true, deps: [] }], rows });
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Lang öffnen' }).click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const list = page.getByRole('region', { name: 'Objektliste' });
+  await expect(page.getByText('250 von 250 Objekten (die ersten 100 angezeigt)')).toBeVisible();
+  await expect(list.getByRole('row')).toHaveCount(101);
+  const row = list.getByRole('row').nth(1);
+  await expect(row).toContainText('NE4-001');
+  await expect(row).toContainText('Teststraße 1');
+  expect(await row.evaluate((r) => r.getBoundingClientRect().height)).toBeLessThan(60);
+  await button(page, 'Weitere 100 anzeigen').click();
+  await expect(list.getByRole('row')).toHaveCount(201);
+  await button(page, 'Alle 250 anzeigen').click();
+  await expect(list.getByRole('row')).toHaveCount(251);
+  await page.getByLabel('Objekt suchen').fill('NE4-217');
+  await page.getByLabel('Objekt suchen').press('Enter');
+  await expect(page.getByRole('region', { name: 'Objektdetails' })).toContainText('Objekt-ID: NE4-217');
+  await expect(page.getByText('1 von 250 Objekten')).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Abhängigkeiten sichtbar: Diagramm und Tabelle in der Vorlage, Verlauf und Braucht/Danach am Objekt', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await page.getByRole('region', { name: 'Objektliste' }).getByRole('button', { name: 'NE4-004' }).click();
+  const flowBox = page.locator('details.group', { hasText: 'Prozessverlauf dieses Objekts' });
+  await expect(flowBox.locator('.node')).toHaveCount(9);
+  await expect(flowBox.locator('.node.blocked')).toHaveCount(4);
+  await expect(flowBox.locator('.node.done')).toHaveCount(4);
+  await expect(flowBox.getByRole('group', { name: 'Prozessverlauf des Objekts NE4-004' })).toBeVisible();
+  await expect(page.getByText('Braucht: Planung (erledigt)', { exact: false }).first()).toBeVisible();
+  await expect(page.getByText('Danach: Fotodokumentation · Abnahme', { exact: false })).toBeVisible();
+  await expect(flowBox.locator('.node.selected')).toHaveCount(0);
+  await nav(page, 'Prozessvorlage');
+  const overview = page.locator('#dependencies');
+  await expect(overview.locator('.node')).toHaveCount(9);
+  await expect(overview.locator('path.edge.needs').first()).toBeVisible();
+  expect(await overview.locator('path.edge.rule').count()).toBeGreaterThan(0);
+  await overview.getByText('Als Tabelle').click();
+  const rows = overview.getByRole('region', { name: 'Abhängigkeiten als Tabelle' }).getByRole('row');
+  await expect(rows.filter({ hasText: 'Montage' }).first()).toContainText('Planung');
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(wide).toBeLessThanOrEqual(1);
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Prozessverlauf: Schritt anklicken zeigt, was fehlt; Sprung zum fehlenden Feld; Schritt beginnen; Tastatur', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const flowBox = page.locator('details.group', { hasText: 'Prozessverlauf dieses Objekts' });
+  // NE4-004: Montage is blocked, the team is missing shortly before the date.
+  await page.getByRole('region', { name: 'Objektliste' }).getByRole('button', { name: 'NE4-004', exact: true }).click();
+  await flowBox.getByRole('button', { name: /^Montage, gesperrt/ }).click();
+  const info = flowBox.locator('.stepinfo');
+  await expect(info).toContainText('Montage – gesperrt');
+  await expect(info).toContainText('Teamzuordnung muss ausgefüllt sein');
+  await info.getByRole('button', { name: 'Gehe zu Teamzuordnung' }).click();
+  await expect(page.getByLabel('Teamzuordnung', { exact: true })).toBeFocused();
+  await expect(info).toContainText('Teamzuordnung – offen');
+
+  // NE4-009: nothing started. The missing predecessor is reached and started from the diagram.
+  await page.getByRole('region', { name: 'Objektliste' }).getByRole('button', { name: 'NE4-009', exact: true }).click();
+  await flowBox.getByRole('button', { name: /^Planung, gesperrt/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(info).toContainText('Begehung muss zuerst erledigt sein');
+  await info.getByRole('button', { name: 'Gehe zu Begehung' }).click();
+  await expect(page.getByLabel('Begehung', { exact: true })).toBeFocused();
+  await info.getByRole('button', { name: 'Beginnen (auf In Bearbeitung setzen)' }).click();
+  await expect(page.locator('#status')).toContainText('Gespeichert');
+  await expect(page.getByLabel('Begehung', { exact: true })).toHaveValue('In Bearbeitung');
+  await expect(flowBox.getByRole('button', { name: /^Begehung, in Arbeit/ })).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Objektliste: Zahl sichtbarer Zeilen einstellbar, bleibt nach Neustart und scrollt', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const list = page.getByRole('region', { name: 'Objektliste' });
+  const height = () => list.evaluate((e) => ({ box: e.getBoundingClientRect().height, scrolls: e.scrollHeight > e.clientHeight + 2 }));
+  const auto = await height();
+  await page.getByLabel('Sichtbare Zeilen').fill('3');
+  await expect.poll(async () => (await height()).box).toBeLessThan(auto.box / 2);
+  const three = await height();
+  expect(three.box).toBeLessThan(220);
+  expect(three.scrolls).toBe(true);
+  await page.getByLabel('Sichtbare Zeilen').fill('12');
+  await expect.poll(async () => (await height()).box).toBeGreaterThan(three.box * 2.5);
+  await page.getByLabel('Sichtbare Zeilen').fill('4');
+  await expect.poll(async () => (await height()).box).toBeLessThan(three.box * 1.6);
+  await page.getByLabel('Sichtbare Zeilen').fill('3');
+  await page.getByLabel('Sichtbare Zeilen').fill('999'); // invalid: ignored, the list stays at 3
+  await expect.poll(async () => (await height()).box).toBeLessThan(220);
+  await page.getByLabel('Sichtbare Zeilen').fill('3');
+  await page.reload();
+  await page.getByRole('button', { name: 'Demo B – NE4-Ausbau öffnen' }).click();
+  await expect(page.getByLabel('Sichtbare Zeilen')).toHaveValue('3');
+  await expect.poll(async () => (await height()).box).toBeLessThan(220);
+  // The chosen object stays in view inside the small list.
+  await page.getByLabel('Objekt suchen').fill('NE4-040');
+  await page.getByLabel('Objekt suchen').press('Enter');
+  await expect(page.getByRole('region', { name: 'Objektdetails' })).toContainText('Objekt-ID: NE4-040');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Objektliste: leeres Feld bedeutet automatisch', async () => {
+  const { app, page } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const list = page.getByRole('region', { name: 'Objektliste' });
+  const box = () => list.evaluate((e) => e.getBoundingClientRect().height);
+  const auto = await box();
+  const field = page.getByLabel('Sichtbare Zeilen');
+  await field.fill('2');
+  await expect.poll(box).toBeLessThan(auto / 2);
+  await field.fill('');
+  await expect.poll(box).toBeGreaterThan(auto * 0.9);
+  await app.close();
+});
+
+test('Objektliste: nach Feldern und Schrittständen filtern, Spalten wählen, Auswahl bleibt je Projekt', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const list = page.getByRole('region', { name: 'Objektliste' });
+  const count = page.getByRole('status').filter({ hasText: 'Objekten' }).first();
+  await expect(count).toContainText('50 von 50');
+  await page.getByText('Filter und Spalten').click();
+
+  // Filter by the state of a process step.
+  await button(page, '+ Filter hinzufügen').click();
+  await page.getByLabel('Filter 1: Feld').selectOption({ label: 'Montage' });
+  await page.getByLabel('Filter 1: Bedingung').selectOption({ label: 'Schritt gesperrt' });
+  await expect(count).toContainText('Filter aktiv');
+  const blocked = Number((await count.textContent()).match(/^(\d+) von/)[1]);
+  expect(blocked).toBeGreaterThan(0);
+  expect(blocked).toBeLessThan(50);
+  // A second filter narrows further; the condition list offers step states only for steps.
+  await button(page, '+ Filter hinzufügen').click();
+  await page.getByLabel('Filter 2: Feld').selectOption({ label: 'Straße' });
+  expect(await page.getByLabel('Filter 2: Bedingung').locator('option').allTextContents()).not.toContain('Schritt gesperrt');
+  await page.getByLabel('Filter 2: Bedingung').selectOption({ label: 'enthält' });
+  await page.getByLabel('Filter 2: Wert').fill('linden');
+  await expect.poll(async () => Number((await count.textContent()).match(/^(\d+) von/)[1])).toBeLessThan(blocked);
+  await page.getByRole('button', { name: 'Filter 2 entfernen' }).click();
+  await expect(count).toContainText(blocked + ' von 50');
+  await button(page, 'Alle Filter entfernen').click();
+  await expect(count).toContainText('50 von 50');
+
+  // Columns: show more fields, hide others.
+  await expect(list.getByRole('columnheader')).toHaveText(['Wahl', 'Objekt-ID', 'Fortschritt', 'Status']);
+  await page.getByLabel('Spalte Straße anzeigen').check();
+  await page.getByLabel('Spalte GEE anzeigen').check();
+  await page.getByLabel('Spalte Fortschritt anzeigen').uncheck();
+  await expect(list.getByRole('columnheader')).toHaveText(['Wahl', 'Objekt-ID', 'Straße', 'GEE', 'Status']);
+  await expect(list.getByRole('row').nth(1)).toContainText('Lindenstraße');
+  // Without the ID column the first visible column still opens the object.
+  await page.getByLabel('Spalte Objekt-ID anzeigen').uncheck();
+  await expect(list.getByRole('columnheader')).toHaveText(['Wahl', 'Straße', 'GEE', 'Status']);
+  await list.getByRole('row').nth(5).getByRole('button').click();
+  await expect(page.getByRole('region', { name: 'Objektdetails' })).toContainText('Objekt-ID: NE4-005');
+  // The choice is remembered for this project.
+  await page.reload();
+  await page.getByRole('button', { name: 'Demo B – NE4-Ausbau öffnen' }).click();
+  await expect(page.getByRole('region', { name: 'Objektliste' }).getByRole('columnheader')).toHaveText(['Wahl', 'Straße', 'GEE', 'Status']);
+  await page.getByText('Filter und Spalten').click();
+  await button(page, 'Standardspalten').click();
+  await expect(page.getByRole('region', { name: 'Objektliste' }).getByRole('columnheader')).toHaveText(['Wahl', 'Objekt-ID', 'Fortschritt', 'Status']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Objektliste: die Zeilenhöhe passt sich an, wenn sich die Schriftgröße ändert', async () => {
+  const { app, page } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await page.getByLabel('Sichtbare Zeilen').fill('3');
+  const list = page.getByRole('region', { name: 'Objektliste' });
+  const box = () => list.evaluate((e) => Math.round(e.getBoundingClientRect().height));
+  const visibleRows = () => list.evaluate((e) => { const t = e.querySelector('tbody tr').getBoundingClientRect().height, h = e.querySelector('thead').getBoundingClientRect().height; return (e.getBoundingClientRect().height - h) / t; });
+  // The list shrinks to three rows only after the input was processed: measure the start height after that (slow runners).
+  await expect.poll(visibleRows).toBeLessThan(3.3);
+  const small = await box();
+  // The font scale changes the row height without redrawing the list.
+  await page.evaluate(() => { document.documentElement.dataset.scale = '150'; });
+  await expect.poll(box).toBeGreaterThan(small * 1.25);
+  const rows = await list.evaluate((e) => { const t = e.querySelector('tbody tr').getBoundingClientRect().height, h = e.querySelector('thead').getBoundingClientRect().height; return (e.getBoundingClientRect().height - h) / t; });
+  expect(rows).toBeGreaterThan(2.8);
+  expect(rows).toBeLessThan(3.3);
+  await app.close();
+});
+
+test('Objektliste: Spaltenüberschriften sortieren mit Pfeil, aufsteigend, absteigend, zurück; Tastatur und Zustand', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const list = page.getByRole('region', { name: 'Objektliste' });
+  const firstIds = async () => list.locator('tbody tr').evaluateAll((rows) => rows.slice(0, 4).map((r) => r.querySelector('button').textContent));
+  const column = async (label) => (await list.getByRole('columnheader').allTextContents()).findIndex((t) => t.trim() === label);
+  const percents = async () => { const n = await column('Fortschritt'); return list.locator('tbody tr').evaluateAll((rows, at) => rows.map((r) => Number(r.children[at].textContent.replace(/\D/g, ''))), n); };
+  expect(await firstIds()).toEqual(['NE4-001', 'NE4-002', 'NE4-003', 'NE4-004']);
+
+  await list.getByRole('button', { name: /^Fortschritt, sortieren$/ }).click();
+  await expect(list.getByRole('columnheader', { name: /Fortschritt/ })).toHaveAttribute('aria-sort', 'ascending');
+  let values = await percents();
+  expect(values).toEqual([...values].sort((a, b) => a - b));
+  expect(values[0]).toBeLessThan(values.at(-1));
+  // The focus stays on the header button, so the keyboard can continue: Enter sorts descending.
+  await expect(list.getByRole('button', { name: /^Fortschritt, sortieren, aufsteigend$/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(list.getByRole('columnheader', { name: /Fortschritt/ })).toHaveAttribute('aria-sort', 'descending');
+  values = await percents();
+  expect(values).toEqual([...values].sort((a, b) => b - a));
+  await page.keyboard.press('Enter');
+  await expect(list.getByRole('columnheader', { name: /Fortschritt/ })).not.toHaveAttribute('aria-sort', /.+/);
+  expect(await firstIds()).toEqual(['NE4-001', 'NE4-002', 'NE4-003', 'NE4-004']);
+
+  // Another column, by text; the sorted state is visible as an arrow and the chosen object stays chosen.
+  await list.getByRole('button', { name: /^Objekt-ID, sortieren$/ }).click();
+  await list.getByRole('button', { name: /^Objekt-ID, sortieren, aufsteigend$/ }).click();
+  expect((await firstIds())[0]).toBe('NE4-050');
+  await expect(list.getByRole('columnheader', { name: /Objekt-ID/ })).toHaveAttribute('aria-sort', 'descending');
+  expect(await list.getByRole('button', { name: /^Objekt-ID, sortieren, absteigend$/ }).evaluate((e) => getComputedStyle(e, '::after').content)).toContain('\u25BC');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+const readValue = (page, name, id) => page.evaluate(async ([n, objectId]) => {
+  const projects = (await window.pt.overview()).projects;
+  const { data } = await window.pt.open(projects[0].uuid);
+  return data.rows.find((r) => r[0] === objectId)[data.headers.indexOf(n)];
+}, [name, id]);
+const paste = (cell, text) => cell.evaluate((el, value) => {
+  const dt = new DataTransfer();
+  dt.setData('text', value);
+  el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+}, text);
+
+test('Tabelle: Zellen bearbeiten, Eingabetaste, Strg+D, Block einfügen mit Regelprüfung, Mehrfach setzen', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await button(page, 'Tabelle').click();
+  await expect(button(page, 'Tabelle')).toHaveAttribute('aria-pressed', 'true');
+  const list = page.getByRole('region', { name: 'Objektliste' });
+  await expect(list.locator('.cell').first()).toBeVisible();
+
+  // A list cell saves when it is left, and the rules apply as in the form.
+  await page.getByLabel('Begehung für NE4-009').selectOption('In Bearbeitung');
+  await expect(page.locator('#status')).toContainText('Gespeichert');
+  expect(await readValue(page, 'Begehung', 'NE4-009')).toBe('In Bearbeitung');
+
+  // Enter saves and moves down; Ctrl+D fills from above.
+  const team = (id) => page.getByLabel('Teamzuordnung für ' + id);
+  await team('NE4-001').fill('Team 07');
+  await team('NE4-001').press('Enter');
+  await expect(team('NE4-002')).toBeFocused();
+  await expect.poll(() => readValue(page, 'Teamzuordnung', 'NE4-001')).toBe('Team 07');
+  await team('NE4-002').press('Control+d');
+  await expect.poll(() => readValue(page, 'Teamzuordnung', 'NE4-002')).toBe('Team 07');
+  await expect(team('NE4-002')).toHaveValue('Team 07');
+
+  // A block from a spreadsheet fills cells down; a rule violation is reported and nothing wrong is saved.
+  await paste(team('NE4-004'), 'Team 11\nTeam 12\n');
+  await expect(page.locator('#status')).toContainText('2 Werte eingefügt');
+  expect(await readValue(page, 'Teamzuordnung', 'NE4-005')).toBe('Team 12');
+  await paste(page.getByLabel('Montage für NE4-009'), 'Erledigt\tIrgendwas\n');
+  await expect(page.locator('#alert')).toContainText('Nicht eingefügt');
+  await expect(page.locator('#alert')).toContainText('NE4-009');
+  expect(await readValue(page, 'Montage', 'NE4-009')).toBe('Offen');
+
+  // One value for the selection: each object is checked on its own.
+  await page.getByLabel('NE4-001 zum Delegieren auswählen').check();
+  await page.getByLabel('NE4-009 zum Delegieren auswählen').check();
+  await button(page, 'Wert für Auswahl setzen (2) …').click();
+  await page.getByLabel('Feld für alle ausgewählten Objekte').selectOption({ label: 'Montage' });
+  await page.getByLabel('Neuer Wert').selectOption('Erledigt');
+  await button(page, 'Für alle setzen').click();
+  await expect(page.locator('#status')).toContainText('1 von 2 gesetzt');
+  await expect(page.locator('#alert')).toContainText('NE4-009');
+  await button(page, 'Wert für Auswahl setzen (2) …').click();
+  await page.getByLabel('Feld für alle ausgewählten Objekte').selectOption({ label: 'Teamzuordnung' });
+  await page.getByLabel('Neuer Wert').fill('Team 09');
+  await button(page, 'Für alle setzen').click();
+  await expect(page.locator('#status')).toContainText('2 von 2 gesetzt');
+  expect(await readValue(page, 'Teamzuordnung', 'NE4-009')).toBe('Team 09');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Eingabelayout legt Standardansicht und Tabellenspalten fest; eigene Wahl und Rücksetzen', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo A anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await nav(page, 'Eingabelayout');
+  await page.getByLabel('Standardansicht beim Öffnen von Objekten').selectOption('table');
+  await expect(page.locator('#status')).toContainText('Tabellenlayout gespeichert');
+  await page.getByLabel('Planung in der Tabelle anzeigen').uncheck();
+  await expect(page.getByLabel('Planung in der Tabelle anzeigen')).not.toBeChecked();
+  await page.getByLabel('Abnahme Spalte nach links').click();
+  await expect(page.getByRole('region', { name: 'Tabellenspalten' }).getByRole('row').nth(2)).toContainText('Abnahme');
+
+  await nav(page, 'Objekte');
+  await expect(button(page, 'Tabelle')).toHaveAttribute('aria-pressed', 'true');
+  const list = page.getByRole('region', { name: 'Objektliste' });
+  await expect(list.getByRole('columnheader')).toHaveText(['Wahl', 'Objekt-ID', 'Name', 'Begehung', 'Abnahme', 'Montage', 'Fortschritt', 'Status']);
+  // The user's own choice wins and is remembered; the default can be restored.
+  await button(page, 'Formular').click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Demo A – Einstieg öffnen' }).click();
+  await expect(button(page, 'Formular')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: 'Objektliste' }).locator('.cell')).toHaveCount(0);
+  await button(page, 'Tabelle').click();
+  await page.getByText('Filter und Spalten').click();
+  await page.getByLabel('Spalte Planung anzeigen').check();
+  await expect(page.getByRole('region', { name: 'Objektliste' }).getByRole('columnheader')).toContainText(['Planung']);
+  await button(page, 'Standardspalten').click();
+  await expect(page.getByRole('region', { name: 'Objektliste' }).getByRole('columnheader')).toHaveText(['Wahl', 'Objekt-ID', 'Name', 'Begehung', 'Abnahme', 'Montage', 'Fortschritt', 'Status']);
+  await nav(page, 'Eingabelayout');
+  await button(page, 'Tabellenlayout zurücksetzen').click();
+  await expect(page.locator('#status')).toContainText('Tabellenlayout gespeichert');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Tabelle: axe und 200 % Zoom ohne Verstöße', async () => {
+  const { app, page } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await button(page, 'Tabelle').click();
+  const result = await new AxeBuilder({ page }).setLegacyMode(true).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(result.violations.map((v) => v.id + ' ' + v.nodes[0].target)).toEqual([]);
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setContentSize(1280, 800); w.webContents.setZoomFactor(2); });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  await app.close();
+});
+
+test('Karten: Inhalt, Schnellaktion mit Regelprüfung, Sortieren, Auswahl und Details', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await button(page, 'Karten').click();
+  await expect(button(page, 'Karten')).toHaveAttribute('aria-pressed', 'true');
+  const cards = page.getByRole('region', { name: 'Objektliste' });
+  await expect(cards.getByRole('article')).toHaveCount(50);
+  const card = (id) => page.getByRole('article', { name: 'Objekt ' + id });
+
+  // A card shows state, three fields and the next step; the quick action follows the rules.
+  await expect(card('NE4-004')).toContainText('Lindenstraße');
+  await expect(card('NE4-004')).toContainText('Nächster Schritt: Montage – gesperrt');
+  await expect(card('NE4-004')).toContainText('Teamzuordnung muss ausgefüllt sein');
+  await expect(card('NE4-004').getByRole('button', { name: /Montage/ })).toHaveCount(0);
+  await expect(card('NE4-009')).toContainText('Nächster Schritt: GEE');
+  // NE4-008: the next step is the planning, which can be started.
+  await expect(card('NE4-008')).toContainText('Nächster Schritt: Planung');
+  await card('NE4-008').getByRole('button', { name: 'Planung beginnen' }).click();
+  await expect(page.locator('#status')).toContainText('Gespeichert');
+  await expect(card('NE4-008')).toContainText('Planung – in Arbeit');
+  await expect(card('NE4-008').getByRole('button', { name: 'Planung erledigt setzen' })).toBeVisible();
+  const planung = await page.evaluate(async () => { const id = (await window.pt.overview()).projects[0].uuid; const { data } = await window.pt.open(id); return data.rows[7][data.headers.indexOf('Planung')]; });
+  expect(planung).toBe('In Bearbeitung');
+
+  // Sorting, selection for delegation and the details of an object.
+  await page.getByLabel('Sortieren nach').selectOption({ label: 'Fortschritt' });
+  const firstCard = () => cards.getByRole('article').first().getAttribute('aria-label');
+  const ascending = await firstCard();
+  await page.getByRole('button', { name: /Sortierrichtung/ }).click();
+  expect(await firstCard()).not.toBe(ascending);
+  await page.getByLabel('NE4-004 zum Delegieren auswählen').check();
+  await expect(button(page, 'Ausgewählte delegieren (1) …')).toBeEnabled();
+  await card('NE4-004').getByRole('button', { name: 'Details zu NE4-004 öffnen' }).click();
+  await expect(page.getByRole('region', { name: 'Objektdetails' })).toContainText('Objekt-ID: NE4-004');
+
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Kartenansicht erscheint bei schmalem Fenster von selbst; eigene Wahl und Eingabelayout haben Vorrang', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo A anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await expect(button(page, 'Formular')).toHaveAttribute('aria-pressed', 'true');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(640, 900));
+  await expect(button(page, 'Karten')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: 'Objektliste' }).getByRole('article')).toHaveCount(10);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  // The user's own choice wins over the window size.
+  await button(page, 'Tabelle').click();
+  await expect(page.getByRole('region', { name: 'Objektliste' }).getByRole('article')).toHaveCount(0);
+  await button(page, 'Karten').click();
+  // The input layout: which fields stand on the card, and no automatic switch.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1200, 900));
+  await nav(page, 'Eingabelayout');
+  await page.getByLabel('Abnahme auf der Karte anzeigen').check();
+  await expect(page.locator('#status')).toContainText('Tabellenlayout gespeichert');
+  await page.getByLabel('Bei schmalem Fenster automatisch Karten verwenden').uncheck();
+  await expect(page.getByLabel('Bei schmalem Fenster automatisch Karten verwenden')).not.toBeChecked();
+  await nav(page, 'Objekte');
+  await expect(page.getByRole('article', { name: 'Objekt A-001' }).locator('.facts')).toContainText('Abnahme');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Objektliste lässt sich einklappen wie die Eingabegruppen und bleibt eingeklappt', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const box = page.locator('#list-box');
+  const summary = box.locator('> summary');
+  await expect(summary).toContainText('Objektliste (50 von 50)');
+  await expect(page.getByRole('region', { name: 'Objektliste' })).toBeVisible();
+  await summary.click();
+  await expect(page.getByRole('region', { name: 'Objektliste' })).toBeHidden();
+  // Filtering keeps working and the summary tells the number, even folded.
+  await page.getByLabel('Objekt suchen').fill('NE4-004');
+  await expect(summary).toContainText('Objektliste (1 von 50)');
+  // The state survives a change of view.
+  await nav(page, 'Dashboard');
+  await nav(page, 'Objekte');
+  await expect(page.getByRole('region', { name: 'Objektliste' })).toBeHidden();
+  await summary.press('Enter');
+  await expect(page.getByRole('region', { name: 'Objektliste' })).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Details: Feldliste getrennt von der Listenansicht; Prozessverlauf bleibt sichtbar und klappt zur Kurzleiste ein', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo D anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const details = page.getByRole('region', { name: 'Objektdetails' });
+  // The details have their own view: the list view does not change it, and the other way round.
+  await expect(details.getByRole('button', { name: 'Gruppen', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Tabelle').click();
+  await expect(details.getByRole('button', { name: 'Gruppen', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Formular').click();
+  await details.getByRole('button', { name: 'Feldliste', exact: true }).click();
+  await expect(details.getByRole('button', { name: 'Feldliste', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(page, 'Formular')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: 'Objektliste' }).locator('.cell')).toHaveCount(0);
+
+  // All fields of the object as rows; a value is saved through the same rules path.
+  const fields = details.getByRole('region', { name: 'Felder des Objekts' });
+  await expect(fields.getByRole('row').nth(1)).toContainText('Objekt & Standort');
+  await fields.getByLabel('Team-Nr. für NE4-001').fill('Team 08');
+  await fields.getByLabel('Team-Nr. für NE4-001').press('Enter');
+  await expect(page.locator('#status')).toContainText('Gespeichert');
+  await expect(fields.getByLabel('Team-Nr. für NE4-001')).toHaveValue('Team 08');
+  // Enter moved on to the next row: the value is saved and the focus is kept in the list of fields.
+  await expect(fields.locator('.cell:focus')).toHaveCount(1);
+
+  // The process stays in view while scrolling: pinned to the top of the window.
+  const diagram = details.locator('.flowpin');
+  await expect(diagram.locator('.node')).toHaveCount(13);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect.poll(() => diagram.evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBeLessThanOrEqual(2);
+  await expect(diagram.locator('.flow')).toBeVisible();
+  // Folded, a strip of all steps stays; a click jumps to the field.
+  await diagram.locator('summary').click();
+  await expect(diagram.locator('.flow')).toBeHidden();
+  const strip = diagram.locator('.flowstrip');
+  await expect(strip.getByRole('button')).toHaveCount(13);
+  await expect(strip).toContainText('Rechnung erstellt');
+  expect(await diagram.evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBeLessThanOrEqual(2);
+  await strip.getByRole('button', { name: /^Montagetermin/ }).click();
+  await expect(fields.getByLabel('Montagetermin für NE4-001')).toBeFocused();
+  // Unfold again; both views are remembered.
+  await diagram.locator('summary').click();
+  await expect(diagram.locator('.flow')).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Eingabelayout: Standardansicht der Details; eigene Wahl hat Vorrang', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo A anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await nav(page, 'Eingabelayout');
+  await page.getByLabel('Standardansicht der Details').selectOption('list');
+  await expect(page.locator('#status')).toContainText('Tabellenlayout gespeichert');
+  await nav(page, 'Objekte');
+  const details = page.getByRole('region', { name: 'Objektdetails' });
+  await expect(details.getByRole('button', { name: 'Feldliste', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await details.getByRole('button', { name: 'Gruppen', exact: true }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Demo A – Einstieg öffnen' }).click();
+  await expect(page.getByRole('region', { name: 'Objektdetails' }).getByRole('button', { name: 'Gruppen', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Details: axe mit Feldliste und eingeklapptem Prozessverlauf, hell und dunkel', async () => {
+  const { app, page } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const details = page.getByRole('region', { name: 'Objektdetails' });
+  await details.getByRole('button', { name: 'Feldliste', exact: true }).click();
+  await details.locator('.flowpin summary').click();
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    const result = await new AxeBuilder({ page }).setLegacyMode(true).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(result.violations.map((v) => theme + ': ' + v.id + ' ' + v.nodes[0].target)).toEqual([]);
+  }
+  await app.close();
+});

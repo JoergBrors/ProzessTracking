@@ -1,0 +1,118 @@
+# Soll-Ist-Matrix zu Issue #3
+Stand 06.12.2026, Version 0.9.0-rc.6. Nachweise: [Testbericht](test-report.md).
+
+**T** implementiert und getestet · **U** implementiert, noch nicht (vollständig) getestet ·
+**X** in der vorhandenen Umgebung technisch nicht möglich · **F** braucht Freigabe oder Aktion des Eigentümers ·
+**N** nicht implementiert
+
+## Architektur und Daten
+| Anforderung | Stand | Nachweis / Lücke |
+|---|---|---|
+| Browser-Version unverändert als Referenz; eigener Branch, PR, kein Merge | T | `index.html`, `tests/regression`, PR #4 |
+| Electron, TypeScript, SQLite, ADR mit Alternativen | T | ADR 0011, 0012 |
+| Renderer ohne Node, contextIsolation, Sandbox, CSP, enge IPC, keine CDN/Telemetrie | T | End-to-End |
+| Trennung UI, Logik, Import/Export, Repository, Sicherung | T | `src/` |
+| Lockfile, Lizenzprüfung | T | `npm run licenses` in der CI |
+| Reproduzierbare Builds | U | entpackte App zweimal identisch (74 Dateien, ein Rechner); Installer nicht verglichen |
+| SQLite im lokalen App-Datenverzeichnis, Transaktionen, Fremdschlüssel, Single-Instance | T | Windows: `%LOCALAPPDATA%`, Installationstest mit echtem Pfad |
+| Migrationen und Integritätsprüfung | T | Mechanik getestet; es gibt nur Schema 1 |
+| Übernahme früherer Datenverzeichnisse | T | gepackte App auf Windows x64 und ARM64 (CI) |
+| Autosave, Speicherstatus, Fehler sichtbar | T | |
+| Migration aus JSON-Backup ohne Überschreiben | T | |
+
+## Funktionalität
+| Anforderung | Stand | Nachweis / Lücke |
+|---|---|---|
+| Projekte anlegen bis löschen, Übersicht, UUIDs, Isolation | T | |
+| Freie Spalten, Blatt/Kopf/Unterkopf/Datenzeile, ID und Prozessspalten | T | synthetische Arbeitsmappen |
+| Werttypen, Pflicht, Vorgänger, Gates, Fristen, Zyklen, Filter | T | Testdaten wie PoC |
+| Eingabelayout und Anzeigenamen unabhängig von Excel | T | |
+| Excel-Roundtrip, Grenzen dokumentiert, kein stiller Verlust | T | in Microsoft Excel für macOS geöffnet (RC1) |
+| Komplexe reale Arbeitsmappen | F | anonymisierte Datei nötig |
+| NE4-Demo, synthetische Tests | T | |
+
+## Sicherung und Austausch
+| Anforderung | Stand | Nachweis / Lücke |
+|---|---|---|
+| `.xlsx` und `.ptdb` aus derselben Revision, Vollbackup | T | |
+| `.ptdb` mit Schema, Projekt-ID, Herkunft, Revision, App-Version; ältere Dateien lesbar | T | |
+| Entprellt ≤ 60 s, Projektwechsel, Beenden, Tagesstand | T | |
+| Abschlussicherung beim Windows-Abmelden | U | Handler getestet; echtes Abmelden nicht |
+| Online-Backup, temporäre Dateien, Prüfung, atomar, Manifest | T | |
+| Vorherigen Satz bei Fehler behalten (auch Zielordner) | T | Abbruch je Schritt, auch während der Wiederherstellung |
+| Rotation heute + 4 Tage, nur eigene unveränderte Dateien, letzte gültige bleibt | T | |
+| Aufbewahrung archivierter und gelöschter Projekte, Reserve, endgültiges Löschen | T | ADR 0013, `rc4.test.mjs` |
+| Frühere Sicherungsordner wiederherstellbar, nur lesend | T | |
+| Voller Datenträger | T | echtes volles virtuelles Laufwerk (Windows x64, macOS arm64) |
+| Gesperrte Dateien und Ordner, fehlende Rechte | T | nachgestellt (PowerShell, `icacls`, `chmod`), nicht mit Excel |
+| OneDrive: Ordner, stabile Namen auch nach Umbenennen, Wiederholung, keine Sync-Behauptung | U | ohne OneDrive-Client getestet |
+| OneDrive-Versionshistorie, Offline, Konflikte | F | OneDrive-Konto nötig |
+| Wiederherstellung: Vorschau, Prüfung, Kopie oder Ersatz; wiederholbar | T | |
+| Fremde `.ptdb` sicher prüfen | T | |
+| Projekt teilen mit Datenschutzhinweis | T | |
+
+## Bedienung und Barrierefreiheit
+| Anforderung | Stand | Nachweis / Lücke |
+|---|---|---|
+| Sieben Bereiche, Suche, Filter, Dark/Light, Schriftgröße | T | |
+| Gleiche Gestaltung, visuelle Vergleichstests | T | macOS arm64 und Windows x64 |
+| Tastatur: Erreichbarkeit, Fokus, Umordnen, Kürzel | T | Tab durch alle Ansichten; vollständige Bedienabläufe nicht |
+| Labels, Ansagen, Fehler an Feldern | U | Ansagen nie mit Screenreader gehört |
+| axe, 200 % Zoom, Anzeigeskalierung 150/200 % | T | |
+| Windows-Kontrastdesign | U | nur Chromium-Emulation |
+| Mehrere Monitore | X | kein Testsystem; Fensterposition wird nicht gespeichert |
+| VoiceOver, Narrator/NVDA, WCAG 2.2 AA | F | manuelle Prüfung; **keine Konformität behauptet** |
+
+## Hilfe, Demos, Delegation (Erweiterung von Issue #3)
+| Anforderung | Stand | Nachweis / Lücke |
+|---|---|---|
+| Bereich „Hilfe & Anleitung“, offline, durchsuchbar, F1 und Menü, hell/dunkel | T | |
+| Kapitel mit Zweck, Voraussetzungen, Schritten, Bildern, Beispiel, Ergebnis, Fehlern | T | Vollständigkeit der Struktur; fachliche Prüfung durch Anwender F |
+| Bilder aus der laufenden App, nummeriert, mit Alternativtext, reproduzierbar | T | `npm run help:screenshots` |
+| Erklärzeichen mit Maus und Tastatur, „Mehr erfahren“ | T | |
+| Geführte Einführung in neun Schritten, überspringbar, verändert nichts Produktives | T | |
+| Demoprojekte A, B, C, D (Praxisprojekt, ca. 300 WE), zurücksetzbar, Excel-Dateien | T | D nach der Prozessvorlage des Eigentümers, Daten erfunden |
+| Abhängigkeiten sichtbar (Diagramm, Tabelle, Verlauf je Objekt) | T | `graph.test.mjs`, End-to-End |
+| Schritt im Verlauf anklicken: Fehlendes sehen, zum Feld springen, Schritt beginnen | T | End-to-End, auch per Tastatur |
+| Sichtbare Zeilen der Objektliste frei einstellbar, passt sich Schriftgröße und Zoom an | T | End-to-End; bleibt nach Neustart erhalten |
+| Objektliste filtern (Felder, Schrittstände) und Spalten wählen | T | `filter.test.mjs`, End-to-End |
+| Kartenansicht für kleine Bildschirme mit Schnellaktion für den nächsten Schritt, Felder im Eingabelayout, automatische Umschaltung | T | End-to-End, `entry.test.mjs` |
+| Details getrennt von der Objektliste (Gruppen / Feldliste, Standard im Eingabelayout); Prozessverlauf bleibt sichtbar und klappt zur Kurzleiste ein | T | End-to-End (inkl. axe), `entry.test.mjs` |
+| Store-Fassung (MSIX): Sicherung standardmäßig außerhalb des App-Pakets, Hinweis auf Datenverlust bei Deinstallation, bis ein Ordner außerhalb gewählt ist | T | `store.test.mjs`, End-to-End (nur simuliert mit `PT_STORE=1`, echte MSIX nicht geprüft) |
+| Store-Preflight per REST: Zustand proceed/blocked/decide/failed, Version höher, Manual, Warnungen vs. Fehler; erneutes Deployment mit Commit- und SHA-256-Prüfung | T | `store-state.test.mjs` (Regeln und Workflow-Struktur; echter Store-Lauf steht aus) |
+| Tabelleneingabe wie in Excel (Zellen, Tastatur, Einfügen von Blöcken, Regelprüfung je Zelle) | T | End-to-End, `entry.test.mjs` |
+| Wert für mehrere Objekte setzen, je Objekt geprüft | T | End-to-End |
+| Standardansicht und Tabellenspalten im Eingabelayout festlegen | T | End-to-End; bleibt bei Sicherung, Kopie, Weitergabe |
+| Objektliste per Spaltenüberschrift sortieren | T | `filter.test.mjs`, End-to-End, auch per Tastatur (`aria-sort`) |
+| Lange Objektlisten: ID in einer Zeile, Nachladen, Suche mit Sprung | T | 250 Objekte im End-to-End-Test |
+| Handbuch PDF, HTML, Schnellstart, FAQ aus einer Quelle | U | erzeugt; PDF-Layout nicht angesehen |
+| Eigene Erklärungen je Projekt | T | |
+| Delegation als geschützte Excel-Datei mit Deckblatt und Beispiel | T | mit Excel 16 unter Windows geprüft |
+| Rückimport mit Vorschau, Konflikten und Regelprüfung | T | |
+
+## mac-snip, Build, Release
+| Anforderung | Stand | Nachweis / Lücke |
+|---|---|---|
+| doctor, signing-check, Fingerprint, Hardened Runtime, Debug-Identität, build.noindex | T | auf dem Entwicklungs-Mac (RC1) |
+| Notarisierung, Stapling, Verifikation | F | für RC1 erfolgt; **für RC3 braucht es den Mac** |
+| Geschützte Umgebung `release-signing` | F | vorhanden; Secrets fehlen |
+| Tag-basierte Releases | F | geprüft und korrigiert, nie ausgeführt (Merge, Secrets) |
+| Homebrew-Konzept | U | `generate-cask.sh` vorhanden; keine Änderung am Tap ohne Freigabe |
+| macOS arm64/x64 App und DMG | T | unsigniert in der CI; x64 nicht gestartet |
+| Windows x64 und ARM64 Installer | T | Installation, Upgrade, Deinstallation, Neuinstallation (CI) |
+| Windows-Signierung prüfen und melden | T | Installer sind unsigniert und so gekennzeichnet |
+| Windows-Signierschritt und Zertifikat | N | zurückgestellt |
+| Native Runner, Tests, Artefakte, SHA256, Release-Dokumentation | T | |
+| Intune, FSLogix, AVD, Roaming | X | keine Testumgebung; [Hinweise](windows-deployment.md) |
+
+## Abnahmepunkte des Issues
+| Punkt | Stand |
+|---|---|
+| Zwei Projekte, Neustart, Isolation | T |
+| JSON-Migration und Excel-Roundtrip | T |
+| Regeln wie im PoC | T (Testfälle in `tests/fixtures`) |
+| Sicherung unter Fehlerbedingungen | T bis auf Offline-OneDrive (F) |
+| `.ptdb` auf anderem Betriebssystem; defekt/neuer abgelehnt | T |
+| Tastatur, Kontrast, Zoom, Screenreader, visuell | Screenreader F, sonst T |
+| Installations-, Start-, Upgrade-Tests, Signaturstatus | T (unsigniert) |
+| Dokumentation | T |

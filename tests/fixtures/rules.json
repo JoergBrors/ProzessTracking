@@ -1,0 +1,51 @@
+{
+  "today": "2026-12-03",
+  "project": {
+    "version": 1,
+    "headers": ["ID", "Team-Nr.", "Montagetermin", "Montage", "GEE", "Menge", "Start", "Ende", "Abnahme"],
+    "id": 0,
+    "label": 0,
+    "steps": [
+      { "col": 1, "kind": "text", "required": false, "deps": [] },
+      { "col": 2, "kind": "date", "required": true, "deps": [], "gates": [{ "source": 1, "op": "filled", "whenDate": 2, "days": 2 }] },
+      { "col": 3, "kind": "status", "required": true, "deps": [], "gates": [{ "source": 1, "op": "filled", "whenDate": null }, { "source": 4, "op": "equals", "expected": "ja", "whenDate": null }] },
+      { "col": 4, "kind": "approval", "required": true, "deps": [] },
+      { "col": 8, "kind": "status", "required": false, "deps": [3], "gates": [{ "source": 5, "op": "positive", "whenDate": null }, { "source": 6, "op": "dateOrder", "compare": 7, "whenDate": null }] }
+    ],
+    "rows": [["A", "", "", "Offen", "Nein", "", "", "", "Offen"]]
+  },
+  "canChange": [
+    { "name": "Termin ohne Team, 3 Tage vorher", "set": {}, "col": 2, "value": "2026-12-06", "expected": true },
+    { "name": "Termin ohne Team, genau 2 Tage vorher", "set": {}, "col": 2, "value": "2026-12-05", "expected": false },
+    { "name": "Termin ohne Team, überfällig", "set": {}, "col": 2, "value": "2026-11-01", "expected": false },
+    { "name": "Termin mit Team", "set": { "1": "Team 07" }, "col": 2, "value": "2026-12-05", "expected": true },
+    { "name": "Montage ohne Team", "set": { "4": "Ja" }, "col": 3, "value": "In Bearbeitung", "expected": false },
+    { "name": "Montage ohne Freigabe", "set": { "1": "Team 07" }, "col": 3, "value": "Erledigt", "expected": false },
+    { "name": "Montage mit Team und Freigabe", "set": { "1": "Team 07", "4": "Ja" }, "col": 3, "value": "In Bearbeitung", "expected": true },
+    { "name": "Pflichtschritt nicht überspringbar", "set": {}, "col": 3, "value": "Nicht erforderlich", "expected": false },
+    { "name": "Abnahme ohne Vorgänger", "set": { "5": "1", "6": "2026-01-01", "7": "2026-01-02" }, "col": 8, "value": "Erledigt", "expected": false },
+    { "name": "Abnahme mit allen Voraussetzungen", "set": { "1": "T", "3": "Erledigt", "4": "Ja", "5": "1,5", "6": "2026-01-01", "7": "2026-01-01" }, "col": 8, "value": "Erledigt", "expected": true },
+    { "name": "Abnahme mit Menge 0", "set": { "1": "T", "3": "Erledigt", "4": "Ja", "5": "0", "6": "2026-01-01", "7": "2026-01-02" }, "col": 8, "value": "Erledigt", "expected": false },
+    { "name": "Abnahme mit falscher Datumsreihenfolge", "set": { "1": "T", "3": "Erledigt", "4": "Ja", "5": "1", "6": "2026-01-03", "7": "2026-01-02" }, "col": 8, "value": "Erledigt", "expected": false },
+    { "name": "Optionaler Schritt darf entfallen", "set": {}, "col": 8, "value": "Nicht erforderlich", "expected": true }
+  ],
+  "violations": [
+    { "name": "Frist noch nicht erreicht", "today": "2026-12-03", "set": { "2": "2026-12-06" }, "expected": [] },
+    { "name": "Frist durch Zeitablauf erreicht", "today": "2026-12-04", "set": { "2": "2026-12-06" }, "expected": ["2:gate:0"] },
+    { "name": "Ungültiger Datumswert", "today": "2026-12-03", "set": { "2": "31.02.2026" }, "expected": ["2:wert"] },
+    { "name": "Freigabe Nein gilt nicht als begonnen", "today": "2026-12-03", "set": {}, "expected": [] }
+  ],
+  "metrics": [
+    { "name": "Offenes Gate, aber ein anderer Pflichtschritt ausführbar", "set": { "1": "T", "2": "2027-01-01" }, "expected": { "progress": 33, "status": "In Bearbeitung" } },
+    { "name": "Blockiert durch Regelverletzung", "set": { "2": "31.02.2026" }, "expected": { "progress": 0, "status": "Blockiert" } },
+    { "name": "Blockiert, weil alle offenen Pflichtschritte gesperrt sind", "set": { "2": "2027-01-01", "4": "Ja" }, "expected": { "progress": 67, "status": "Blockiert" } },
+    { "name": "Alle Pflichtschritte erfüllt", "set": { "1": "T", "2": "2027-01-01", "3": "Erledigt", "4": "Ja" }, "expected": { "progress": 100, "status": "Abgeschlossen" } }
+  ],
+  "invalid": [
+    { "name": "Zyklus über Vorgänger", "patch": { "steps.2.deps": [8] }, "error": "Zyklische Prozessabhängigkeit" },
+    { "name": "Zyklus über unbedingtes Erledigt-Gate", "patch": { "steps.2.gates": [{ "source": 8, "op": "done", "whenDate": null }] }, "error": "Zyklische Prozessabhängigkeit" },
+    { "name": "Doppelte ID", "patch": { "rows.1": ["A", "", "", "Offen", "", "", "", "", "Offen"] }, "error": "Objekt-ID fehlt oder ist doppelt" },
+    { "name": "Frist außerhalb 0..3650", "patch": { "steps.1.gates.0.days": 3651 }, "error": "Frist muss zwischen" },
+    { "name": "Unbekannte Projektversion", "patch": { "version": 2 }, "error": "Ungültiges Projektformat" }
+  ]
+}

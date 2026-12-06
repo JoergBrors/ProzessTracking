@@ -1,0 +1,104 @@
+# Microsoft Store: test, package (MSIX), check texts and identity, and - only after the owner's approval - talk to the Store.
+# - Only a pushed tag v* starts it (or a manual start): no run on branches or pull requests.
+# - Tag v*: additionally the job "store" in the environment "microsoft-store-production" (required reviewer, tags v* only).
+#   (reusable workflow store-submit.yml) It runs the read-only preflight and prepares the submission. It uploads and submits ONLY if the repository
+#   variable STORE_PUBLISH_ENABLED is "true". Releasing after certification stays a manual step in the Partner Center.
+# Apple signing and the macOS release live in release.yml and are not touched here. See docs/store-release.md.
+name: Microsoft Store
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: store
+  cancel-in-progress: false
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-2025, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      STORE_PACKAGE_NAME: ${{ vars.STORE_PACKAGE_NAME }}
+      STORE_PACKAGE_PUBLISHER: ${{ vars.STORE_PACKAGE_PUBLISHER }}
+      STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - name: Tag matches the package version
+        shell: bash
+        run: '[ "$GITHUB_REF_TYPE" != tag ] || [ "v$(node -p "require(''./package.json'').version")" = "$GITHUB_REF_NAME" ]'
+      - name: Identity variables are set
+        shell: bash
+        run: |
+          for v in STORE_PACKAGE_NAME STORE_PACKAGE_PUBLISHER STORE_PUBLISHER_DISPLAY_NAME; do
+            [ -n "${!v}" ] || { echo "::error::Repository variable $v is missing"; exit 1; }
+          done
+      - run: npm ci
+      - run: npm run licenses
+      - run: npx playwright install chromium
+      - run: npm test
+      - name: Package (MSIX, identity from the repository variables)
+        shell: bash
+        run: |
+          npx electron-builder --win appx --${{ matrix.arch }} --config electron-builder.store.yml --publish never \
+            "-c.appx.identityName=$STORE_PACKAGE_NAME" "-c.appx.publisher=$STORE_PACKAGE_PUBLISHER" "-c.appx.publisherDisplayName=$STORE_PUBLISHER_DISPLAY_NAME"
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Texts and package identity
+        shell: bash
+        run: node scripts/store/check-metadata.mjs --package "$(ls build.noindex/store/*.appx | head -1)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: store-package-${{ matrix.arch }}
+          path: build.noindex/store/*.appx
+          if-no-files-found: error
+
+  bundle:
+    needs: package
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: store-package-*
+          path: packages
+          merge-multiple: true
+      - name: One upload package for both architectures
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          mkdir -p upload
+          node scripts/store/make-upload.mjs "upload/ProzessTracking-$version.msixupload" packages/*.appx
+          # Commit, Store version and SHA-256 of the upload: a later deployment proves it ships exactly this.
+          node scripts/store/manifest.mjs create upload "$GITHUB_SHA" "$(node --input-type=module -e "import {storeVersionOf} from './scripts/store/state.mjs';console.log(storeVersionOf('$version'))")"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: store-upload
+          path: |
+            upload/*.msixupload
+            upload/manifest.json
+          if-no-files-found: error
+
+  store:
+    needs: bundle
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/store-submit.yml
+    with:
+      run_id: ${{ github.run_id }}
+      expected_sha: ${{ github.sha }}
+    secrets: inherit
