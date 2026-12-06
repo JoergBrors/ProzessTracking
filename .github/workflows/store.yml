@@ -1,7 +1,7 @@
 # Microsoft Store: test, package (MSIX), check texts and identity, and - only after the owner's approval - talk to the Store.
 # - Pull request / manual: tests, packages, text and identity checks. No secrets, no contact with the Store.
 # - Tag v*: additionally the job "store" in the environment "microsoft-store-production" (required reviewer, tags v* only).
-#   It checks the API connection read-only and prepares the submission. It uploads and submits ONLY if the repository
+#   (reusable workflow store-submit.yml) It runs the read-only preflight and prepares the submission. It uploads and submits ONLY if the repository
 #   variable STORE_PUBLISH_ENABLED is "true". Releasing after certification stays a manual step in the Partner Center.
 # Apple signing and the macOS release live in release.yml and are not touched here. See docs/store-release.md.
 name: Microsoft Store
@@ -85,89 +85,21 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           mkdir -p upload
           node scripts/store/make-upload.mjs "upload/ProzessTracking-$version.msixupload" packages/*.appx
+          # Commit, Store version and SHA-256 of the upload: a later deployment proves it ships exactly this.
+          node scripts/store/manifest.mjs create upload "$GITHUB_SHA" "$(node --input-type=module -e "import {storeVersionOf} from './scripts/store/state.mjs';console.log(storeVersionOf('$version'))")"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: store-upload
-          path: upload/*.msixupload
+          path: |
+            upload/*.msixupload
+            upload/manifest.json
           if-no-files-found: error
 
   store:
     needs: bundle
-    if: startsWith(github.ref, 'refs/tags/v') && github.actor == github.repository_owner
-    runs-on: windows-2025
-    environment: microsoft-store-production
-    timeout-minutes: 30
-    env:
-      STORE_PRODUCT_ID: ${{ vars.STORE_PRODUCT_ID }}
-      PUBLISH_ENABLED: ${{ vars.STORE_PUBLISH_ENABLED }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: store-upload
-          path: upload
-      - uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
-        with:
-          version: v0.4.4
-      - name: Connect to the Store API (read-only)
-        shell: bash
-        env:
-          TENANT: ${{ secrets.AZURE_AD_TENANT_ID }}
-          CLIENT: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
-          CLIENT_SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
-          SELLER: ${{ secrets.SELLER_ID }}
-        run: |
-          [ -n "$STORE_PRODUCT_ID" ] || { echo "::error::Repository variable STORE_PRODUCT_ID is missing"; exit 1; }
-          msstore reconfigure --tenantId "$TENANT" --sellerId "$SELLER" --clientId "$CLIENT" --clientSecret "$CLIENT_SECRET"
-          # reconfigure tests the credentials itself; nothing from the configuration is printed (tenant and seller stay out of the log).
-          echo "### Store API authentication: OK" >> "$GITHUB_STEP_SUMMARY"
-          # Is the product visible to this API user? Only the number of lines and the yes/no are reported.
-          msstore apps list > "$RUNNER_TEMP/apps.txt" || true
-          present=$(grep -c "$STORE_PRODUCT_ID" "$RUNNER_TEMP/apps.txt" || true)
-          echo "Apps list: $(grep -c . "$RUNNER_TEMP/apps.txt") lines, product $STORE_PRODUCT_ID listed: $([ "$present" -gt 0 ] && echo yes || echo no)" | tee -a "$GITHUB_STEP_SUMMARY"
-          [ "$present" -gt 0 ] || { echo "::error::The product is not visible to the API user. Check in the Partner Center: the Microsoft Entra application is added under Account settings > User management with a suitable role, and the product ID matches."; exit 1; }
-          msstore apps get "$STORE_PRODUCT_ID" > "$RUNNER_TEMP/app.txt"
-          msstore submission status "$STORE_PRODUCT_ID" > "$RUNNER_TEMP/status.txt"
-          msstore submission get "$STORE_PRODUCT_ID" > "$RUNNER_TEMP/submission.raw"
-          # The CLI may print a banner: keep the JSON object only.
-          node -e "const t=require('fs').readFileSync(process.env.RUNNER_TEMP+'/submission.raw','utf8');require('fs').writeFileSync(process.env.RUNNER_TEMP+'/submission.json',t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))"
-          {
-            echo "### Store API connection: OK (product found)"
-            echo "Product $STORE_PRODUCT_ID answered (apps get, submission status, submission get)."
-            echo '```'; head -c 2000 "$RUNNER_TEMP/status.txt"; echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Prepare the listing texts (de-de, en-us)
-        shell: bash
-        run: |
-          node scripts/store/check-metadata.mjs
-          node scripts/store/merge-metadata.mjs "$RUNNER_TEMP/submission.json" "$RUNNER_TEMP/submission.merged.json" | tee "$RUNNER_TEMP/merge.txt"
-          { echo "### Listing texts that would be set"; echo '```'; cat "$RUNNER_TEMP/merge.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Dry run - nothing is uploaded
-        if: env.PUBLISH_ENABLED != 'true'
-        shell: bash
-        run: |
-          echo "STORE_PUBLISH_ENABLED is not 'true': dry run, no package uploaded, no submission changed."
-          echo "### Dry run" >> "$GITHUB_STEP_SUMMARY"
-          echo "STORE_PUBLISH_ENABLED is not 'true'. Package $(ls upload) was built and checked; nothing was uploaded or submitted." >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the package and the texts, then submit for certification
-        if: env.PUBLISH_ENABLED == 'true'
-        shell: bash
-        run: |
-          # Order matters: publish creates a fresh draft (and drops pending metadata), so the texts come after it.
-          msstore publish upload -i "$(ls upload/*.msixupload | head -1)" -id "$STORE_PRODUCT_ID" --noCommit
-          msstore submission get "$STORE_PRODUCT_ID" > "$RUNNER_TEMP/draft.raw"
-          node -e "const t=require('fs').readFileSync(process.env.RUNNER_TEMP+'/draft.raw','utf8');require('fs').writeFileSync(process.env.RUNNER_TEMP+'/draft.json',t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))"
-          node scripts/store/merge-metadata.mjs "$RUNNER_TEMP/draft.json" "$RUNNER_TEMP/draft.merged.json"
-          msstore submission updateMetadata "$STORE_PRODUCT_ID" "$RUNNER_TEMP/draft.merged.json"
-          msstore submission publish "$STORE_PRODUCT_ID"
-          echo "### Submitted for certification" >> "$GITHUB_STEP_SUMMARY"
-          echo "Release after certification: as set in the Partner Center (keep 'Don't publish until I select Publish now')." >> "$GITHUB_STEP_SUMMARY"
-      - name: Remove the Store configuration
-        if: always()
-        shell: bash
-        run: msstore reconfigure --reset || true
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/store-submit.yml
+    with:
+      run_id: ${{ github.run_id }}
+      expected_sha: ${{ github.sha }}
+    secrets: inherit

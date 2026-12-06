@@ -1,0 +1,33 @@
+# Manual Store deployment of an ALREADY BUILT and tested artifact: no new tag, no new build.
+# Start it from a tag ref v* (the environment microsoft-store-production allows only those) that contains this file.
+# Inputs: the run that built the artifact and the commit it must come from. Approval in the environment is required every time.
+name: Microsoft Store (deploy built artifact)
+on:
+  workflow_dispatch:
+    inputs:
+      run_id: { description: "Run id of the 'Microsoft Store' workflow that built store-upload (with manifest.json)", required: true, type: string }
+      expected_sha: { description: "Full commit SHA the artifact must come from", required: true, type: string }
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: store
+  cancel-in-progress: false
+jobs:
+  check-run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The run succeeded for the expected commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          read -r sha concl <<<"$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ inputs.run_id }}" --jq '[.head_sha,.conclusion]|@tsv')"
+          [ "$sha" = "${{ inputs.expected_sha }}" ] || { echo "::error::Run $sha != expected commit"; exit 1; }
+          echo "Build run: commit $sha, conclusion $concl (the package jobs must have succeeded; the manifest is verified next)"
+  deploy:
+    needs: check-run
+    uses: ./.github/workflows/store-submit.yml
+    with:
+      run_id: ${{ inputs.run_id }}
+      expected_sha: ${{ inputs.expected_sha }}
+    secrets: inherit

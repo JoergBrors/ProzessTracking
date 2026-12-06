@@ -7,6 +7,8 @@ import { resolve } from 'node:path';
 
 /** Limits are deliberately tighter than the Partner Center's own, so that a text never fails at submission. */
 export const LIMITS = { title: 100, shortDescription: 200, description: 10000, feature: 200, features: 20, releaseNotes: 1500, keywords: 7, keyword: 30 };
+/** Markers of working notes that must never reach a public listing or release notes. */
+export const EDITORIAL = /\b(TODO|FIXME|TBD|XXX|lorem ipsum|Platzhalter|placeholder|hier einf(ü|ue)gen|insert here|Entwurf|DRAFT)\b|<[A-Z_ ]{3,}>|\[(…|\.\.\.|ersetzen|replace)[^\]]*\]/i;
 export const LANGUAGES = ['de-de', 'en-us'];
 
 export function checkMetadata(meta) {
@@ -26,6 +28,8 @@ export function checkMetadata(meta) {
     else for (const k of l.keywords) if (typeof k !== 'string' || !k.trim() || k.length > LIMITS.keyword) problems.push(`${lang}: ungültiges Schlüsselwort „${k}“`);
     // No e-mail addresses, paths or tokens in public texts.
     const all = JSON.stringify(l);
+    // No editorial working notes in public texts (placeholders, instructions to the author).
+    if (EDITORIAL.test(all)) problems.push(`${lang}: redaktionelle Arbeitsanweisung oder Platzhalter im Text`);
     if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(all) || /[A-Za-z]:\\\\/.test(all) || /https?:\/\/\S*(token|secret|key)=/i.test(all)) problems.push(`${lang}: persönliche oder geheime Angaben im Text`);
   }
   return problems;

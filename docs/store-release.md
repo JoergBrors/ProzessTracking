@@ -37,6 +37,14 @@ Der Job `store` ruft mit dem Store Developer CLI (`msstore` v0.4.4, Aktion `micr
 - Mögliche Ursachen (nicht geklärt): Die Microsoft-Entra-Anwendung ist im Partner Center unter Kontoeinstellungen > Benutzerverwaltung nicht (mit passender Rolle) hinzugefügt, die Produkt-ID passt nicht zum Konto, oder das Produkt ist noch nicht für die API sichtbar, weil die erste Einreichung noch nicht abgeschlossen ist.
 - Der Workflow prüft seither getrennt: Anmeldung, dann ob das Produkt in `msstore apps list` steht (ohne Namen oder Kennungen auszugeben), dann `apps get`. Ein neuer Lauf braucht einen neuen Tag.
 
+## Preflight, Zustandsmaschine, erneutes Deployment (neu)
+
+- `scripts/store/preflight.mjs` liest per REST Anwendung, veröffentlichte und offene Einreichung und entscheidet `proceed | blocked | decide | failed` (ADR 0017). Laufende Zertifizierung ist **blockiert, nicht fehlgeschlagen**; `SalesUnsupportedWarning` ist nicht fatal; `TargetPublishMode` muss Manual sein; Märkte mit `NotAvailable` werden nur aufgelistet.
+- Der Einreichungsjob liegt in `store-submit.yml` (wiederverwendbar). `store.yml` (Tag) und `store-deploy.yml` (manuell: Lauf-ID und Commit angeben) rufen ihn auf, beide in der unveränderten Umgebung mit Freigabe.
+- `store-deploy.yml` baut nichts neu: Es lädt `store-upload` des früheren Laufs und prüft Commit und SHA-256 gegen `manifest.json`. Start von einem Tag `v*`, der diese Datei enthält.
+- Ursachenanalyse zu Exit-Code 127: `docs/store-rca-exit-127.md`. Der Statusabschnitt oben (Produkt nicht gefunden) ist überholt: Anmeldung und `apps get` funktionierten im 2. Versuch.
+- Nicht geprüft: REST-Lesen gegen den echten Store, Hochladen eines `.msixupload`, das erneute Deployment (kein Lauf bisher).
+
 ## Zweisprachige Texte
 
 `store/metadata.json` enthält je `de-de` und `en-us`: Titel, Kurzbeschreibung, Beschreibung, Funktionen, Versionshinweise, Schlüsselwörter. `scripts/store/check-metadata.mjs` prüft Vollständigkeit, Längen (bewusst enger als im Partner Center) und dass keine E-Mail-Adressen oder Pfade im Text stehen.
