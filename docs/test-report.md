@@ -5,7 +5,7 @@ Windows 11 Pro x64; die CI führt dieselben Tests auf vier Zielen aus.
 ## Automatisch
 | Bereich | Umfang |
 |---|---|
-| Unit (Domäne, Dienst) | 75 bestanden, unter Windows 1 übersprungen (POSIX) |
+| Unit (Domäne, Dienst) | 77 bestanden, unter Windows 1 übersprungen (POSIX) |
 | Regression der PoC, End-to-End, axe | 52 bestanden, 1 übersprungen (visueller Vergleich nur in CI) |
 | CI | Starttest, Datenübernahme, Installation, Upgrade, Deinstallation, Neuinstallation (Windows), Upgrade von RC3 (Windows x64), Wiederherstellung über Betriebssysteme |
 | Voller Datenträger | **echtes** volles virtuelles Laufwerk: Windows x64 und macOS arm64 (`scripts/diskfull.mjs`) |

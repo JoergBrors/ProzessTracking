@@ -25,13 +25,15 @@ const testDialogs = !app.isPackaged && process.env['PT_TEST_PATHS'] ? (JSON.pars
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
+// Microsoft Store (MSIX) build: the data folder is private to the package and removed on uninstall.
+const storeBuild = process.windowsStore === true || (!app.isPackaged && process.env['PT_STORE'] === '1');
 let window: BrowserWindow | null = null;
 let quitting = false;
 
 function startService() {
   // Debugging only (VS Code: "Datendienst anhängen"): the data service listens on port 9230.
   const execArgv = !app.isPackaged && process.env['PT_DEBUG_SERVICE'] ? ['--inspect=9230'] : [];
-  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData'), formerDataDir], { execArgv });
+  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData'), formerDataDir, storeBuild ? (testDialogs?.['storeRoot'] ?? join(app.getPath('documents'), 'ProzessTracking Sicherungen')) : ''], { execArgv });
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   let next = 0, dead = false;
   child.on('message', ({ id, result, error }) => {

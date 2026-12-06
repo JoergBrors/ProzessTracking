@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { merge, type Returned } from '../domain/delegation.js';
 import { demoData } from '../domain/demo.js';
@@ -37,10 +37,16 @@ export class AppService {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly debounceMs: number;
 
-  constructor(dataDir: string, debounceMs = DEBOUNCE_MS) {
+  private readonly dataDir: string;
+  /** Store (MSIX) build: the program data is removed with the app, so backups belong outside of it. */
+  private readonly store: boolean;
+
+  constructor(dataDir: string, debounceMs = DEBOUNCE_MS, storeRoot = '') {
     this.debounceMs = debounceMs;
+    this.dataDir = dataDir;
+    this.store = !!storeRoot;
     this.repo = new Repository(join(dataDir, 'prozesstracking.db'));
-    this.defaultRoot = join(dataDir, 'Backups');
+    this.defaultRoot = storeRoot || join(dataDir, 'Backups');
   }
 
   // Failures survive a restart until the next success.
@@ -53,7 +59,13 @@ export class AppService {
 
   settings() {
     const theme = this.repo.meta('theme') ?? 'system';
-    return { theme, fontScale: Number(this.repo.meta('font_scale') ?? 100), backupRoot: this.backupRoot, mirrorRoot: this.mirrorRoot, formerRoots: this.formerRoots() };
+    return { theme, fontScale: Number(this.repo.meta('font_scale') ?? 100), backupRoot: this.backupRoot, mirrorRoot: this.mirrorRoot, formerRoots: this.formerRoots(), store: this.store, dataLoss: this.dataLoss() };
+  }
+  /** Store build only: true while every backup lies inside the app's own data folder, which the uninstall deletes. */
+  private dataLoss() {
+    if (!this.store || this.mirrorRoot) return false;
+    const inside = resolve(this.backupRoot).toLowerCase().startsWith(resolve(this.dataDir).toLowerCase() + sep);
+    return inside || samePath(this.backupRoot, this.dataDir);
   }
   setAppearance(theme: unknown, fontScale: unknown) {
     if (!['system', 'light', 'dark'].includes(theme as string) || ![100, 125, 150].includes(fontScale as number)) throw Error('Ungültige Eingabe.');

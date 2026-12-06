@@ -40,6 +40,14 @@ state.render = async () => {
   document.getElementById('current')!.textContent = state.open ? 'Projekt: ' + state.open.name : 'Kein Projekt geöffnet';
   const root = h('div');
   try {
+    // Store build: a backup folder outside the app package is needed, otherwise uninstalling deletes the data.
+    const settings = await pt['settings']!();
+    if (settings.dataLoss) {
+      root.append(h('section', { id: 'store-notice', className: 'notice', role: 'region', 'aria-label': 'Hinweis zur Datensicherung' },
+        h('strong', {}, 'Wichtig: Beim Deinstallieren werden Ihre Daten gelöscht.'),
+        h('p', {}, 'In der Store-Fassung liegen die Programmdaten im App-Paket. Wählen Sie einen Sicherungsordner außerhalb, zum Beispiel in Ihren Dokumenten oder in OneDrive.'),
+        button('Sicherungsordner wählen …', () => run(async () => { if (await pt['chooseBackupRoot']!()) await state.render(); }), { className: 'primary' })));
+    }
     await view(needsProject && !state.open ? h('div') : root);
   } catch (e) {
     showError(e);

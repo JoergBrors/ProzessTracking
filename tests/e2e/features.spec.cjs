@@ -189,3 +189,33 @@ test('Menü: übersichtlich, mit „Über ProzessTracking“ (Version, Herausgeb
   expect(require('node:fs').existsSync(require('node:path').join(__dirname, '..', '..', 'dist', 'icon.png'))).toBe(true);
   await app.close();
 });
+
+test('Store-Fassung: Hinweis auf Datenverlust, bis ein Sicherungsordner außerhalb gewählt ist', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-store-'));
+  const inside = path.join(dir, 'data', 'Backups'), outside = path.join(dir, 'Dokumente'), mirror = path.join(dir, 'OneDrive');
+  fs.mkdirSync(outside, { recursive: true });
+  fs.mkdirSync(mirror, { recursive: true });
+  const env = { ...process.env, PT_STORE: '1', PT_DATA_DIR: path.join(dir, 'data'), PT_TEST_PATHS: JSON.stringify({ storeRoot: outside, backupRoot: inside, mirrorRoot: mirror }) };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app = await _electron.launch({ args: [path.join(__dirname, '..', '..')], env });
+  const page = await app.firstWindow();
+  const view = (name) => page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name }).click();
+  await expect(page.locator('#title')).toHaveText('Projekte');
+  // The default backup folder lies outside the data folder: no warning.
+  await expect(page.locator('#store-notice')).toHaveCount(0);
+  // A backup folder inside the app data: warning on every view, with a button to choose another one.
+  await page.evaluate(() => window.pt.chooseBackupRoot());
+  await view('Einstellungen');
+  await expect(page.locator('#title')).toHaveText('Einstellungen');
+  const notice = page.getByRole('region', { name: 'Hinweis zur Datensicherung' });
+  await expect(notice).toContainText('Beim Deinstallieren werden Ihre Daten gelöscht');
+  await expect(notice.getByRole('button', { name: 'Sicherungsordner wählen …' })).toBeVisible();
+  await view('Projekte');
+  await expect(notice).toBeVisible();
+  // A synchronised copy outside the package protects the data: the warning goes away.
+  await page.evaluate(() => window.pt.chooseMirrorRoot());
+  await view('Sicherungen');
+  await expect(page.locator('#title')).toHaveText('Sicherungen');
+  await expect(page.locator('#store-notice')).toHaveCount(0);
+  await app.close();
+});

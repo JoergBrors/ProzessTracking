@@ -78,6 +78,7 @@ Stand 06.12.2026, Version 0.9.0-rc.5. Nachweise: [Testbericht](test-report.md).
 | Objektliste filtern (Felder, Schrittstände) und Spalten wählen | T | `filter.test.mjs`, End-to-End |
 | Kartenansicht für kleine Bildschirme mit Schnellaktion für den nächsten Schritt, Felder im Eingabelayout, automatische Umschaltung | T | End-to-End, `entry.test.mjs` |
 | Details getrennt von der Objektliste (Gruppen / Feldliste, Standard im Eingabelayout); Prozessverlauf bleibt sichtbar und klappt zur Kurzleiste ein | T | End-to-End (inkl. axe), `entry.test.mjs` |
+| Store-Fassung (MSIX): Sicherung standardmäßig außerhalb des App-Pakets, Hinweis auf Datenverlust bei Deinstallation, bis ein Ordner außerhalb gewählt ist | T | `store.test.mjs`, End-to-End (nur simuliert mit `PT_STORE=1`, echte MSIX nicht geprüft) |
 | Tabelleneingabe wie in Excel (Zellen, Tastatur, Einfügen von Blöcken, Regelprüfung je Zelle) | T | End-to-End, `entry.test.mjs` |
 | Wert für mehrere Objekte setzen, je Objekt geprüft | T | End-to-End |
 | Standardansicht und Tabellenspalten im Eingabelayout festlegen | T | End-to-End; bleibt bei Sicherung, Kopie, Weitergabe |
