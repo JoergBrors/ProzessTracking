@@ -112,6 +112,8 @@ async function main() {
   await page.getByRole('button', { name: 'Demo B – NE4-Ausbau öffnen' }).click();
   await page.locator('#title', { hasText: 'Objekte' }).waitFor();
   await nav('Prozessvorlage');
+  const overview = page.locator('#dependencies');
+  await shot('dependencies.png', [overview.locator('.flow'), overview.locator('.flow + p'), overview.getByText('Als Tabelle')], { height: 1100, clip: overview });
   const gee = page.getByRole('group', { name: 'GEE', exact: true });
   await shot('template.png', [page.locator('#main section', { has: page.getByRole('heading', { name: 'Feldnamen und Spalten' }) }), gee.getByLabel('Eingabetyp'), gee.getByText('Pflicht für Abschluss')], { height: 1100 });
   const montage = page.getByRole('group', { name: 'Montage', exact: true });
@@ -141,6 +143,7 @@ async function main() {
   await page.getByRole('region', { name: 'Objektliste' }).getByRole('button').nth(3).click();
   const reason = page.getByText(/Voraussetzung: .*Teamzuordnung/).first();
   await page.getByRole('region', { name: 'Objektliste' }).evaluate((e) => (e.style.maxHeight = '14rem'));
+  await shot('flow.png', [page.locator('details.group', { hasText: 'Prozessverlauf dieses Objekts' }).locator('.flow'), page.locator('details.group .node.blocked').first()], { height: 1100, clip: page.locator('details.group', { hasText: 'Prozessverlauf dieses Objekts' }) });
   await shot('object.png', [page.getByLabel('Objekt suchen'), page.getByRole('region', { name: 'Objektliste' }), page.getByRole('region', { name: 'Objektdetails' }), reason], { height: 2200 });
 
   await nav('Dashboard');

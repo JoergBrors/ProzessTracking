@@ -1,4 +1,4 @@
-# Testbericht 0.9.0-rc.4 (06.12.2026)
+# Testbericht 0.9.0-rc.5 (06.12.2026)
 Der CI-Lauf zum Release-Commit steht in den Notizen des Release-Entwurfs. Zahlen unten aus lokalen Läufen unter
 Windows 11 Pro x64; die CI führt dieselben Tests auf vier Zielen aus.
 

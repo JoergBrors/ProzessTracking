@@ -1,5 +1,5 @@
 # Soll-Ist-Matrix zu Issue #3
-Stand 06.12.2026, Version 0.9.0-rc.4. Nachweise: [Testbericht](test-report.md).
+Stand 06.12.2026, Version 0.9.0-rc.5. Nachweise: [Testbericht](test-report.md).
 
 **T** implementiert und getestet · **U** implementiert, noch nicht (vollständig) getestet ·
 **X** in der vorhandenen Umgebung technisch nicht möglich · **F** braucht Freigabe oder Aktion des Eigentümers ·
@@ -72,6 +72,7 @@ Stand 06.12.2026, Version 0.9.0-rc.4. Nachweise: [Testbericht](test-report.md).
 | Erklärzeichen mit Maus und Tastatur, „Mehr erfahren“ | T | |
 | Geführte Einführung in neun Schritten, überspringbar, verändert nichts Produktives | T | |
 | Demoprojekte A, B, C, D (Praxisprojekt, ca. 300 WE), zurücksetzbar, Excel-Dateien | T | D nach der Prozessvorlage des Eigentümers, Daten erfunden |
+| Abhängigkeiten sichtbar (Diagramm, Tabelle, Verlauf je Objekt) | T | `graph.test.mjs`, End-to-End |
 | Lange Objektlisten: ID in einer Zeile, Nachladen, Suche mit Sprung | T | 250 Objekte im End-to-End-Test |
 | Handbuch PDF, HTML, Schnellstart, FAQ aus einer Quelle | U | erzeugt; PDF-Layout nicht angesehen |
 | Eigene Erklärungen je Projekt | T | |

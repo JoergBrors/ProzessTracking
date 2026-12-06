@@ -75,6 +75,26 @@ export const CHAPTERS: Chapter[] = [
       marks: ['Voraussetzung aus Feld', 'Datum, auf das sich die Frist bezieht', 'Kalendertage vorher'] }],
   },
   {
+    id: 'dependencies', title: 'Abhängigkeiten verstehen',
+    goal: 'Sie sehen auf einen Blick, welcher Schritt zuerst erledigt sein muss und was ihn blockiert.',
+    requirements: 'Ein geöffnetes Projekt mit Prozessschritten.',
+    steps: ['Öffnen Sie „Prozessvorlage“. Oben zeigt „Abhängigkeiten im Überblick“ alle Schritte von links nach rechts: Was links steht, muss zuerst erledigt sein.',
+      'Durchgezogene Pfeile sind Vorgänger. Gestrichelte Pfeile sind Wert- oder Fristregeln, zum Beispiel: Das Team muss zwei Tage vor dem Montagetermin feststehen. Ein gestrichelter Rahmen kennzeichnet optionale Schritte.',
+      'Unter „Als Tabelle“ steht dasselbe als Text: je Schritt, was er braucht, was danach folgt und welche Regeln gelten.',
+      'Unter „Objekte“ zeigt „Prozessverlauf dieses Objekts“ dasselbe Diagramm mit dem Stand des gewählten Objekts: grün erledigt, gelb in Arbeit, rot gesperrt.',
+      'An jedem Feld steht „Braucht: …“ mit dem Stand der Vorgänger und „Danach: …“ mit den folgenden Schritten.',
+      'Ändern können Sie Abhängigkeiten in der Prozessvorlage bei jedem Schritt unter „Vorgänger“ und „Wert- und Fristregeln“.'],
+    example: 'Bei NE4-004 ist die Montage rot: Das Team fehlt, und der Termin liegt in einem Tag. Im Diagramm führt ein gestrichelter Pfeil von „Teamzuordnung“ zur Montage.',
+    result: 'Sie erkennen Engpässe, ohne Regeln einzeln aufzuklappen.',
+    errors: [['Das Diagramm ist breiter als das Fenster.', 'Es lässt sich innerhalb seines Rahmens scrollen oder mit der Tastatur bedienen (Tab, dann Pfeiltasten).'],
+      ['Ein Schritt steht unerwartet weit rechts.', 'Er hat eine lange Kette von Vorgängern. Prüfen Sie unter „Vorgänger“, ob alle nötig sind.'],
+      ['„Zyklische Prozessabhängigkeit“', 'Zwei Schritte setzen sich gegenseitig voraus; das Speichern wird abgewiesen.']],
+    shots: [
+      { file: 'dependencies.png', alt: 'Abhängigkeitsdiagramm der Prozessschritte mit Pfeilen und Legende', caption: 'Abhängigkeiten im Überblick', marks: ['Diagramm der Schritte', 'Legende zu Pfeilen und Rahmen', 'Tabelle mit denselben Angaben'] },
+      { file: 'flow.png', alt: 'Prozessverlauf eines Objekts mit farbigem Stand je Schritt', caption: 'Stand eines Objekts im Prozess', marks: ['Prozessverlauf des Objekts', 'Gesperrter Schritt'] },
+    ],
+  },
+  {
     id: 'layout', title: 'Eingabelayout',
     goal: 'Sie ordnen die Eingabemaske so, wie Sie arbeiten.',
     requirements: 'Ein geöffnetes Projekt.',
@@ -271,4 +291,4 @@ export const TOUR: { title: string; text: string; view: number; chapter: string 
 export const TOUR_PROJECT = 'Einführung (Demo)';
 
 /** Which chapter F1 opens, by view index. */
-export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'template', 'layout', 'restore', 'settings', 'start'];
+export const VIEW_CHAPTER = ['start', 'dashboard', 'objects', 'dependencies', 'layout', 'restore', 'settings', 'start'];

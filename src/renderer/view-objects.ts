@@ -1,11 +1,12 @@
 import { STATUS } from '../domain/model.js';
-import { metrics, missingReasons, overdueSteps, canChange, violations } from '../domain/rules.js';
+import { metrics, missingReasons, overdueSteps, canChange, satisfied, violations } from '../domain/rules.js';
 import { excelPosition, layoutFields } from '../domain/schema-ops.js';
 import { canonical, dateKey, kindOf, numberValue, stepStatus, validValue } from '../domain/values.js';
 import { pt, reload, run, state, status } from './context.js';
 import { atField, button, field, h, pill, select, table } from './dom.js';
 import { delegationPanel, returnPanel } from './view-delegate.js';
 import { editExplanations } from './view-template.js';
+import { flowDiagram, stepState } from './view-flow.js';
 import { fieldTip, tip, tipped } from './help.js';
 
 let selected = 0;
@@ -74,6 +75,9 @@ export function objectsView(root: HTMLElement) {
     const m = metrics(data, r);
     detail.replaceChildren(h('h2', {}, r[data.label] || r[data.id]!), h('p', {}, 'Objekt-ID: ' + r[data.id] + ' · ' + m.progress + ' % Pflichtfortschritt · ', pill(m.status)));
     const groups = new Map<string, HTMLElement>();
+    const flowBox = h('details', { className: 'group', open: !folded.has(open.uuid + '/#flow') }, h('summary', {}, 'Prozessverlauf dieses Objekts (Abhängigkeiten)'), flowDiagram(data, r));
+    flowBox.ontoggle = () => { if (flowBox.open) folded.delete(open.uuid + '/#flow'); else folded.add(open.uuid + '/#flow'); };
+    detail.append(flowBox);
     const fold = (open_: boolean) => detail.querySelectorAll<HTMLDetailsElement>('details.group').forEach((d) => (d.open = open_));
     detail.append(h('div', { className: 'toolbar' }, button('Alle Gruppen einklappen', () => fold(false)), button('Alle Gruppen ausklappen', () => fold(true))));
     for (const item of layoutFields(data)) {
@@ -125,6 +129,10 @@ export function objectsView(root: HTMLElement) {
         const missing = missingReasons(data, r, step);
         notes.push(h('div', {}, pill(stepStatus(step, value)), ' ', h('span', { className: 'muted' }, step.required ? 'Pflichtfeld' : 'Optional')));
         if (missing.length) notes.push(h('div', { className: 'muted' }, 'Voraussetzung: ' + missing.join(' · '), ' ', tip('blocked')));
+        const label = (col: number) => data.headers[col] + ' (' + { done: 'erledigt', active: 'in Arbeit', blocked: 'gesperrt', open: 'offen' }[stepState(data, r, col)] + ')';
+        const next = data.steps.filter((o) => o.deps.includes(col)).map((o) => data.headers[o.col]!);
+        if (step.deps.length) notes.push(h('div', { className: 'muted dep' }, 'Braucht: ' + step.deps.map(label).join(' · ')));
+        if (next.length) notes.push(h('div', { className: 'muted dep' }, 'Danach: ' + next.join(' · ')));
         if (kind !== 'status' && value && !validValue(kind, value)) notes.push(h('div', { className: 'error' }, 'Importierter Wert: ' + value + ' – bitte korrigieren.'));
       }
       groups.get(group)!.append(h('div', { className: item.width === 'wide' ? 'wide' : '' },

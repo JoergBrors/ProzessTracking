@@ -45,8 +45,8 @@ test('Hilfe: Kapitel, Suche, alle Bilder laden offline, F1 öffnet das passende 
       pictures++;
     }
   }
-  expect(pictures).toBe(16);
-  for (const name of ['Eigene Erklärungen je Projekt', 'Objekte delegieren']) expect(names).toContain(name);
+  expect(pictures).toBe(18);
+  for (const name of ['Eigene Erklärungen je Projekt', 'Objekte delegieren', 'Abhängigkeiten verstehen']) expect(names).toContain(name);
 
   await page.getByLabel('Hilfe durchsuchen').fill('führende Nullen');
   await expect(chapters).toHaveCount(1);
@@ -346,6 +346,32 @@ test('lange Objektliste: ID und Name in einer Zeile, schrittweise nachladen, Suc
   await page.getByLabel('Objekt suchen').press('Enter');
   await expect(page.getByRole('region', { name: 'Objektdetails' })).toContainText('Objekt-ID: NE4-217');
   await expect(page.getByText('1 von 250 Objekten')).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Abhängigkeiten sichtbar: Diagramm und Tabelle in der Vorlage, Verlauf und Braucht/Danach am Objekt', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await page.getByRole('region', { name: 'Objektliste' }).getByRole('button', { name: 'NE4-004' }).click();
+  const flowBox = page.locator('details.group', { hasText: 'Prozessverlauf dieses Objekts' });
+  await expect(flowBox.locator('.node')).toHaveCount(9);
+  await expect(flowBox.locator('.node.blocked')).toHaveCount(4);
+  await expect(flowBox.locator('.node.done')).toHaveCount(4);
+  await expect(flowBox.getByRole('img')).toBeVisible();
+  await expect(page.getByText('Braucht: Planung (erledigt)', { exact: false }).first()).toBeVisible();
+  await expect(page.getByText('Danach: Fotodokumentation · Abnahme', { exact: false })).toBeVisible();
+  await nav(page, 'Prozessvorlage');
+  const overview = page.locator('#dependencies');
+  await expect(overview.locator('.node')).toHaveCount(9);
+  await expect(overview.locator('path.edge.needs').first()).toBeVisible();
+  expect(await overview.locator('path.edge.rule').count()).toBeGreaterThan(0);
+  await overview.getByText('Als Tabelle').click();
+  const rows = overview.getByRole('region', { name: 'Abhängigkeiten als Tabelle' }).getByRole('row');
+  await expect(rows.filter({ hasText: 'Montage' }).first()).toContainText('Planung');
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(wide).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
   await app.close();
 });

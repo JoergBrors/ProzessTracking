@@ -37,7 +37,7 @@ Projektwechsel, beim regulären Beenden, und ein Tagesstand. Behalten werden heu
 Kalendertage in lokaler Zeit. Rotation nur nach Erfolg; gelöscht wird nur, was in einem eigenen Manifest steht
 und dessen Hash passt. Die letzte gültige Sicherung bleibt immer.
 
-## Aufbewahrung (seit 0.9.0-rc.4)
+## Aufbewahrung (seit 0.9.0-rc.5)
 | Projekt | Regel |
 |---|---|
 | aktiv | gültige Stände von heute und den vier Vortagen; Rotation nach erfolgreicher Sicherung |

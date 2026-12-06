@@ -61,3 +61,11 @@ textarea{font:inherit;color:var(--text);background:var(--surface);border:1px sol
 .field-tip{font-style:italic;font-family:Georgia,serif}.labelled{display:flex;gap:.35rem;align-items:center}.pre{white-space:pre-wrap}
 details.group{border:1px solid var(--line);border-radius:.6rem;padding:0 .8rem;margin:.6rem 0;min-width:0}details.group[open]{padding-bottom:.8rem}details.group>summary{font-weight:700}
 .objects{max-height:65vh}.objects th,.objects td{padding:.15rem .5rem;white-space:nowrap}.objects td button{min-height:1.8rem;padding:.1rem .6rem}
+.flow{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:.6rem;background:var(--surface);padding:.4rem}
+.flow svg{display:block}.flow .node rect{fill:var(--surface);stroke:var(--text);stroke-width:1.5}.flow .node.optional rect{stroke-dasharray:5 3}
+.flow .node.done rect{fill:var(--good-bg);stroke:var(--good)}.flow .node.active rect{fill:var(--warn-bg);stroke:var(--warn)}.flow .node.blocked rect{fill:var(--bad-bg);stroke:var(--bad);stroke-width:3}
+.flow text{fill:var(--text);font:600 12px system-ui,"Segoe UI",sans-serif}.flow text.state{font:500 10.5px system-ui;fill:var(--muted)}
+.flow .edge{fill:none;stroke:var(--muted);stroke-width:1.6}.flow .edge.rule{stroke:var(--accent);stroke-dasharray:6 4}.flow .arrowhead{fill:var(--muted)}
+ul.plain{margin:0;padding-left:1.1rem}.dep{font-size:.85rem}
+@media(forced-colors:active){.flow .node rect{fill:Canvas;stroke:CanvasText}.flow .node.blocked rect{stroke:Highlight;stroke-width:4}.flow .edge{stroke:CanvasText}.flow .arrowhead{fill:CanvasText}.flow text{fill:CanvasText}}
+.flow svg{width:100%;height:auto}.flow text{font-size:13px}

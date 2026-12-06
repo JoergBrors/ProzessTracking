@@ -6,10 +6,14 @@ import { pt, reload, run, state, status } from './context.js';
 import { atField, button, field, h, select, table } from './dom.js';
 import { fieldGuide } from '../domain/guide.js';
 import { tip, tipped } from './help.js';
+import { dependencyTable, flowDiagram } from './view-flow.js';
 import { KIND_LABELS, OP_LABELS } from './labels.js';
 
 export function templateView(root: HTMLElement) {
   const open = state.open!, { data } = open;
+  root.append(h('section', { id: 'dependencies' }, h('h2', {}, 'Abhängigkeiten im Überblick ', tip('deps')),
+    h('p', { className: 'muted' }, 'Von links nach rechts: Was zuerst erledigt sein muss, steht links. Ändern können Sie die Abhängigkeiten unten bei jedem Schritt unter „Vorgänger“.'),
+    flowDiagram(data), h('details', {}, h('summary', {}, 'Als Tabelle'), dependencyTable(data))));
   explanations(root);
   const columns = (exclude = -1): [number, string][] => data.headers.flatMap((n, i) => (i === exclude ? [] : [[i, n] as [number, string]]));
 
