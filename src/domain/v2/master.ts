@@ -1,3 +1,4 @@
+import { resultSheets } from './results.js';
 import { joinLong, splitLong } from './limits.js';
 import { trackingFromSheets, trackingSheets } from './tracking.js';
 import type { ReturnRound } from '../model.js';
@@ -313,5 +314,5 @@ function fromPlain(sheets: Sheets): { name: string; data: ProjectData; history: 
   return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data, history: historyFromRows(body('Historie')) };
 }
 
-export function masterSheets(...args: Parameters<typeof plainSheets>) { return splitLong(plainSheets(...args)); }
+export function masterSheets(...args: Parameters<typeof plainSheets>) { return splitLong({ ...plainSheets(...args), ...resultSheets(args[0]) }); }
 export function projectFromMaster(sheets: Parameters<typeof fromPlain>[0]) { return fromPlain(joinLong(sheets)); }

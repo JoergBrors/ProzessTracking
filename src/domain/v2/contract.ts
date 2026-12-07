@@ -2,6 +2,7 @@
 // Pure domain code: input is the content of the sheets (first row = headers), output is a list of findings. No Excel, no I/O.
 // The checker is the executable form of docs/v2/02-excel-vertrag.md and docs/adr/0019-excel-format-contract.md.
 
+import { RESULT_SHEETS } from './results.js';
 import { joinLong, TEXT_SHEET } from './limits.js';
 import { evalFormula } from './formula.js';
 import { parseValue, VALUE_TYPES, type ValueType } from './fieldtypes.js';
@@ -49,6 +50,7 @@ export const SHEETS: Record<string, { required: boolean; columns: string[] }> = 
   'Risiken': { required: false, columns: ['ID', 'Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme', 'Verantwortlicher'] },
 };
 SHEETS['Statusereignisse'] = { required: false, columns: ['Objekt-ID', 'Statusfeld', 'Vorher', 'Nachher', 'Zeitpunkt'] };
+for (const [n, columns] of Object.entries(RESULT_SHEETS)) SHEETS[n] = { required: false, columns };
 SHEETS[TEXT_SHEET] = { required: false, columns: ['ID', 'Teil', 'Inhalt'] };
 for (const [n, columns] of Object.entries({ ...MGMT_SHEETS, ...TRACK_SHEETS })) SHEETS[n] = { required: false, columns: n === 'Projekt-Meilensteine' ? columns.slice(0, -1) : columns };
 export const FIELD_TYPES = ['Auto-ID', 'Text', 'Langtext', 'Zahl', 'Währung', 'Prozent', 'Datum', 'Ja/Nein', 'Einzelauswahl', 'Mehrfachauswahl', 'Status', 'Referenz', 'Formel', 'URL', 'E-Mail'];

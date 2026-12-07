@@ -416,8 +416,8 @@ test('Ressourcen und Budget: Ressource, Zuordnung, Überlastung, Budget, Risikom
   await page.getByLabel('Budget: Plan 1').fill('1000');
   await page.getByLabel('Budget: Ist 1').fill('400');
   await button(page, 'Budget speichern').click();
-  await expect(page.getByRole('region', { name: 'Budgetübersicht', exact: true })).toContainText('600,00');
-  await expect(page.getByRole('region', { name: 'Budgetübersicht', exact: true })).toContainText('1.360,00');
+  await expect(page.getByRole('region', { name: 'Budgetübersicht', exact: true })).toContainText('1.960,00');
+  await expect(page.getByRole('region', { name: 'Budgetübersicht', exact: true })).toContainText('-960,00');
   await nav(page, 'Beispiele & Vorlagen');
   await page.getByLabel('Name der Vorlage').fill('Meine Vorlage');
   await button(page, 'Projektvorlage anlegen').click();

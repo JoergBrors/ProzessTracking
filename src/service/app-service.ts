@@ -804,7 +804,7 @@ export class AppService {
     }));
     // configuration sheets that differ are reported, not merged
     const now = masterSheets(data, { id: uuid, name: this.repo.info(uuid).name, revision: this.repo.info(uuid).revision });
-    const notes = Object.keys({ ...now, ...sheets }).filter((n) => !['Projekt', 'Arbeitspakete', 'Delegation-Baseline', 'Auswahllisten', 'Historie'].includes(n) && JSON.stringify(now[n] ?? null) !== JSON.stringify(sheets[n] ?? null))
+    const notes = Object.keys({ ...now, ...sheets }).filter((n) => !['Projekt', 'Arbeitspakete', 'Delegation-Baseline', 'Auswahllisten', 'Historie'].includes(n) && !n.startsWith('Ergebnis ') && JSON.stringify(now[n] ?? null) !== JSON.stringify(sheets[n] ?? null))
       .map((n) => `Blatt „${n}“ weicht vom Projekt ab; Konfigurationsänderungen werden nicht per Merge übernommen.`);
     return { data, base, rows, notes };
   }
