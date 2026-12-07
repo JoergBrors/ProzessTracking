@@ -34,5 +34,11 @@ Version 2 bleibt: Die bisherigen Änderungen deuten vorhandene App-Dateien unver
 - Neubau der Datenschicht: verworfen, hohes Risiko ohne Nutzen für vorhandene Dateien.
 - Externe Excel-Bibliothek: derzeit verworfen; Reader und Writer sind klein, geprüft und ohne Abhängigkeit.
 
+## Fehlermodell
+`Finding` mit Schweregrad, Code, Blatt, Zeile, Spalte, Feld, Wert, Art, Abhilfe und „blockiert“; Beschreibung je Code in `v2/diagnostics.ts`. Architekturtests: `tests/unit/architecture.test.mjs`.
+
+## Formatwirkung
+Prozentwerte werden jetzt als Anteil mit Excel-Prozentformat geschrieben. Ältere App-Dateien bleiben richtig lesbar; **ältere App-Versionen würden neue Dateien um den Faktor 100 falsch lesen** (sie kennen das Prozentformat nicht). Die Formatversion ist weiter 2; V2 ist noch nicht veröffentlicht. Früher gebaute V2-Testpakete lesen neue Prozentwerte jedoch falsch und dürfen nicht mehr verwendet werden.
+
 ## Noch nicht erreicht
-Spaltenzuordnung des Master-Imports noch nach Position; Fehlermodell nur `Finding` (Schweregrad, Code, Blatt, Meldung) ohne Zeile, Spalte und Korrekturvorschlag; Import-Assistent und Prozessschritt-Werte (`values.ts`) haben eigene Zahlenregeln; stabile IDs für Wertelisten-Bezüge fehlen. Risiko bis dahin: verbleibende abweichende Deutung an diesen Stellen.
+Zeile und Spalte nicht bei allen Meldungen; Prozessschritt-Werte (`values.ts`) mit eigener, kompatibler Zahlenregel; Wertelisten-Zellen speichern den Anzeigenamen (Umbenennung wird nachgezogen).
