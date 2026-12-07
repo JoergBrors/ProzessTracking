@@ -292,6 +292,19 @@ export function objectsView(root: HTMLElement) {
     try { localStorage.setItem(detailKey(open.uuid), next); } catch { /* not remembered */ }
     drawDetail();
   };
+  /** Previous or next object in the order of the list (search, filter and sorting apply), without leaving the details. */
+  const step = (by: -1 | 1) => {
+    const order = lastOrder ?? [], at = order.indexOf(selected);
+    const next = order[at < 0 ? 0 : at + by];
+    if (next === undefined) return;
+    selected = next;
+    shown = Math.max(shown, order.indexOf(next) + 1);
+    draw(true);
+    drawDetail();
+    const same = document.getElementById(by < 0 ? 'object-prev' : 'object-next') as HTMLButtonElement | null;
+    (same?.disabled ? document.getElementById(by < 0 ? 'object-next' : 'object-prev') : same)?.focus();
+    detail.scrollIntoView({ block: 'start' });
+  };
   const drawDetail = () => {
     const r = data.rows[selected];
     if (!r) return detail.replaceChildren(h('p', {}, 'Objekt auswählen oder anlegen.'));
@@ -321,6 +334,9 @@ export function objectsView(root: HTMLElement) {
     // The process stays in view while the fields are scrolled; folded, a strip of all steps remains.
     const strip = flowStrip(data, r, (col) => goToField(col));
     detail.append(h('div', { className: 'detailbar toolbar', role: 'group', 'aria-label': 'Ansicht der Details' }, h('strong', {}, 'Details'),
+      button('Vorheriges Objekt', () => step(-1), { id: 'object-prev', disabled: (lastOrder?.indexOf(selected) ?? -1) <= 0 }),
+      button('Nächstes Objekt', () => step(1), { id: 'object-next', disabled: !lastOrder?.length || lastOrder.indexOf(selected) === lastOrder.length - 1 }),
+      h('span', { className: 'muted' }, lastOrder?.includes(selected) ? `${lastOrder.indexOf(selected) + 1} von ${lastOrder.length}` : ''),
       button('Gruppen', () => setDetail('groups'), { 'aria-pressed': String(detailMode === 'groups') }),
       button('Feldliste', () => setDetail('list'), { 'aria-pressed': String(detailMode === 'list') })), h('div', { className: 'flowpin' }, flowBox, strip));
     if (detailMode === 'list') {

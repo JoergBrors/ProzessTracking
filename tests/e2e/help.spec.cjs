@@ -268,6 +268,21 @@ test('eigene Erklärungen schreiben, am Feld lesen und Objekte als Excel delegie
   await app.close();
 });
 
+test('Objektdetails: zum nächsten und vorherigen Objekt blättern', async () => {
+  const { app, page, errors } = await launch();
+  await demo(page, 'NE4-Demo anlegen');
+  const details = page.getByRole('region', { name: 'Objektdetails' });
+  await expect(details).toContainText('Objekt-ID: NE4-001');
+  await expect(button(page, 'Vorheriges Objekt')).toBeDisabled();
+  await button(page, 'Nächstes Objekt').click();
+  await expect(details).toContainText('Objekt-ID: NE4-002');
+  await expect(button(page, 'Nächstes Objekt')).toBeFocused();
+  await button(page, 'Vorheriges Objekt').click();
+  await expect(details).toContainText('Objekt-ID: NE4-001');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
 test('Einfache Ansicht: nur das Nötigste, Rückkehr zur vollen Ansicht', async () => {
   const { app, page, errors } = await launch();
   const names = async () => (await page.locator('#nav button').allTextContents()).map((x) => x.trim());
