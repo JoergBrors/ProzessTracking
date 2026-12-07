@@ -201,7 +201,7 @@ function newObjects(data: ProjectData, returned: Returned, accept: string[] | nu
       const col = data.headers.indexOf(name);
       if (col >= 0 && col !== data.id) row[col] = line[i + 1] ?? '';
     });
-    const checked = checkRow(defs, data.headers, row, data.id, 'datei'), done = checked.row;
+    const checked = checkRow(defs, data.headers, row, data.id, 'datei', new Set(returned.columns.map((n) => data.headers.indexOf(n)))), done = checked.row;
     reasons.push(...checked.errors);
     if (violations(data, done).length) reasons.push('Die Werte verletzen Prozessregeln (Vorgänger oder Voraussetzungen).');
     const change: Change = { key, objectId: id, column: NEW_OBJECT, before: '', handedOut: '', after: done.filter((v, c) => c !== data.id && v).join(' · '), state: reasons.length ? 'rejected' : 'apply', reason: reasons.join('; ') };

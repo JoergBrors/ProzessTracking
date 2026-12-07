@@ -131,11 +131,11 @@ export function dependencyProblems(defs: Definitions, headers: string[], row: st
 }
 
 /** A complete new object: defaults first, then every field is checked against the whole row. Missing mandatory values are reported. */
-export function checkRow(defs: Definitions, headers: string[], input: string[], id: number, source: Source): { row: string[]; errors: string[] } {
+export function checkRow(defs: Definitions, headers: string[], input: string[], id: number, source: Source, /** columns the source can fill; a mandatory field outside of them stays open */ given?: Set<number>): { row: string[]; errors: string[] } {
   const filled = withDefaults(defs, input), row = filled.slice(), errors: string[] = [];
   for (let col = 0; col < headers.length; col++) {
     const f = defs.fields.find((x) => x.col === col);
-    if (col === id || !f || f.type === 'Formel' || (f.type === 'Auto-ID' && !filled[col])) continue;
+    if (col === id || !f || f.type === 'Formel' || (f.type === 'Auto-ID' && !filled[col]) || (given && !given.has(col) && !filled[col])) continue;
     const r = checkCell(defs, headers, filled, col, filled[col] ?? '', source);
     if (r.ok) row[col] = r.value; else errors.push(r.error);
   }
