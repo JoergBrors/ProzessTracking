@@ -2,7 +2,7 @@
 // Stored with the project (meta key "defs:<uuid>", part of ProjectData), so that backups, .ptdb files and JSON exports carry them.
 // Fields are referenced by column index (columns are only ever appended); formulas refer to columns as [#3] so that renaming a field cannot break them.
 import { FIELD_TYPES, regexProblem } from './contract.js';
-import { computeRow, orderFormulas, references } from './formula.js';
+import { computeRow, orderFormulas, references, roundAway } from './formula.js';
 import { parseValue, VALUE_TYPES, type ValueType } from './fieldtypes.js';
 import { resolve, resolveMany, type ListEntry } from './lists.js';
 import { schemaProblem, type Counter } from './numbering.js';
@@ -130,7 +130,7 @@ export function recomputeRow(defs: Definitions | undefined, row: string[]): stri
   const r = computeRow(defs.formulas.map((f) => ({ field: '#' + f.col, expr: f.expr })), numbers);
   for (const f of defs.formulas) {
     const v = r.values['#' + f.col];
-    out[f.col] = v === null || v === undefined || r.errors['#' + f.col] ? '' : typeOf(f.col) === 'Formel' ? String(Math.round(v * 100) / 100) : String(v);
+    out[f.col] = v === null || v === undefined || r.errors['#' + f.col] ? '' : typeOf(f.col) === 'Formel' ? String(roundAway(v, 2)) : String(v);
   }
   return out;
 }

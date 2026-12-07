@@ -24,7 +24,7 @@ export function checkWorkbook(file: Buffer): void {
  * Publishes `file` as `<folder>/<name>`. Returns the number of attempts used.
  * Steps: write a temporary file in the same folder, check it, replace the target (retrying while it is locked).
  */
-export async function publishMaster(file: Buffer, folder: string, name: string, options: { attempts?: number; delayMs?: number; fault?: (point: string) => void } = {}): Promise<number> {
+export async function publishMaster(file: Buffer, folder: string, name: string, options: { attempts?: number; delayMs?: number; fault?: (point: string) => void; /** throws if the target must not be replaced */ guard?: () => void } = {}): Promise<number> {
   const attempts = options.attempts ?? 4, delay = options.delayMs ?? 400;
   if (!existsSync(folder)) mkdirSync(folder, { recursive: true });
   const target = join(folder, name), tmp = join(folder, '.' + randomUUID().slice(0, 8) + '.tmp');
@@ -35,6 +35,7 @@ export async function publishMaster(file: Buffer, folder: string, name: string, 
     for (let n = 1; ; n++) {
       try {
         options.fault?.('before-replace');
+        options.guard?.(); // checked immediately before every attempt
         renameSync(tmp, target);
         return n;
       } catch (e) {

@@ -1,4 +1,5 @@
 // XLSX reader ported from the PoC. Runs in the sandboxed renderer: no Node access, no formulas executed.
+import { importLimits } from '../domain/v2/limits.js';
 import type { SheetData } from '../domain/import.js';
 
 const decoder = new TextDecoder('utf-8');
@@ -78,7 +79,7 @@ const isoOfSerial = (serial: number) => new Date(Date.UTC(1899, 11, 30) + Math.f
 
 /** `typed`: dates become ISO text and numbers canonical decimal text (used for master workbooks; the import wizard keeps the raw values). */
 export async function openWorkbook(file: File, options: { typed?: boolean } = {}): Promise<Workbook> {
-  if (file.size > 20000000) throw Error('Maximal 20 MB XLSX.');
+  if (file.size > (options.typed ? importLimits.fileBytes : 20000000)) throw Error(`Maximal ${options.typed ? 100 : 20} MB XLSX.`);
   const z = await unzip(await file.arrayBuffer());
   const get = (p: string) => {
     const text = z.get(p);
@@ -131,7 +132,7 @@ export async function openWorkbook(file: File, options: { typed?: boolean } = {}
           values[column] = String(v);
         }
         if (values.some((v) => String(v ?? '').trim())) records.push({ number, values });
-        if (records.length > 10050) throw Error('Zu viele befüllte Zeilen (max. 10.050 einschließlich Kopfbereich).');
+        if (records.length > (options.typed ? importLimits.rows : 10050)) throw Error(`Zu viele befüllte Zeilen (max. ${options.typed ? '500.001' : '10.050'} einschließlich Kopfbereich).`);
       }
       if (!records.length) throw Error('Leeres Arbeitsblatt.');
       return { name: sheet.getAttribute('name') ?? '', records, formulas };

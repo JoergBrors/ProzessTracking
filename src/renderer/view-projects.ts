@@ -116,7 +116,8 @@ export async function projectsView(root: HTMLElement) {
       backup: () => [h('p', { className: 'muted' }, 'Letzte Sicherung: ' + date(p.lastBackupAt) + (p.backupRevision === p.revision ? '' : ' · Änderungen noch nicht gesichert') + (p.mirrorState ? ' · ' + p.mirrorState : '')),
         p.backupError ? h('p', { className: 'error' }, p.backupError) : null],
       master: p.master?.enabled ? h('p', { className: p.master.error ? 'error' : 'muted', role: p.master.error ? 'alert' : 'status' }, 'Master-Excel: ' + p.master.text + (p.master.lastOkAt ? ' · zuletzt ' + date(p.master.lastOkAt) : '') + (p.master.file ? ' · ' + p.master.file : ''),
-        ' ', button('Excel jetzt aktualisieren', () => act(() => pt['exportMasterNow']!(p.uuid), '✓ Master-Excel geschrieben'), { 'aria-label': 'Master-Excel jetzt aktualisieren: ' + p.name })) : null,
+        ' ', button('Excel jetzt aktualisieren', () => act(() => pt['exportMasterNow']!(p.uuid), '✓ Master-Excel geschrieben'), { 'aria-label': 'Master-Excel jetzt aktualisieren: ' + p.name }),
+        ' ', button('Externe Datei behalten, neu schreiben', () => act(() => pt['resolveMaster']!(p.uuid), '✓ Externe Datei zur Seite gelegt, Master-Excel geschrieben'), { 'aria-label': 'Externe Master-Datei behalten und neu schreiben: ' + p.name })) : null,
       open: button('Öffnen', () => switchTo(p.uuid), { className: 'primary', 'aria-label': p.name + ' öffnen' }),
       actions: [
         state.open?.uuid === p.uuid && !isSimple() ? button('Externe Änderungen aus Master-Excel prüfen …', () => mergePanel(mergeArea, p.uuid), { 'aria-label': 'Externe Änderungen prüfen: ' + p.name }) : null,

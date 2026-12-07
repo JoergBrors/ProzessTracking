@@ -35,11 +35,21 @@ export function excelFormulas(data: ProjectData): CellFormula[] {
     return ok;
   };
   const computed = data.rows.map((r) => recomputeRow(defs, r));
-  return defs.formulas.filter((f) => usable(f.col)).map((f) => {
-    const refs = [...new Set([...f.expr.matchAll(/\[#(\d+)\]/g)].map((m) => `${colName(Number(m[1]))}{r}`))];
-    const body = f.expr.replace(/\[#(\d+)\]/g, (_, i: string) => `${colName(Number(i))}{r}`).replace(/\s+/g, '');
-    const rounded = `IFERROR(ROUND(${body},${type(f.col) === 'Formel' ? 2 : 8}),"")`;
-    return { col: f.col, formula: refs.length ? `IF(COUNT(${refs.join(',')})<${refs.length},"",${rounded})` : rounded, rows: data.rows.map((r, i) => (r[f.col] ?? '') === (computed[i]![f.col] ?? '')) };
+  // A reference to another formula is replaced by that formula with its 8 internal decimals, exactly as the app calculates a chain;
+  // the rounded value of the other cell is never used as an operand.
+  const leaves = (col: number): number[] => { const f = target.get(col); return f ? [...f.expr.matchAll(/\[#(\d+)\]/g)].flatMap((m) => leaves(Number(m[1]))) : [col]; };
+  const body = (expr: string): string => expr.replace(/\s+/g, '').replace(/\[#(\d+)\]/g, (_, i: string) => {
+    const inner = target.get(Number(i));
+    return inner ? `(ROUND(${body(inner.expr)},8))` : `${colName(Number(i))}{r}`;
+  });
+  // numbers Excel cannot hold exactly are written as text; the formula of such a row would not see them
+  const exact = (v: string) => !/^-?\d+(\.\d+)?$/.test(v) || (v.replace(/^-/, '').replace('.', '').replace(/^0+(?=\d)/, '').length <= 15 && !/^-?0\d/.test(v));
+  return defs.formulas.filter((f) => usable(f.col)).flatMap((f) => {
+    const columns = [...new Set(leaves(f.col))], refs = columns.map((c) => `${colName(c)}{r}`);
+    const rounded = `IFERROR(ROUND(${body(f.expr)},${type(f.col) === 'Formel' ? 2 : 8}),"")`;
+    const formula = refs.length ? `IF(COUNT(${refs.join(',')})<${refs.length},"",${rounded})` : rounded;
+    if (formula.length > 7000) return [];
+    return [{ col: f.col, formula, rows: data.rows.map((r, i) => (r[f.col] ?? '') === (computed[i]![f.col] ?? '') && columns.every((c) => exact((r[c] ?? '').trim()))) }];
   });
 }
 

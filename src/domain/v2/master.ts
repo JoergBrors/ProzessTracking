@@ -1,3 +1,4 @@
+import { joinLong, splitLong } from './limits.js';
 import { trackingFromSheets, trackingSheets } from './tracking.js';
 import type { ReturnRound } from '../model.js';
 import { history } from './delegations.js';
@@ -89,7 +90,7 @@ function delegationSheets(data: ProjectData): Record<string, string[][]> {
   };
 }
 
-export function masterSheets(data: ProjectData, meta: MasterMeta, history: HistoryEntry[] = []): Sheets {
+function plainSheets(data: ProjectData, meta: MasterMeta, history: HistoryEntry[] = []): Sheets {
   const defs = data.defs;
   const defOf = (col: number) => defs?.fields.find((f) => f.col === col);
   const listName = (id: string | undefined) => defs?.lists.find((l) => l.id === id)?.name ?? '';
@@ -160,7 +161,7 @@ export function skippedProfiles(sheets: Sheets): string[] {
   return (sheets['Adressaten'] ?? []).slice(1).filter((r) => !understood(String(r[2] ?? '').split(';').map((x) => x.trim()).filter(Boolean))).map((r) => String(r[0] ?? '').trim());
 }
 
-export function projectFromMaster(sheets: Sheets): { name: string; data: ProjectData; history: HistoryEntry[] } {
+function fromPlain(sheets: Sheets): { name: string; data: ProjectData; history: HistoryEntry[] } {
   const body = (n: string) => (sheets[n] ?? []).slice(1).map((r) => r.map((c) => String(c ?? '').trim()));
   const fields = body('Felddefinitionen');
   const headers = fields.map((f) => f[1]!);
@@ -309,3 +310,6 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
   });
   return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data, history: historyFromRows(body('Historie')) };
 }
+
+export function masterSheets(...args: Parameters<typeof plainSheets>) { return splitLong(plainSheets(...args)); }
+export function projectFromMaster(sheets: Parameters<typeof fromPlain>[0]) { return fromPlain(joinLong(sheets)); }

@@ -22,6 +22,13 @@ export function evalFormula(expr: string, value: (field: string) => number | nul
 /** Field names an expression refers to. */
 export const references = (expr: string): string[] => [...expr.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]!);
 
+/** The binding rounding rule, as Excel's ROUND: half away from zero, on the decimal representation. */
+export function roundAway(v: number, digits: number): number {
+  const a = Math.abs(v);
+  if (!Number.isFinite(v) || a >= 1e15 || (a !== 0 && a < 1e-7)) return a < 1e-7 ? 0 : v;
+  return Math.sign(v) * Number(Math.round(Number(a + 'e' + digits)) + 'e-' + digits) || 0;
+}
+
 export interface FormulaDef { field: string; expr: string }
 
 /** Order in which formula fields can be computed (a formula may use another formula field). Throws on a cycle. */
@@ -44,7 +51,7 @@ export function computeRow(defs: FormulaDef[], values: Record<string, number | n
   const out = { ...values }, errors: Record<string, string> = {};
   for (const d of orderFormulas(defs)) {
     const r = evalFormula(d.expr, (f) => out[f] ?? null);
-    if (typeof r === 'string') { errors[d.field] = r; out[d.field] = null; } else out[d.field] = Math.round(r * 1e8) / 1e8;
+    if (typeof r === 'string') { errors[d.field] = r; out[d.field] = null; } else out[d.field] = roundAway(r, 8);
   }
   return { values: out, errors };
 }

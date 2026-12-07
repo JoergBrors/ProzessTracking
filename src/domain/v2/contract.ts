@@ -2,6 +2,7 @@
 // Pure domain code: input is the content of the sheets (first row = headers), output is a list of findings. No Excel, no I/O.
 // The checker is the executable form of docs/v2/02-excel-vertrag.md and docs/adr/0019-excel-format-contract.md.
 
+import { joinLong, TEXT_SHEET } from './limits.js';
 import { evalFormula } from './formula.js';
 import { parseValue, VALUE_TYPES, type ValueType } from './fieldtypes.js';
 
@@ -47,6 +48,7 @@ export const SHEETS: Record<string, { required: boolean; columns: string[] }> = 
   'Adressaten': { required: false, columns: ['Profil', 'Ansichten', 'Scope'] },
   'Risiken': { required: false, columns: ['ID', 'Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme', 'Verantwortlicher'] },
 };
+SHEETS[TEXT_SHEET] = { required: false, columns: ['ID', 'Teil', 'Inhalt'] };
 for (const [n, columns] of Object.entries({ ...MGMT_SHEETS, ...TRACK_SHEETS })) SHEETS[n] = { required: false, columns };
 export const FIELD_TYPES = ['Auto-ID', 'Text', 'Langtext', 'Zahl', 'Währung', 'Prozent', 'Datum', 'Ja/Nein', 'Einzelauswahl', 'Mehrfachauswahl', 'Status', 'Referenz', 'Formel', 'URL', 'E-Mail'];
 export const LIST_TYPES = ['Einzelauswahl', 'Status', 'Referenz'];
@@ -81,7 +83,7 @@ export function regexProblem(pattern: string): string | null {
   return null;
 }
 
-export function checkMaster(sheets: Sheets): Finding[] {
+function checkPlain(sheets: Sheets): Finding[] {
   const out: Finding[] = [];
   for (const [name, spec] of Object.entries(SHEETS)) {
     const rows = sheets[name];
@@ -364,3 +366,5 @@ export function checkMaster(sheets: Sheets): Finding[] {
   for (const p of managementProblems((n) => T(n).rows, objectIds as Set<string>, new Set(T('Sprints').rows.map((x) => x['Sprint-ID']!)))) out.push(find(p.sheet, p.code, p.message));
   return out;
 }
+
+export function checkMaster(...args: Parameters<typeof checkPlain>) { return checkPlain(joinLong(args[0] as Record<string, string[][]>), ...(args.slice(1) as [])); }

@@ -1,6 +1,7 @@
+import { importLimits, joinLong } from '../domain/v2/limits.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { join, resolve, sep } from 'node:path';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve, sep } from 'node:path';
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { merge, trusted, type Returned } from '../domain/delegation.js';
 import { demoData } from '../domain/demo.js';
@@ -46,6 +47,13 @@ const index = (v: unknown): number => {
   return v as number;
 };
 
+
+const hashOf = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+/** A free name next to the master file for a copy that must not be lost. */
+function asideName(root: string, name: string): string {
+  const stem = name.replace(/\.master\.xlsx$/i, ''), stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+  for (let n = 1; ; n++) { const path = join(root, `${stem} (extern ${stamp}${n > 1 ? ' ' + n : ''}).xlsx`); if (!existsSync(path)) return path; }
+}
 export class AppService {
   readonly repo: Repository;
   private readonly defaultRoot: string;
@@ -641,8 +649,8 @@ export class AppService {
 
   /** Creates a project from a master workbook (sheet name to rows). The workbook must satisfy the Excel contract; nothing is created otherwise. */
   importMaster(name: unknown, sheets: unknown) {
-    const ok = sheets && typeof sheets === 'object' && !Array.isArray(sheets) && Object.keys(sheets).length <= 40
-      && Object.entries(sheets).every(([name, rows]) => Array.isArray(rows) && rows.length <= (name === 'Delegationshistorie' || name === 'Delegation-Daten' ? 200_001 : 20001) && rows.every((r) => Array.isArray(r) && r.length <= 250 && r.every((c) => typeof c === 'string' && c.length <= 32000)));
+    const ok = sheets && typeof sheets === 'object' && !Array.isArray(sheets) && Object.keys(sheets).length <= importLimits.sheets
+      && Object.values(sheets).every((rows) => Array.isArray(rows) && rows.length <= importLimits.rows && rows.every((r) => Array.isArray(r) && r.length <= importLimits.columns && r.every((c) => typeof c === 'string' && c.length <= importLimits.cell)));
     if (!ok) throw Error('Ungültige Mastervorlage.');
     const problems = checkMaster(sheets as Sheets).filter((f) => f.severity === 'error');
     if (problems.length) throw Error(`Die Mastervorlage verletzt den Vertrag (${problems.length} Fehler): ` + problems.slice(0, 5).map((f) => `${f.sheet}: ${f.message}`).join('; '));
@@ -702,10 +710,21 @@ export class AppService {
         const problems = checkMaster(sheets).filter((f) => f.severity === 'error' && f.code !== 'counter-behind');
         if (problems.length) throw Error('Die Daten verletzen den Excel-Vertrag: ' + problems.slice(0, 2).map((f) => f.message).join('; '));
         const file = masterBook(data, sheets, this.excelProfile());
-        const name = masterFileName(info.name, info.uuid);
-        await publishMaster(file, root, name, { delayMs: this.masterRetryMs, ...(this.masterFault ? { fault: this.masterFault } : {}) });
+        // The name is fixed with the first export: a renamed project keeps its file (and its version history in a synced folder).
         const former = this.repo.meta('master_file:' + id);
-        if (former && former !== name) rmSync(join(root, former), { force: true }); // the project was renamed: one file per project
+        const name = former && basename(former) === former ? former : masterFileName(info.name, info.uuid);
+        const target = join(root, name), written = hashOf(file);
+        const known = [this.repo.meta('master_hash:' + id), this.repo.meta('master_next:' + id)].filter(Boolean);
+        const guard = () => {
+          if (!existsSync(target) || !known.length) return;
+          const found = hashOf(readFileSync(target));
+          if (found !== written && !known.includes(found)) throw Error(`Die Master-Datei „${name}“ wurde außerhalb der App geändert und wird nicht überschrieben. Übernehmen Sie die Änderungen per Merge oder legen Sie die Datei zur Seite.`);
+        };
+        // A file of which the app has no fingerprint (older version, new folder) is kept as a copy before the first overwrite.
+        if (!known.length && existsSync(target)) copyFileSync(target, asideName(root, name));
+        this.repo.setMeta('master_next:' + id, written);
+        await publishMaster(file, root, name, { delayMs: this.masterRetryMs, guard, ...(this.masterFault ? { fault: this.masterFault } : {}) });
+        this.repo.setMeta('master_hash:' + id, written);
         this.storeBase(id, info.revision, data);
         this.repo.setMeta('master_file:' + id, name);
         this.repo.setMeta('master_rev:' + id, String(info.revision));
@@ -718,6 +737,13 @@ export class AppService {
     });
     this.masterQueue = run.catch(() => {});
     return run;
+  }
+
+  /** Decision for an externally changed file: it is kept under a second name, then the state of the app is written. */
+  async resolveMaster(uuid: unknown) {
+    const id = text(uuid, 36), root = this.masterRoot, name = this.repo.meta('master_file:' + id);
+    if (root && name && basename(name) === name && existsSync(join(root, name))) renameSync(join(root, name), asideName(root, name));
+    await this.exportMaster(id);
   }
 
   /** Excel compatibility profile of the generated files (setting; default: only functions every Excel knows). */
@@ -735,10 +761,10 @@ export class AppService {
   }
 
   private checkSheets(sheets: unknown): Sheets {
-    const ok = sheets && typeof sheets === 'object' && !Array.isArray(sheets) && Object.keys(sheets).length <= 40
-      && Object.entries(sheets).every(([name, rows]) => Array.isArray(rows) && rows.length <= (name === 'Delegationshistorie' || name === 'Delegation-Daten' ? 200_001 : 20001) && rows.every((r) => Array.isArray(r) && r.length <= 250 && r.every((c) => typeof c === 'string' && c.length <= 32000)));
+    const ok = sheets && typeof sheets === 'object' && !Array.isArray(sheets) && Object.keys(sheets).length <= importLimits.sheets
+      && Object.values(sheets).every((rows) => Array.isArray(rows) && rows.length <= importLimits.rows && rows.every((r) => Array.isArray(r) && r.length <= importLimits.columns && r.every((c) => typeof c === 'string' && c.length <= importLimits.cell)));
     if (!ok) throw Error('Ungültige Mastervorlage.');
-    return sheets as Sheets;
+    return joinLong(sheets as Sheets);
   }
 
   /** Reads the file's work package rows in the project's column order and checks identity, version and structure. Nothing is changed. */
@@ -799,7 +825,7 @@ export class AppService {
       }
     }
     this.repo.setMeta('master_root', path ? resolve(path) : '');
-    for (const p of this.repo.list()) { for (const k of ['master_rev:', 'master_at:', 'master_file:']) this.repo.setMeta(k + p.uuid, ''); this.setError('master:' + p.uuid, null); }
+    for (const p of this.repo.list()) { for (const k of ['master_rev:', 'master_at:', 'master_file:', 'master_hash:', 'master_next:']) this.repo.setMeta(k + p.uuid, ''); this.setError('master:' + p.uuid, null); }
     if (path) for (const p of this.repo.list()) await this.exportMaster(p.uuid).catch(() => {});
   }
 

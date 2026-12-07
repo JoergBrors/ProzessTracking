@@ -165,7 +165,9 @@ export const MGMT_TAIL: Record<string, string[]> = {
 };
 const s = (n: number) => String(n);
 const o = (n: number | undefined) => (n === undefined ? '' : String(n));
-const n = (v: string | undefined) => (v === undefined || v === '' ? undefined : numberOf(v));
+/** Strict reading: an invalid text becomes NaN and is rejected by the validation; it never turns into 0. */
+const strict = (v: string | undefined) => { const t = String(v ?? '').trim(); return /^\d+([.,]\d+)?([eE][+-]?\d+)?$/.test(t) ? Number(t.replace(',', '.')) : NaN; };
+const n = (v: string | undefined) => (v === undefined || v.trim() === '' ? undefined : strict(v));
 const defined = <T extends object>(x: T): T => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined && v !== '')) as T;
 export function managementSheets(data: ProjectData): Record<string, string[][]> {
   const m = data.rel?.mgmt, out: Record<string, string[][]> = {};
@@ -190,10 +192,10 @@ export function managementFromSheets(body: (sheet: string) => string[][], header
   const m: Management = {};
   const t = body('Teams'); if (t.length) m.teams = t.map(([id, name, members]) => ({ id: id!, name: name!, members: members ?? '' }));
   const p = body('Delegationsprofile'); if (p.length) m.profiles = p.map(([id, name, modes]) => ({ id: id!, name: name!, modes: JSON.parse(modes!) as Record<string, Mode> }));
-  const r = body('Ressourcen'); if (r.length) m.resources = r.map(([id, name, capacity, rate, perDay, days]) => defined({ id: id!, name: name!, capacity: numberOf(capacity), rate: numberOf(rate), perDay: n(perDay), days }));
+  const r = body('Ressourcen'); if (r.length) m.resources = r.map(([id, name, capacity, rate, perDay, days]) => defined({ id: id!, name: name!, capacity: strict(capacity), rate: strict(rate), perDay: n(perDay), days }));
   const ab = body('Abwesenheiten'); if (ab.length) m.absences = ab.map(([resource, from, to, reason]) => defined({ resource: resource!, from: from!, to: to!, reason }));
-  const z = body('Zuordnung'); if (z.length) m.assignments = z.map(([object, resource, hours, actual, remaining]) => defined({ object: object!, resource: resource!, hours: numberOf(hours), actual: n(actual), remaining: n(remaining) }));
-  const b = body('Budget'); if (b.length) m.budget = b.map(([id, name, planned, actual, baseline, committed, remaining, kind, object, block]) => defined({ id: id!, name: name!, planned: numberOf(planned), actual: numberOf(actual), baseline: n(baseline), committed: n(committed), remaining: n(remaining), kind, object, block }));
+  const z = body('Zuordnung'); if (z.length) m.assignments = z.map(([object, resource, hours, actual, remaining]) => defined({ object: object!, resource: resource!, hours: strict(hours), actual: n(actual), remaining: n(remaining) }));
+  const b = body('Budget'); if (b.length) m.budget = b.map(([id, name, planned, actual, baseline, committed, remaining, kind, object, block]) => defined({ id: id!, name: name!, planned: strict(planned), actual: strict(actual), baseline: n(baseline), committed: n(committed), remaining: n(remaining), kind, object, block }));
   const bl = body('Baselines');
   if (bl.length) {
     const map = new Map<string, Baseline>();
@@ -204,7 +206,7 @@ export function managementFromSheets(body: (sheet: string) => string[][], header
   const cap = body('Sprint-Kapazität');
   if (Object.keys(set).length || cap.length) {
     const col = headers.indexOf(set['Punktefeld'] ?? '');
-    m.agile = { capacity: Object.fromEntries(cap.map(([id, c]) => [id!, numberOf(c)])), ...(col >= 0 ? { pointsCol: col } : {}), ...(set['Product Owner'] ? { owner: set['Product Owner'] } : {}), ...(set['Scrum Master'] ? { master: set['Scrum Master'] } : {}) };
+    m.agile = { capacity: Object.fromEntries(cap.map(([id, c]) => [id!, strict(c)])), ...(col >= 0 ? { pointsCol: col } : {}), ...(set['Product Owner'] ? { owner: set['Product Owner'] } : {}), ...(set['Scrum Master'] ? { master: set['Scrum Master'] } : {}) };
   }
   return m;
 }
@@ -212,8 +214,16 @@ export function managementFromSheets(body: (sheet: string) => string[][], header
 export function managementProblems(rows: (sheet: string) => Record<string, string>[], objects: Set<string>, sprints: Set<string>): { sheet: string; code: string; message: string }[] {
   const out: { sheet: string; code: string; message: string }[] = [];
   const bad = (sheet: string, code: string, message: string) => out.push({ sheet, code, message });
-  const nonNeg = (sheet: string, col: string) => { for (const r of rows(sheet)) { const v = r[col] ?? ''; if (v !== '' && !(Number.isFinite(Number(v.replace(',', '.'))) && Number(v.replace(',', '.')) >= 0)) bad(sheet, 'mgmt-number', `${col} „${v}“ ist keine Zahl ≥ 0.`); } };
-  nonNeg('Ressourcen', 'Kapazität (Stunden)'); nonNeg('Ressourcen', 'Satz je Stunde'); nonNeg('Zuordnung', 'Stunden'); nonNeg('Budget', 'Plan'); nonNeg('Budget', 'Ist'); nonNeg('Sprint-Kapazität', 'Kapazität (Punkte)');
+  const check = (sheet: string, required: string[], optional: string[] = []) => {
+    for (const r of rows(sheet)) for (const col of [...required, ...optional]) {
+      const v = String(r[col] ?? '').trim();
+      if (v === '' ? required.includes(col) : !(strict(v) <= MGMT_LIMITS.number)) bad(sheet, 'mgmt-number', v === '' ? `${col} fehlt.` : `${col} „${v}“ ist keine Zahl ≥ 0.`);
+    }
+  };
+  check('Ressourcen', ['Kapazität (Stunden)', 'Satz je Stunde'], ['Stunden je Arbeitstag']);
+  check('Zuordnung', ['Stunden'], ['Ist-Stunden', 'Reststunden']);
+  check('Budget', ['Plan', 'Ist'], ['Baseline', 'Obligo', 'Erwarteter Rest']);
+  check('Sprint-Kapazität', ['Kapazität (Punkte)']);
   const rids = new Set(rows('Ressourcen').map((r) => r['Ressourcen-ID']!));
   for (const a of rows('Zuordnung')) {
     if (!objects.has(a['Objekt-ID']!)) bad('Zuordnung', 'mgmt-object', `Objekt ${a['Objekt-ID']} gibt es nicht.`);

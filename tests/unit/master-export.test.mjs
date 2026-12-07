@@ -95,7 +95,7 @@ test('automatischer Master-Export: Umbenennen behält eine Datei je Projekt, Dat
   service.rename(uuid, 'Anderer Name');
   await service.exportMasterNow(uuid);
   const after = service.masterState(uuid).file;
-  assert.notEqual(after, before);
+  assert.equal(after, before, 'the file name stays stable when the project is renamed (review CR-03)');
   assert.deepEqual(readdirSync(root), [after]);
   await service.setMasterRoot(null);
   assert.equal(service.masterState(uuid).enabled, false);
