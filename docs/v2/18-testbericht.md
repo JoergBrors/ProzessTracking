@@ -5,7 +5,7 @@ Alle Angaben stammen aus tatsächlich ausgeführten Läufen auf dem Entwicklungs
 ## Ausgeführte Befehle und Ergebnis (letzter Lauf, Branch `feature/v2-completion`)
 | Befehl | Ergebnis |
 |---|---|
-| `npm test` (= `npm run test:unit` + `npm run test:e2e`) | Unit: 197 Tests, 196 bestanden, 0 fehlgeschlagen, 1 übersprungen. E2E (Playwright, echte Electron-App) nach „Beispiele & Vorlagen“ und Import-Assistent: 73 bestanden, 0 fehlgeschlagen, 1 übersprungen, Dauer 1,9 min |
+| `npm test` (= `npm run test:unit` + `npm run test:e2e`) | Unit: 199 Tests, 198 bestanden, 0 fehlgeschlagen, 1 übersprungen. E2E (Playwright, echte Electron-App) auf dem Abschlussstand: 73 bestanden, 0 fehlgeschlagen, 1 übersprungen (visuelle Referenzen nur auf den CI-Runnern), Dauer 2,1 min |
 | `node scripts/perf-v2.mjs 1000,5000,20000` | Messtabelle in `26-performance.md` |
 | `npm run help:screenshots`, `npm run handbook` | Screenshots aus der laufenden App und Handbuch neu erzeugt; PDF/HTML liegen unter `build.noindex/handbook` (nicht im Repository) |
 
@@ -28,6 +28,7 @@ Der übersprungene E2E-Test ist der Vergleich der visuellen Referenzbilder (`PT_
 | `tests/unit/delegation-management.test.mjs` | 5 | Phase L: Auswahl nach Themenblock/Sprint, Status und Überfälligkeit, Widerruf sperrt Rückgabe, Teilrückgabe idempotent, Master-Roundtrip der Delegationsdaten, alte Dateien |
 | `tests/unit/management.test.mjs` | 3 | Phasen L–O: Prüfung der Verwaltungsdaten, Auslastung, Budget, Risikomatrix, Burndown, Baseline-Vergleich, Master-Roundtrip, Vertragsfehler, Projektvorlage |
 | `tests/unit/wizard.test.mjs` | 4 | Import-Assistent: Layouterkennung, Kopfzeilenbereinigung, Vorschläge, Aufbau mit zusammengesetzter ID, Regeln, Gruppen, Hilfe, Fehler |
+| `tests/unit/test-packages-workflow.test.mjs` | 2 | Workflow „Testpakete“: nur manueller Start, keine Store-Auslieferung, kein Release, keine Secrets |
 | `tests/unit/help.test.mjs` | +1 | Tooltips |
 | `tests/e2e/help.spec.cjs` | +4 | Delegationscockpit (Empfänger, Frist, überfällig, abschließen, widerrufen); ferner: Navigation in Gruppen mit axe (hell/dunkel) und Historie; Demo-Katalog; Excel-Version, Stammdaten-Art und Merge-Oberfläche mit echter Datei |
 
