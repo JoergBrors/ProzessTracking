@@ -5,13 +5,16 @@ import type { ProjectData } from '../model.js';
 export type Mode = 'omit' | 'read' | 'write';
 export interface Team { id: string; name: string; members: string }
 export interface DelegationProfile { id: string; name: string; /** by field name, so a profile survives column changes */ modes: Record<string, Mode> }
-export interface Resource { id: string; name: string; /** hours available in total */ capacity: number; /** cost per hour */ rate: number }
-export interface Assignment { object: string; resource: string; hours: number }
-export interface BudgetLine { id: string; name: string; planned: number; actual: number }
+export interface Resource { id: string; name: string; /** hours available in total */ capacity: number; /** cost per hour */ rate: number;
+  /** hours per working day (part time); needed for the utilisation over time */ perDay?: number; /** own working weekdays, 1 = Monday, e.g. "1;2;3" */ days?: string }
+export interface Assignment { object: string; resource: string; /** planned hours */ hours: number; actual?: number; /** remaining effort; default planned minus actual */ remaining?: number }
+export interface Absence { resource: string; from: string; to: string; reason?: string }
+export const COST_KINDS = ['Material', 'Extern', 'Sonstiges'];
+export interface BudgetLine { id: string; name: string; planned: number; actual: number; baseline?: number; committed?: number; /** still expected costs; default planned minus actual and committed */ remaining?: number; kind?: string; object?: string; block?: string }
 export interface Baseline { id: string; name: string; at: string; /** object id to [start, end] */ dates: Record<string, [string, string]> }
 export interface AgileSettings { /** column that holds story points */ pointsCol?: number; /** sprint id to capacity (points) */ capacity: Record<string, number>; owner?: string; master?: string }
 export interface Management {
-  teams?: Team[]; profiles?: DelegationProfile[]; resources?: Resource[]; assignments?: Assignment[]; budget?: BudgetLine[]; baselines?: Baseline[]; agile?: AgileSettings;
+  teams?: Team[]; profiles?: DelegationProfile[]; resources?: Resource[]; assignments?: Assignment[]; absences?: Absence[]; budget?: BudgetLine[]; baselines?: Baseline[]; agile?: AgileSettings;
 }
 export const MGMT_LIMITS = { items: 500, baselines: 20, baselineObjects: 20000, text: 200, number: 1e12 };
 const isId = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(s);
@@ -32,12 +35,14 @@ export function validateManagement(input: unknown, objects: Set<string>, columns
   for (const p of profiles) if (!p || !isId(p.id) || !text(p.name, 80) || !p.name.trim() || !p.modes || typeof p.modes !== 'object' || Array.isArray(p.modes)
     || Object.entries(p.modes).length > 250 || Object.entries(p.modes).some(([k, v]) => k.length > 120 || !['omit', 'read', 'write'].includes(v))) fail('Delegationsprofil');
   unique(profiles.map((p) => p.id), 'Profile');
-  const resources = list(m.resources, 'Ressourcen'); for (const r of resources) if (!r || !isId(r.id) || !text(r.name) || !r.name.trim() || !num(r.capacity) || !num(r.rate)) fail('Ressource'); unique(resources.map((r) => r.id), 'Ressourcen');
+  const resources = list(m.resources, 'Ressourcen'); for (const r of resources) if (!r || !isId(r.id) || !text(r.name) || !r.name.trim() || !num(r.capacity) || !num(r.rate) || (r.perDay !== undefined && !(num(r.perDay) && r.perDay <= 24)) || (r.days !== undefined && !/^[1-7](;[1-7])*$/.test(r.days))) fail('Ressource'); unique(resources.map((r) => r.id), 'Ressourcen');
   const rids = new Set(resources.map((r) => r.id));
   const assignments = list(m.assignments, 'Zuordnung');
-  for (const a of assignments) if (!a || !rids.has(a.resource) || !objects.has(a.object) || !num(a.hours)) fail('Zuordnung (Ressource oder Objekt unbekannt, Stunden ungültig)');
+  for (const a of assignments) if (!a || !rids.has(a.resource) || !objects.has(a.object) || !num(a.hours) || (a.actual !== undefined && !num(a.actual)) || (a.remaining !== undefined && !num(a.remaining))) fail('Zuordnung (Ressource oder Objekt unbekannt, Stunden ungültig)');
   unique(assignments.map((a) => a.object + '\u0000' + a.resource), 'Zuordnung');
-  const budget = list(m.budget, 'Budget'); for (const b of budget) if (!b || !isId(b.id) || !text(b.name) || !b.name.trim() || !num(b.planned) || !num(b.actual)) fail('Budgetposition'); unique(budget.map((b) => b.id), 'Budget');
+  const budget = list(m.budget, 'Budget'); for (const b of budget) if (!b || !isId(b.id) || !text(b.name) || !b.name.trim() || !num(b.planned) || !num(b.actual) || [b.baseline, b.committed, b.remaining].some((v) => v !== undefined && !num(v))
+    || (b.kind !== undefined && !COST_KINDS.includes(b.kind)) || (b.object !== undefined && !objects.has(b.object)) || (b.block !== undefined && !text(b.block, 40))) fail('Budgetposition'); unique(budget.map((b) => b.id), 'Budget');
+  for (const a of list(m.absences, 'Abwesenheiten')) if (!a || !rids.has(a.resource) || !date(a.from) || !date(a.to) || a.from > a.to || (a.reason !== undefined && !text(a.reason))) fail('Abwesenheit (Ressource unbekannt oder Zeitraum ungültig)');
   const baselines = list(m.baselines, 'Baselines');
   if (baselines.length > MGMT_LIMITS.baselines) fail('zu viele Baselines');
   for (const b of baselines) {
@@ -106,6 +111,41 @@ export function compareBaseline(b: Baseline, current: { id: string; start: strin
     .sort((x, y) => Math.abs(y.shiftDays) - Math.abs(x.shiftDays) || x.object.localeCompare(y.object));
 }
 
+export interface Costs { scope: string; planned: number; baseline: number; actual: number; committed: number; remaining: number; expected: number; variance: number; resources: number; material: number; external: number; other: number }
+/**
+ * Costs of the project, of every topic block (with its sub-blocks) and of every object that has costs.
+ * Expected total = budget lines (actual + committed + remaining) + resource costs (rate × (actual + remaining hours)).
+ */
+export function costsOf(data: ProjectData): Costs[] {
+  const m = data.rel?.mgmt, blocks = data.rel?.blocks ?? [], blockOf = data.rel?.blockOf ?? {};
+  const lines = m?.budget ?? [], rate = new Map((m?.resources ?? []).map((r) => [r.id, r.rate]));
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const sum = (scope: string, bs: BudgetLine[], as: Assignment[]): Costs => {
+    const c: Costs = { scope, planned: 0, baseline: 0, actual: 0, committed: 0, remaining: 0, expected: 0, variance: 0, resources: 0, material: 0, external: 0, other: 0 };
+    for (const b of bs) {
+      const committed = b.committed ?? 0, remaining = b.remaining ?? Math.max(0, b.planned - b.actual - committed), expected = b.actual + committed + remaining;
+      c.planned += b.planned; c.baseline += b.baseline ?? b.planned; c.actual += b.actual; c.committed += committed; c.remaining += remaining; c.expected += expected;
+      c[b.kind === 'Material' ? 'material' : b.kind === 'Extern' ? 'external' : 'other'] += expected;
+    }
+    for (const a of as) { const cost = (rate.get(a.resource) ?? 0) * ((a.actual ?? 0) + remainingHours(a)); c.resources += cost; c.expected += cost; }
+    c.variance = c.planned - c.expected;
+    for (const k of Object.keys(c) as (keyof Costs)[]) if (k !== 'scope') (c[k] as number) = r2(c[k] as number);
+    return c;
+  };
+  const all = m?.assignments ?? [];
+  const out = [sum('Projekt', lines, all)];
+  for (const block of blocks) {
+    const inside = new Set([block.id]);
+    for (let grew = true; grew;) { grew = false; for (const b of blocks) if (b.parent && inside.has(b.parent) && !inside.has(b.id)) { inside.add(b.id); grew = true; } }
+    const has = (o: string | undefined) => o !== undefined && inside.has(blockOf[o] ?? '');
+    const bs = lines.filter((l) => (l.block && inside.has(l.block)) || has(l.object)), as = all.filter((a) => has(a.object));
+    if (bs.length || as.length) out.push(sum('Themenblock ' + block.name, bs, as));
+  }
+  for (const o of [...new Set([...lines.flatMap((l) => (l.object ? [l.object] : [])), ...all.map((a) => a.object)])]) out.push(sum('Objekt ' + o, lines.filter((l) => l.object === o), all.filter((a) => a.object === o)));
+  return out;
+}
+export const remainingHours = (a: Assignment) => a.remaining ?? Math.max(0, a.hours - (a.actual ?? 0));
+
 // ---------- master workbook ----------
 export const MGMT_SHEETS: Record<string, string[]> = {
   'Teams': ['Team-ID', 'Name', 'Mitglieder'],
@@ -113,20 +153,30 @@ export const MGMT_SHEETS: Record<string, string[]> = {
   'Ressourcen': ['Ressourcen-ID', 'Name', 'Kapazität (Stunden)', 'Satz je Stunde'],
   'Zuordnung': ['Objekt-ID', 'Ressourcen-ID', 'Stunden'],
   'Budget': ['Budget-ID', 'Position', 'Plan', 'Ist'],
+  'Abwesenheiten': ['Ressourcen-ID', 'Von', 'Bis', 'Grund'],
   'Baselines': ['Baseline-ID', 'Name', 'Zeitpunkt', 'Objekt-ID', 'Start', 'Ende'],
   'Agil-Kennzahlen': ['Einstellung', 'Wert'],
   'Sprint-Kapazität': ['Sprint-ID', 'Kapazität (Punkte)'],
 };
+export const MGMT_TAIL: Record<string, string[]> = {
+  'Ressourcen': ['Stunden je Arbeitstag', 'Arbeitstage'],
+  'Zuordnung': ['Ist-Stunden', 'Reststunden'],
+  'Budget': ['Baseline', 'Obligo', 'Erwarteter Rest', 'Kostenart', 'Objekt-ID', 'Themenblock-ID'],
+};
 const s = (n: number) => String(n);
+const o = (n: number | undefined) => (n === undefined ? '' : String(n));
+const n = (v: string | undefined) => (v === undefined || v === '' ? undefined : numberOf(v));
+const defined = <T extends object>(x: T): T => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined && v !== '')) as T;
 export function managementSheets(data: ProjectData): Record<string, string[][]> {
   const m = data.rel?.mgmt, out: Record<string, string[][]> = {};
   if (!m) return out;
-  const put = (name: string, rows: string[][]) => { if (rows.length) out[name] = [MGMT_SHEETS[name]!, ...rows]; };
+  const put = (name: string, rows: string[][]) => { if (rows.length) out[name] = [[...MGMT_SHEETS[name]!, ...(MGMT_TAIL[name] ?? [])], ...rows]; };
   put('Teams', (m.teams ?? []).map((t) => [t.id, t.name, t.members]));
   put('Delegationsprofile', (m.profiles ?? []).map((p) => [p.id, p.name, JSON.stringify(p.modes)]));
-  put('Ressourcen', (m.resources ?? []).map((r) => [r.id, r.name, s(r.capacity), s(r.rate)]));
-  put('Zuordnung', (m.assignments ?? []).map((a) => [a.object, a.resource, s(a.hours)]));
-  put('Budget', (m.budget ?? []).map((b) => [b.id, b.name, s(b.planned), s(b.actual)]));
+  put('Ressourcen', (m.resources ?? []).map((r) => [r.id, r.name, s(r.capacity), s(r.rate), o(r.perDay), r.days ?? '']));
+  put('Abwesenheiten', (m.absences ?? []).map((a) => [a.resource, a.from, a.to, a.reason ?? '']));
+  put('Zuordnung', (m.assignments ?? []).map((a) => [a.object, a.resource, s(a.hours), o(a.actual), o(a.remaining)]));
+  put('Budget', (m.budget ?? []).map((b) => [b.id, b.name, s(b.planned), s(b.actual), o(b.baseline), o(b.committed), o(b.remaining), b.kind ?? '', b.object ?? '', b.block ?? '']));
   put('Baselines', (m.baselines ?? []).flatMap((b) => Object.entries(b.dates).map(([o, d]) => [b.id, b.name, b.at, o, d[0], d[1]])));
   const a = m.agile;
   if (a) {
@@ -140,9 +190,10 @@ export function managementFromSheets(body: (sheet: string) => string[][], header
   const m: Management = {};
   const t = body('Teams'); if (t.length) m.teams = t.map(([id, name, members]) => ({ id: id!, name: name!, members: members ?? '' }));
   const p = body('Delegationsprofile'); if (p.length) m.profiles = p.map(([id, name, modes]) => ({ id: id!, name: name!, modes: JSON.parse(modes!) as Record<string, Mode> }));
-  const r = body('Ressourcen'); if (r.length) m.resources = r.map(([id, name, capacity, rate]) => ({ id: id!, name: name!, capacity: numberOf(capacity), rate: numberOf(rate) }));
-  const z = body('Zuordnung'); if (z.length) m.assignments = z.map(([object, resource, hours]) => ({ object: object!, resource: resource!, hours: numberOf(hours) }));
-  const b = body('Budget'); if (b.length) m.budget = b.map(([id, name, planned, actual]) => ({ id: id!, name: name!, planned: numberOf(planned), actual: numberOf(actual) }));
+  const r = body('Ressourcen'); if (r.length) m.resources = r.map(([id, name, capacity, rate, perDay, days]) => defined({ id: id!, name: name!, capacity: numberOf(capacity), rate: numberOf(rate), perDay: n(perDay), days }));
+  const ab = body('Abwesenheiten'); if (ab.length) m.absences = ab.map(([resource, from, to, reason]) => defined({ resource: resource!, from: from!, to: to!, reason }));
+  const z = body('Zuordnung'); if (z.length) m.assignments = z.map(([object, resource, hours, actual, remaining]) => defined({ object: object!, resource: resource!, hours: numberOf(hours), actual: n(actual), remaining: n(remaining) }));
+  const b = body('Budget'); if (b.length) m.budget = b.map(([id, name, planned, actual, baseline, committed, remaining, kind, object, block]) => defined({ id: id!, name: name!, planned: numberOf(planned), actual: numberOf(actual), baseline: n(baseline), committed: n(committed), remaining: n(remaining), kind, object, block }));
   const bl = body('Baselines');
   if (bl.length) {
     const map = new Map<string, Baseline>();

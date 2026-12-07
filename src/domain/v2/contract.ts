@@ -11,9 +11,10 @@ export interface Finding { severity: 'error' | 'warn'; code: string; sheet: stri
 export const FORMAT_VERSION = 2;
 /** Required sheets with their exact column headers, in order. Optional sheets are checked when present. */
 /** Optional trailing columns that are accepted after the fixed header (older files without them stay valid). */
-import { MGMT_SHEETS, managementProblems } from './management.js';
+import { MGMT_SHEETS, MGMT_TAIL, managementProblems } from './management.js';
 import { TRACK_SHEETS } from './tracking.js';
 export const TAIL: Record<string, string[]> = { 'Adressaten': ['ID'], 'Historie': ['Zeitpunkt', 'Feld', 'Vorher', 'Nachher'], 'Listen': ['Art'], 'Delegation-Baseline': ['Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben', 'Zwischenstände', 'Vergleichsstand'] };
+Object.assign(TAIL, MGMT_TAIL);
 export const SHEETS: Record<string, { required: boolean; columns: string[] }> = {
   'Delegationshistorie': { required: false, columns: ['Delegations-ID', 'Rückgabe', 'Zeitpunkt', 'Datei geändert', 'Prüfsumme', 'Objekt-ID', 'Feld', 'Vorher', 'Nachher', 'Ergebnis', 'Grund'] },
   'Delegation-Daten': { required: false, columns: ['Delegations-ID', 'Spalte', 'Teil', 'Inhalt'] },

@@ -1,7 +1,8 @@
 // Sections of phases L–O: Gantt/baseline (Termine), points/burndown (Agil), teams/profiles (Delegationen), the view "Ressourcen".
 import { sprintsOf, velocity } from '../domain/v2/agile.js';
 import { planOf } from '../domain/v2/planning.js';
-import { budgetOf, burndown, compareBaseline, isEmptyManagement, loads, pointsOf, riskMatrix, type Management } from '../domain/v2/management.js';
+import { capacityOf, type Period } from '../domain/v2/capacity.js';
+import { budgetOf, burndown, compareBaseline, COST_KINDS, costsOf, isEmptyManagement, loads, pointsOf, riskMatrix, type Absence, type Assignment, type BudgetLine, type Management, type Resource } from '../domain/v2/management.js';
 import { emptyRelations, type Relations } from '../domain/v2/relations.js';
 import { riskLevel } from '../domain/v2/reporting.js';
 import { pt, reload, run, state } from './context.js';
@@ -166,33 +167,61 @@ export function delegationExtras(root: HTMLElement) {
 }
 
 // ---------------------------------------------------------------- Phase O: the view "Ressourcen"
+/** Turns the text inputs of optional columns into numbers; empty optional values are left out. */
+function optional<T extends object>(row: T, numbers: (keyof T)[], texts: (keyof T)[] = []): T {
+  const out = { ...row } as Record<keyof T, unknown>;
+  for (const k of [...numbers, ...texts]) if (out[k] === undefined || String(out[k]).trim() === '') delete out[k];
+  for (const k of numbers) if (out[k] !== undefined) out[k] = Number(String(out[k]).replace(',', '.'));
+  return out as T;
+}
+function capacitySection(root: HTMLElement) {
+  const { data } = state.open!, body = h('div');
+  const period = select(['Tag', 'Woche', 'Monat'].map((p): [string, string] => [p, p]), 'Woche', { 'aria-label': 'Zeitraum der Auslastung', onchange: () => draw() });
+  const draw = () => {
+    const c = capacityOf(data, period.value as Period);
+    body.replaceChildren(...(c.problems.length ? [h('ul', { className: 'errors' }, ...c.problems.slice(0, 20).map((p) => h('li', {}, p)))] : []),
+      c.rows.length ? table(['Ressource', 'Zeitraum', 'Bedarf (Std.)', 'Kapazität (Std.)', 'Überlast'], c.rows.slice(0, 500).map((r) => [r.resource, r.period, String(r.demand), String(r.capacity), r.over ? 'ja' : 'nein']), 'Auslastung über die Zeit, Tabelle') : h('p', { className: 'muted' }, 'Kein offener Bedarf berechnet.'));
+  };
+  draw();
+  root.append(h('section', { id: 'capacity', 'aria-label': 'Auslastung über die Zeit' }, h('h3', {}, 'Auslastung über die Zeit'), field('Zeitraum', period), body));
+}
 export function resourcesView(root: HTMLElement) {
   const open = state.open!, { data } = open;
   const m = data.rel?.mgmt;
   const objects = data.rows.map((r): [string, string] => [r[data.id]!.trim(), r[data.id]!.trim() + (r[data.label] && data.label !== data.id ? ' ' + r[data.label] : '')]);
   root.append(h('p', { className: 'muted' }, 'Ressourcen, Zuordnung von Stunden zu Objekten, Budget und Risikomatrix. Die Auslastung ist die Summe der Stunden gegen die verfügbaren Stunden. ', tip('resources')));
 
-  root.append(listEditor('Ressourcen', m?.resources ?? [], [{ key: 'name', label: 'Name', type: 'text' }, { key: 'capacity', label: 'Verfügbar (Stunden)', type: 'number' }, { key: 'rate', label: 'Satz je Stunde', type: 'number' }],
+  root.append(listEditor<Resource>('Ressourcen', m?.resources ?? [], [{ key: 'name', label: 'Name', type: 'text' }, { key: 'capacity', label: 'Verfügbar (Stunden)', type: 'number' }, { key: 'rate', label: 'Satz je Stunde', type: 'number' }, { key: 'perDay', label: 'Stunden je Arbeitstag', type: 'text' }, { key: 'days', label: 'Arbeitstage (z. B. 1;2;3)', type: 'text' }],
     () => ({ id: nextId('R', (m?.resources ?? []).map((r) => r.id)), name: '', capacity: 0, rate: 0 }), (rows) => {
-      const keep = rows.filter((r) => r.name.trim());
+      const keep = rows.filter((r) => r.name.trim()).map((r) => optional(r, ['perDay'], ['days']));
       const ids = new Set(keep.map((r) => r.id));
-      return saveMgmt({ resources: keep, assignments: (m?.assignments ?? []).filter((a) => ids.has(a.resource)) });
+      return saveMgmt({ resources: keep, assignments: (m?.assignments ?? []).filter((a) => ids.has(a.resource)), absences: (m?.absences ?? []).filter((a) => ids.has(a.resource)) });
     }));
   const resources = (m?.resources ?? []).map((r): [string, string] => [r.id, r.name]);
   if (resources.length) {
-    root.append(listEditor('Zuordnung', m?.assignments ?? [], [{ key: 'object', label: 'Objekt', type: 'select', options: objects.slice(0, 2000) }, { key: 'resource', label: 'Ressource', type: 'select', options: resources }, { key: 'hours', label: 'Stunden', type: 'number' }],
-      () => ({ object: objects[0]?.[0] ?? '', resource: resources[0]![0], hours: 0 }), (rows) => saveMgmt({ assignments: rows })));
+    root.append(listEditor<Assignment>('Zuordnung', m?.assignments ?? [], [{ key: 'object', label: 'Objekt', type: 'select', options: objects.slice(0, 2000) }, { key: 'resource', label: 'Ressource', type: 'select', options: resources }, { key: 'hours', label: 'Stunden', type: 'number' }, { key: 'actual', label: 'Ist-Stunden', type: 'text' }, { key: 'remaining', label: 'Reststunden', type: 'text' }],
+      () => ({ object: objects[0]?.[0] ?? '', resource: resources[0]![0], hours: 0 }), (rows) => saveMgmt({ assignments: rows.map((r) => optional(r, ['actual', 'remaining'])) })));
+    root.append(listEditor<Absence>('Abwesenheiten', m?.absences ?? [], [{ key: 'resource', label: 'Ressource', type: 'select', options: resources }, { key: 'from', label: 'Von', type: 'text' }, { key: 'to', label: 'Bis', type: 'text' }, { key: 'reason', label: 'Grund', type: 'text' }],
+      () => ({ resource: resources[0]![0], from: '', to: '' }), (rows) => saveMgmt({ absences: rows.map((r) => optional(r, [], ['reason'])) })));
     const l = loads(m);
     root.append(h('section', { id: 'load', 'aria-label': 'Auslastung' }, h('h3', {}, 'Auslastung'),
       h('p', { role: 'status' }, `${l.filter((x) => x.over).length} von ${l.length} Ressourcen überlastet.`),
       table(['Ressource', 'Zugeordnet (Std.)', 'Verfügbar (Std.)', 'Auslastung', 'Kosten'], l.map((x) => [x.resource.name, String(x.hours), String(x.capacity), x.capacity ? Math.round((x.hours / x.capacity) * 100) + ' %' + (x.over ? ' – überlastet' : '') : '–', money(x.cost)]), 'Auslastung der Ressourcen')));
   }
 
-  root.append(listEditor('Budget', m?.budget ?? [], [{ key: 'name', label: 'Position', type: 'text' }, { key: 'planned', label: 'Plan', type: 'number' }, { key: 'actual', label: 'Ist', type: 'number' }],
-    () => ({ id: nextId('B', (m?.budget ?? []).map((b) => b.id)), name: '', planned: 0, actual: 0 }), (rows) => saveMgmt({ budget: rows.filter((r) => r.name.trim()) })));
+  if (resources.length) capacitySection(root);
+
+  root.append(listEditor<BudgetLine>('Budget', m?.budget ?? [], [{ key: 'name', label: 'Position', type: 'text' }, { key: 'planned', label: 'Plan', type: 'number' }, { key: 'actual', label: 'Ist', type: 'number' },
+    { key: 'baseline', label: 'Baseline', type: 'text' }, { key: 'committed', label: 'Obligo', type: 'text' }, { key: 'remaining', label: 'Erwarteter Rest', type: 'text' },
+    { key: 'kind', label: 'Kostenart', type: 'select', options: [['', '–'], ...COST_KINDS.map((k): [string, string] => [k, k])] }, { key: 'object', label: 'Objekt', type: 'select', options: [['', '–'], ...objects.slice(0, 2000)] },
+    { key: 'block', label: 'Themenblock', type: 'select', options: [['', '–'], ...(data.rel?.blocks ?? []).map((x): [string, string] => [x.id, x.name])] }],
+    () => ({ id: nextId('B', (m?.budget ?? []).map((b) => b.id)), name: '', planned: 0, actual: 0 }), (rows) => saveMgmt({ budget: rows.filter((r) => r.name.trim()).map((r) => optional(r, ['baseline', 'committed', 'remaining'], ['kind', 'object', 'block'])) })));
   const b = budgetOf(m);
   root.append(h('section', { id: 'budget-sum', 'aria-label': 'Budgetübersicht' }, h('h3', {}, 'Budgetübersicht'),
     table(['Plan', 'Ist', 'Abweichung (Plan − Ist)', 'Ressourcenkosten', 'Prognose (Ist + Ressourcenkosten)'], [[money(b.planned), money(b.actual), money(b.variance) + (b.variance < 0 ? ' – Überschreitung' : ''), money(b.resourceCost), money(b.forecast)]], 'Budgetübersicht, Tabelle')));
+
+  root.append(h('section', { id: 'costs', 'aria-label': 'Kosten je Ebene' }, h('h3', {}, 'Kosten je Ebene'),
+    table(['Ebene', 'Plan', 'Baseline', 'Ist', 'Obligo', 'Rest', 'Ressourcen', 'Material', 'Extern', 'Erwartete Gesamtkosten', 'Abweichung'], costsOf(data).slice(0, 500).map((c) => [c.scope, ...[c.planned, c.baseline, c.actual, c.committed, c.remaining, c.resources, c.material, c.external, c.expected, c.variance].map(money)]), 'Kosten je Ebene, Tabelle')));
 
   const risks = data.rel?.risks ?? [];
   const grid = riskMatrix(risks), labels = ['Hoch', 'Mittel', 'Niedrig'], cols = ['Niedrig', 'Mittel', 'Hoch'];

@@ -375,7 +375,7 @@ export const CHAPTERS: Chapter[] = [
     id: 'resources', title: 'Ressourcen, Budget und Risikomatrix',
     goal: 'Sie planen Personal- und Geldeinsatz und sehen Überlastung, Abweichung und Risiken auf einen Blick.',
     requirements: 'Ein geöffnetes Projekt. Für die Zuordnung mindestens eine Ressource.',
-    steps: ['Öffnen Sie „Ressourcen“.', 'Tragen Sie unter „Ressourcen“ Name, verfügbare Stunden und Satz je Stunde ein und wählen Sie „Speichern“.', 'Ordnen Sie unter „Zuordnung“ Stunden einem Objekt und einer Ressource zu.',
+    steps: ['Für die „Auslastung über die Zeit“ tragen Sie je Ressource „Stunden je Arbeitstag“ und bei Teilzeit die Arbeitstage ein (1 = Montag), dazu Abwesenheiten. Der Rest der zugeordneten Stunden wird gleichmäßig auf die prognostizierten Arbeitstage des Objekts verteilt, je Tag, Woche oder Monat.', 'Budgetpositionen können Baseline, Obligo, erwarteten Rest, Kostenart, Objekt oder Themenblock tragen. „Kosten je Ebene“ zeigt die erwarteten Gesamtkosten für Projekt, Themenblöcke und Objekte.', 'Öffnen Sie „Ressourcen“.', 'Tragen Sie unter „Ressourcen“ Name, verfügbare Stunden und Satz je Stunde ein und wählen Sie „Speichern“.', 'Ordnen Sie unter „Zuordnung“ Stunden einem Objekt und einer Ressource zu.',
       'Lesen Sie die „Auslastung“ ab: überlastete Ressourcen sind gekennzeichnet.', 'Pflegen Sie unter „Budget“ Plan und Ist; die „Budgetübersicht“ rechnet Abweichung und Prognose.', 'Die „Risikomatrix“ ordnet die Risiken aus „Berichte“ nach Auswirkung und Wahrscheinlichkeit.',
       'Eine Projektvorlage legen Sie unter „Beispiele & Vorlagen“ an.'],
     example: 'Anna hat 40 Stunden und ist mit 30 Stunden zu 75 % ausgelastet; Ben hat 10 Stunden, aber 12 zugeordnet und ist überlastet.',
