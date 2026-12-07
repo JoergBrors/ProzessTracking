@@ -312,7 +312,7 @@ export const CHAPTERS: Chapter[] = [
     requirements: 'Keine.',
     steps: ['Unter „Einstellungen“ wählen Sie Farbschema und Schriftgröße.', 'Strg oder Cmd mit 1 bis 7 wechselt die Bereiche.', 'Strg/Cmd + F sucht Objekte, Strg/Cmd + S sichert.',
       'F1 öffnet die Hilfe zur aktuellen Ansicht.', 'Mit Tab erreichen Sie jedes Bedienelement, mit Esc schließen Sie eine Erklärung.',
-      'Die „Einfache Ansicht“ ist beim ersten Start eingeschaltet; der Schalter steht oben in der Navigation, die beim Scrollen stehen bleibt. Eingeschaltet bleiben nur Projekte, Objekte, Dashboard, Sicherungen und Hilfe sichtbar, und „Projekte“ bietet nur den „Import-Assistent …“ an. Mit demselben Schalter wechseln Sie zur vollen Ansicht mit allen Menüpunkten; Ihre Daten ändern sich dabei nicht.'],
+      'Die „Einfache Ansicht“ ist beim ersten Start eingeschaltet; der Schalter steht oben in der Navigation, die beim Scrollen stehen bleibt. Eingeschaltet bleiben nur Projekte, Objekte, Dashboard, Sicherungen und Hilfe sichtbar, „Projekte“ bietet nur den „Import-Assistent …“ an, und unter „Objekte“ können Sie weiterhin delegieren und Delegationen zurücklesen. Mit demselben Schalter wechseln Sie zur vollen Ansicht mit allen Menüpunkten; Ihre Daten ändern sich dabei nicht.'],
     example: 'Auf der Baustelle wählen Sie das dunkle Farbschema und 125 % Schrift.',
     result: 'Die Einstellung gilt sofort und bleibt gespeichert.',
     errors: [['Die Schrift ist zu klein.', 'Wählen Sie 150 % oder vergrößern Sie über das Menü „Ansicht“.']],

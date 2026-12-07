@@ -284,7 +284,10 @@ test('Einfache Ansicht: nur das Nötigste, Rückkehr zur vollen Ansicht', async 
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   expect(await names()).toEqual(['Projekte', 'Dashboard', 'Objekte', 'Sicherungen', 'Hilfe & Anleitung']);
-  await expect(button(page, 'Delegation zurücklesen …')).toHaveCount(0);
+  await expect(button(page, 'Delegation zurücklesen …')).toBeVisible();
+  await expect(button(page, /Wert für Auswahl setzen/)).toHaveCount(0);
+  await page.getByLabel('NE4-001 zum Delegieren auswählen').check();
+  await expect(button(page, 'Ausgewählte delegieren (1) …')).toBeEnabled();
   await expect(button(page, 'Hilfetexte zu den Feldern bearbeiten …')).toHaveCount(0);
   await expect(page.getByLabel('NE4-001 zum Delegieren auswählen')).toBeVisible();
   await nav(page, 'Projekte');

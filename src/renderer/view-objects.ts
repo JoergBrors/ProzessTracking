@@ -195,10 +195,10 @@ export function objectsView(root: HTMLElement) {
       h('div', { className: 'toolbar' },
         button('Alle angezeigten auswählen', () => { rows.forEach(({ i }) => marked.add(i)); draw(); }),
         button('Auswahl aufheben', () => { marked.clear(); draw(); }),
-        ...(isSimple() ? [] : [button('Ausgewählte delegieren (' + marked.size + ') …', () => delegationPanel(delegation, [...marked].sort((a, b) => a - b)), { disabled: !marked.size, id: 'delegate' }),
+        button('Ausgewählte delegieren (' + marked.size + ') …', () => delegationPanel(delegation, [...marked].sort((a, b) => a - b)), { disabled: !marked.size, id: 'delegate' }),
         button('Delegation zurücklesen …', () => returnPanel(delegation)),
-        button('Wert für Auswahl setzen (' + marked.size + ') …', () => bulkPanel(bulk, [...marked].sort((a, b) => a - b), () => afterSave(-1)), { disabled: !marked.size, id: 'bulk-open' }),
-        tip('delegate')]),
+        isSimple() ? null : button('Wert für Auswahl setzen (' + marked.size + ') …', () => bulkPanel(bulk, [...marked].sort((a, b) => a - b), () => afterSave(-1)), { disabled: !marked.size, id: 'bulk-open' }),
+        tip('delegate'),
         cards ? field('Sortieren nach', select([['', 'Reihenfolge im Projekt'], ['id', 'Objekt-ID'], ['progress', 'Fortschritt'], ['status', 'Status'], ...data.headers.map((n, c) => ['c' + c, n] as [string, string]).filter(([, n]) => n !== data.headers[data.id])], sortKey, {
           onchange: (e: Event) => { sortKey = (e.target as HTMLSelectElement).value; shown = STEP; draw(); },
         })) : null,
@@ -240,7 +240,8 @@ export function objectsView(root: HTMLElement) {
             const go = document.getElementById('delegate') as HTMLButtonElement;
             go.disabled = !marked.size;
             go.textContent = 'Ausgewählte delegieren (' + marked.size + ') …';
-          const set = document.getElementById('bulk-open') as HTMLButtonElement;
+          const set = document.getElementById('bulk-open') as HTMLButtonElement | null;
+          if (!set) return; // hidden in the simple view
           set.disabled = !marked.size;
           set.textContent = 'Wert für Auswahl setzen (' + marked.size + ') …';
           } }),
