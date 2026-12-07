@@ -31,6 +31,7 @@ import { moveProblem } from '../domain/v2/agile.js';
 import { validateRelations } from '../domain/v2/relations.js';
 import { doubtfulValue, history, olderReturn, acceptsReturn, overview, selectObjects, type Selection } from '../domain/v2/delegations.js';
 import { checkMaster, FORMAT_VERSION, type Sheets } from '../domain/v2/contract.js';
+import { extendProject } from '../domain/v2/extend.js';
 import { buildDraft } from '../domain/v2/draft.js';
 import { masterSheets, projectFromMaster, workColumnTypes } from '../domain/v2/master.js';
 import { excelRows, workbook, xlsx } from './xlsx.js';
@@ -172,7 +173,7 @@ export class AppService {
     const built = buildDraft(draft, todayKey());
     // the draft must survive the way through the master workbook sheets (the XLSX file itself is not written here)
     const again = projectFromMaster(masterSheets(built.data, { id: 'draft', name: built.name, revision: 1 })).data;
-    const core = (d: ProjectData) => JSON.stringify([d.headers, d.rows, d.rel?.blockOf, d.rel?.links, d.rel?.risks]);
+    const core = (d: ProjectData) => JSON.stringify([d.headers, d.rows, d.rel?.blockOf, d.rel?.links, d.rel?.risks, d.rel?.mgmt?.resources?.map((r) => r.name), d.rel?.mgmt?.assignments?.map((a) => [a.object, a.resource])]);
     if (core(again) !== core(built.data)) throw Error('Entwurf: Er übersteht den Weg über die Master-Excel nicht unverändert.');
     return built;
   }
@@ -368,6 +369,26 @@ export class AppService {
     }, 'Assistent');
     this.changed(id);
     return { applied: plan.lines.length, revision: this.repo.info(id).revision };
+  }
+
+  /** Preview of additions to a project (work packages, resources); writes nothing. */
+  planExtension(uuid: unknown, input: unknown) {
+    const id = text(uuid, 36), info = this.repo.info(id);
+    const { data, lines } = extendProject(this.repo.data(id), input);
+    return { project: id, name: info.name, revision: info.revision, lines, data };
+  }
+
+  /** Applies previewed additions completely or not at all. Only the user can trigger this. */
+  async applyExtension(uuid: unknown, revision: unknown, input: unknown) {
+    const id = text(uuid, 36), expected = index(revision);
+    await this.backup(id);
+    const plan = this.planExtension(id, input);
+    if (plan.revision !== expected) throw Error('Das Projekt wurde inzwischen geändert. Bitte den Vorschlag neu erstellen lassen.');
+    this.repo.replace(id, plan.name, plan.data, expected, (next) => {
+      this.log(id, plan.lines.filter((l) => l.kind !== 'Hinweis').map((l) => entry(next.revision, 'Assistent bestätigt', l.object, l.kind, '', l.text)));
+    }, 'Assistent');
+    this.changed(id);
+    return { revision: this.repo.info(id).revision };
   }
 
   /** Change history of a project (newest last, at most 2000 entries). */

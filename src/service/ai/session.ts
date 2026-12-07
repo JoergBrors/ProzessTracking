@@ -21,7 +21,11 @@ const fake: Fetch = async (url, init) => {
   // "entwirf <Name>" proposes a project
   const wanted = /^entwirf (.+)$/.exec(asked);
   const draft = { name: wanted?.[1], goal: 'Testziel', tasks: [{ key: 'a', title: 'Aufmaß nehmen', phase: 'Planung', days: 1 }, { key: 'b', title: 'Material bestellen', phase: 'Beschaffung', dependsOn: ['a'] }] };
-  const output = wanted ? (results.length ? say('Der Entwurf liegt vor.') : call('project_draft', draft))
+  // "ergänze <Name>" assigns a resource to the first object of the project in focus
+  const more = /^ergänze (.+)$/.exec(asked);
+  const focus = /UUID ([0-9a-f-]{36})/.exec(String(init.body))?.[1];
+  const output = more ? (results.some((r: string) => r.includes('"applied":false')) ? say('Die Ergänzung liegt vor.') : call('project_extend', { project: focus, assignments: [{ object: 'AP-001', resources: [more[1]] }] }))
+    : wanted ? (results.length ? say('Der Entwurf liegt vor.') : call('project_draft', draft))
     : !results.length ? call('project_list', {})
     : change && results.length === 1 ? call('change_propose', { project: JSON.parse(results[0])[0].uuid, changes: [{ object: change[1], field: change[2], value: change[3] }] })
       : say(change ? 'Der Vorschlag liegt vor.' : '**Projekte:** ' + JSON.parse(results[0]).map((p: any) => p.name).join(', '));
@@ -43,7 +47,7 @@ export function createAssistant(service: AppService, version: string, simulated:
       const focus = service.overview().projects.find((p) => p.uuid === about);
       running = new AbortController();
       // a draft stays until it is replaced, confirmed or discarded; a value preview belongs to its question
-      if (plan?.kind !== 'draft') plan = null;
+      if (plan?.kind === 'change') plan = null;
       const timer = setTimeout(() => running?.abort(), 180_000);
       try {
         const turn = await ask({ fetcher, ...c, mcp, signal: running.signal, ...(focus ? { focus: { uuid: focus.uuid, name: focus.name } } : {}) }, history, question.trim());
@@ -60,7 +64,8 @@ export function createAssistant(service: AppService, version: string, simulated:
       const confirmed = plan;
       plan = null;
       if (confirmed.kind === 'draft') return { project: { uuid: service.createDraft(confirmed.draft), name: confirmed.preview.name } };
-      await service.applyChanges(confirmed.project, confirmed.revision, confirmed.changes);
+      if (confirmed.kind === 'extend') await service.applyExtension(confirmed.project, confirmed.revision, confirmed.input);
+      else await service.applyChanges(confirmed.project, confirmed.revision, confirmed.changes);
       return { project: { uuid: confirmed.project, name: confirmed.name } };
     },
     discard() { plan = null; },

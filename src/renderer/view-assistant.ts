@@ -9,7 +9,8 @@ const tools: string[] = [];
 let busy = false;
 type Plan = { id: string } & (
   | { kind: 'change'; project: string; name: string; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
-  | { kind: 'draft'; preview: { name: string; goal: string; tasks: { id: string; title: string; phase: string; days: string; after: string[] }[]; risks: { risk: string; probability: string; impact: string; measure: string }[]; questions: string[]; assumptions: string[] } });
+  | { kind: 'extend'; project: string; name: string; lines: { kind: string; object: string; text: string }[] }
+  | { kind: 'draft'; preview: { name: string; goal: string; tasks: { id: string; title: string; phase: string; days: string; after: string[]; resources: string[] }[]; risks: { risk: string; probability: string; impact: string; measure: string }[]; questions: string[]; assumptions: string[] } });
 let plan: Plan | null = null;
 /** The project taken over in this conversation; follow-up questions are about it. */
 let about: { uuid: string; name: string } | null = null;
@@ -97,7 +98,7 @@ export async function assistantView(root: HTMLElement) {
     if (p.kind === 'draft') {
       const d = p.preview, notes = (title: string, items: string[]) => (items.length ? [h('h4', {}, title), h('ul', {}, ...items.map((x) => h('li', {}, x)))] : []);
       return proposal.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Projektentwurf: ' + d.name), h('p', {}, d.goal),
-        table(['ID', 'Phase', 'Arbeitspaket', 'Tage', 'Nach'], d.tasks.map((t) => [t.id, t.phase, t.title, t.days || 'offen', t.after.join(', ') || '–']), 'Projektentwurf'),
+        table(['ID', 'Phase', 'Arbeitspaket', 'Tage', 'Nach', 'Ressourcen'], d.tasks.map((t) => [t.id, t.phase, t.title, t.days || 'offen', t.after.join(', ') || '–', t.resources.join(', ') || '–']), 'Projektentwurf'),
         ...(d.risks.length ? [h('h4', {}, 'Risiken'), table(['Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme'], d.risks.map((r) => [r.risk, r.probability, r.impact, r.measure || '–']), 'Risiken des Entwurfs')] : []),
         ...notes('Offene Fragen', d.questions), ...notes('Annahmen', d.assumptions),
         h('p', { className: 'muted' }, 'Noch ist nichts angelegt. Zum Ändern schreiben Sie, was anders sein soll.'),
@@ -109,6 +110,20 @@ export async function assistantView(root: HTMLElement) {
               await openProject(about!.uuid);
             } finally { close(); }
           }, '✓ Projekt angelegt'), { className: 'primary' }),
+          discard())));
+    }
+    if (p.kind === 'extend') {
+      return proposal.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Vorgeschlagene Ergänzungen: ' + p.name),
+        table(['Art', 'Objekt', 'Angabe'], p.lines.map((l) => [l.kind, l.object || '–', l.text]), 'Vorgeschlagene Ergänzungen'),
+        h('p', { className: 'muted' }, 'Noch ist nichts geändert. Vor dem Übernehmen wird gesichert; übernommen wird alles oder nichts.'),
+        h('div', { className: 'toolbar' },
+          button('Ergänzungen übernehmen', () => run(async () => {
+            try {
+              about = (await pt['aiApply']!(p.id)).project;
+              drawAbout();
+              if (state.open?.uuid === p.project) await openProject(p.project);
+            } finally { close(); }
+          }, '✓ Ergänzungen übernommen'), { className: 'primary' }),
           discard())));
     }
     const possible = p.lines.every((l) => l.ok);
@@ -147,7 +162,7 @@ export async function assistantView(root: HTMLElement) {
   }), { className: 'primary', disabled: !s.configured || busy });
   draw();
   root.append(h('section', {}, setup), h('section', {}, h('h2', {}, 'Fragen zu Ihren Projekten'),
-    h('p', { className: 'muted' }, 'Der Assistent kann Wertänderungen vorschlagen und neue Projekte entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Das Gespräch endet mit dem Schließen der App.'),
+    h('p', { className: 'muted' }, 'Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Das Gespräch endet mit dem Schließen der App.'),
     context, log, proposal, field('Ihre Frage', question),
     h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => { reset(); draw(); drawPlan(); drawAbout(); drawUsage(); }), infoButton), info));
 }

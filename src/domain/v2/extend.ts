@@ -1,0 +1,105 @@
+// Project Builder (epic #19): adds work packages, dependencies and resources to an existing project. Only adds, never removes or
+// overwrites values. Pure domain code.
+import type { ProjectData } from '../model.js';
+import { addObject } from '../schema-ops.js';
+import { validate } from '../validate.js';
+import { recomputeRow, withDefaults } from './definitions.js';
+import { emptyRelations, hasCycle, REL_LIMITS, type Relations } from './relations.js';
+
+export interface ExtensionLine { kind: 'Arbeitspaket' | 'Ressource' | 'Zuordnung' | 'Hinweis'; object: string; text: string }
+export const EXTEND_LIMITS = { tasks: 200, assignments: 500 };
+const fail = (m: string): never => { throw new Error('Erweiterung: ' + m); };
+const text = (v: unknown, name: string, max: number): string => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : fail(`${name} fehlt oder ist länger als ${max} Zeichen`));
+const array = (v: unknown, name: string, max: number): any[] => (v === undefined ? [] : Array.isArray(v) && v.length <= max ? v : fail(`${name}: höchstens ${max} Einträge`));
+function only(o: unknown, keys: string[], name: string) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) fail(name + ': Format');
+  for (const k of Object.keys(o as object)) if (!keys.includes(k)) fail(`${name}: unbekannte Angabe ${k}`);
+}
+
+/** Assigns resources by name; unknown names are created without capacity, rate or hours (nothing is known about them). */
+export function assignResources(rel: Relations, object: string, names: unknown, lines: ExtensionLine[] = []): string[] {
+  const wanted = array(names, 'Ressourcen', 20).map((n) => text(n, 'Name der Ressource', 200));
+  if (!wanted.length) return [];
+  const mgmt = (rel.mgmt ??= {}), resources = (mgmt.resources ??= []), assignments = (mgmt.assignments ??= []);
+  return wanted.map((name) => {
+    let r = resources.find((x) => x.name.toLocaleLowerCase('de-DE') === name.toLocaleLowerCase('de-DE'));
+    if (!r) {
+      let n = resources.length + 1;
+      while (resources.some((x) => x.id === 'RS' + n)) n++;
+      resources.push(r = { id: 'RS' + n, name, capacity: 0, rate: 0 });
+      lines.push({ kind: 'Ressource', object: '', text: `${name} neu angelegt (Kapazität und Satz offen)` });
+    }
+    if (!assignments.some((a) => a.object === object && a.resource === r!.id)) {
+      assignments.push({ object, resource: r.id, hours: 0 });
+      lines.push({ kind: 'Zuordnung', object, text: r.name });
+    }
+    return r.name;
+  });
+}
+
+/** Continues the numbering of the project's object ids (AP-026 → AP-027); without a common pattern N-001, N-002 … */
+function numbering(used: Set<string>): () => string {
+  const parts = [...used].map((id) => /^(.*?)(\d+)$/.exec(id));
+  const same = parts.length && parts.every((p) => p && p[1] === parts[0]![1]);
+  const prefix = same ? parts[0]![1]! : 'N-', width = same ? Math.max(...parts.map((p) => p![2]!.length)) : 3;
+  let n = same ? Math.max(...parts.map((p) => Number(p![2]))) : 0;
+  return () => { let id: string; do id = prefix + String(++n).padStart(width, '0'); while (used.has(id)); used.add(id); return id; };
+}
+
+export function extendProject(source: ProjectData, input: unknown): { data: ProjectData; lines: ExtensionLine[] } {
+  only(input, ['tasks', 'assignments'], 'Angaben');
+  const x = input as { tasks?: unknown; assignments?: unknown };
+  const tasks = array(x.tasks, 'Arbeitspakete', EXTEND_LIMITS.tasks), assignments = array(x.assignments, 'Zuordnungen', EXTEND_LIMITS.assignments);
+  if (tasks.length && source.defs?.fields.some((f) => f.col === source.id && f.counter)) fail('Dieses Projekt vergibt Objekt-IDs aus einem Nummernkreis; neue Objekte bitte unter „Objekte“ anlegen.');
+  let data = source;
+  const rel: Relations = structuredClone(source.rel ?? emptyRelations());
+  const lines: ExtensionLine[] = [];
+  const existing = new Set(source.rows.map((r) => r[source.id]!.trim()));
+  const next = numbering(new Set(existing)), keys = new Map<string, string>();
+  for (const t of tasks) {
+    only(t, ['key', 'title', 'phase', 'days', 'dependsOn', 'resources'], 'Arbeitspaket');
+    const key = text(t.key, 'Kennung', 40);
+    if (keys.has(key) || existing.has(key)) fail(`Kennung ${key} ist schon vergeben`);
+    keys.set(key, next());
+  }
+  const resolve = (v: unknown) => { const k = String(v).trim(); return keys.get(k) ?? (existing.has(k) ? k : fail(`Objekt ${k} gibt es nicht`)); };
+  let linked = false;
+  for (const t of tasks) {
+    const id = keys.get(t.key.trim())!, title = text(t.title, 'Titel', 200);
+    data = addObject({ ...data, rel: undefined }, id, title);
+    const rows = data.rows.slice(), row = rows[rows.length - 1]!.slice();
+    const notes: string[] = [];
+    if (t.days !== undefined) {
+      if (!(Number.isInteger(t.days) && t.days >= 0 && t.days <= 365)) fail(`${t.key}: Dauer sind 0 bis 365 ganze Arbeitstage`);
+      const col = rel.plan?.durationCol;
+      if (col === null || col === undefined) lines.push({ kind: 'Hinweis', object: id, text: 'Dauer nicht übernommen: Das Projekt hat kein Dauerfeld.' });
+      else { row[col] = String(t.days); notes.push(`${t.days} AT`); }
+    }
+    rows[rows.length - 1] = recomputeRow(data.defs, withDefaults(data.defs, row));
+    data = { ...data, rows };
+    if (t.phase !== undefined) {
+      const name = text(t.phase, 'Phase', REL_LIMITS.name);
+      let block = rel.blocks.find((b) => b.name === name);
+      if (!block) {
+        let n = rel.blocks.length + 1;
+        while (rel.blocks.some((b) => b.id === 'P' + n)) n++;
+        rel.blocks.push(block = { id: 'P' + n, name });
+      }
+      rel.blockOf[id] = block.id;
+      notes.unshift(name);
+    }
+    const after = [...new Set(array(t.dependsOn, 'Vorgänger', 50).map(resolve))];
+    for (const from of after) { rel.links.push({ from, to: id, type: 'EA', lag: 0 }); linked = true; }
+    if (after.length) notes.push('nach ' + after.join(', '));
+    lines.push({ kind: 'Arbeitspaket', object: id, text: [title, ...notes].join(' · ') });
+    assignResources(rel, id, t.resources, lines);
+  }
+  for (const a of assignments) {
+    only(a, ['object', 'resources'], 'Zuordnung');
+    assignResources(rel, resolve(a.object), a.resources, lines);
+  }
+  if (linked && hasCycle(rel.links)) fail('Die Vorgänger bilden einen Kreis');
+  if (!lines.some((l) => l.kind !== 'Hinweis')) fail('Nichts Neues: Es gäbe keine Änderung.');
+  const used = rel.blocks.length || rel.links.length || rel.mgmt || source.rel;
+  return { data: validate({ ...data, ...(used ? { rel } : {}) }), lines };
+}

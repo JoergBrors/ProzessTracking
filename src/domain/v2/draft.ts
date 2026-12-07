@@ -2,9 +2,10 @@
 // What the draft does not say stays empty or is listed as an assumption. Pure domain code.
 import type { ProjectData } from '../model.js';
 import { validate } from '../validate.js';
+import { assignResources } from './extend.js';
 import { defaultPlan, emptyRelations, hasCycle, LEVELS, REL_LIMITS, type Relations } from './relations.js';
 
-export interface DraftTask { key: string; title: string; phase: string; /** working days; 0 = milestone; missing = unknown */ days?: number; dependsOn?: string[] }
+export interface DraftTask { key: string; title: string; phase: string; /** working days; 0 = milestone; missing = unknown */ days?: number; dependsOn?: string[]; resources?: string[] }
 export interface DraftRisk { risk: string; probability: string; impact: string; measure?: string }
 export interface Draft { name: string; goal: string; tasks: DraftTask[]; risks?: DraftRisk[]; questions?: string[]; assumptions?: string[] }
 export const DRAFT_LIMITS = { tasks: 200, risks: 50, notes: 30, days: 365 };
@@ -27,7 +28,7 @@ function only(o: unknown, keys: string[], name: string) {
 
 export interface BuiltDraft {
   name: string; goal: string; data: ProjectData;
-  tasks: { id: string; title: string; phase: string; days: string; after: string[] }[];
+  tasks: { id: string; title: string; phase: string; days: string; after: string[]; resources: string[] }[];
   risks: { risk: string; probability: string; impact: string; measure: string }[];
   questions: string[]; assumptions: string[];
 }
@@ -39,7 +40,7 @@ export function buildDraft(input: unknown, today: string): BuiltDraft {
   const tasks = list(d.tasks, 'Arbeitspakete', DRAFT_LIMITS.tasks, 1) as DraftTask[];
   const ids = new Map<string, string>();
   tasks.forEach((t, i) => {
-    only(t, ['key', 'title', 'phase', 'days', 'dependsOn'], 'Arbeitspaket');
+    only(t, ['key', 'title', 'phase', 'days', 'dependsOn', 'resources'], 'Arbeitspaket');
     const key = text(t.key, 'Kennung', 40);
     if (ids.has(key)) fail(`Kennung ${key} kommt mehrfach vor`);
     ids.set(key, 'AP-' + String(i + 1).padStart(3, '0'));
@@ -60,7 +61,7 @@ export function buildDraft(input: unknown, today: string): BuiltDraft {
     for (const from of after) rel.links.push({ from, to: id, type: 'EA', lag: 0 });
     const days = t.days === undefined ? '' : String(t.days);
     rows.push([id, title, days, 'Offen']);
-    shown.push({ id, title, phase, days, after });
+    shown.push({ id, title, phase, days, after, resources: assignResources(rel, id, t.resources) });
   }
   if (hasCycle(rel.links)) fail('Die Vorgänger bilden einen Kreis');
   const risks = (list(d.risks, 'Risiken', DRAFT_LIMITS.risks) as DraftRisk[]).map((r) => {

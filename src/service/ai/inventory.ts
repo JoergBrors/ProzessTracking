@@ -40,6 +40,8 @@ export const INVENTORY: Record<string, Availability> = {
   planChanges: tool('change_propose'),
   planDraft: tool('project_draft'),
   createDraft: excluded('Legt ein Projekt an; das tut nur der Benutzer.'),
+  planExtension: tool('project_extend'),
+  applyExtension: excluded('Übernimmt eine Vorschau; das tut nur der Benutzer.'),
   applyChanges: excluded('Übernimmt eine Vorschau; das tut nur der Benutzer.'),
   createDemo: planned('write'),
   createExample: planned('write'),

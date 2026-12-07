@@ -36,7 +36,7 @@ test('MCP server: handshake, tools, structured errors, no writes', (t) => {
   const found = call('object_search', { project: uuid, limit: 2 });
   assert.equal(found.body.items.length, 2);
   assert.ok(found.body.total >= 2);
-  const readers = TOOLS.filter((x) => !['change_propose', 'project_draft'].includes(x.name));
+  const readers = TOOLS.filter((x) => !['change_propose', 'project_draft', 'project_extend'].includes(x.name));
   for (const tool of readers) {
     const args = { ...(tool.inputSchema.required.includes('project') ? { project: uuid } : {}), ...(tool.inputSchema.required.includes('object') ? { object: found.body.items[0].id } : {}) };
     assert.equal(call(tool.name, args).error, false, tool.name);
@@ -99,4 +99,22 @@ test('project draft: texts that mention draft keys name the object ids', () => {
     assumptions: ['A01 vor Z.1; A012 und ZA01 bleiben.'] }, '2026-01-05');
   assert.equal(built.tasks[1].title, 'Nach AP-001');
   assert.equal(built.assumptions[0], 'AP-001 vor AP-002; A012 und ZA01 bleiben.');
+});
+
+test('extension: adds work packages and resources, writes only when applied, bound to the revision', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-extend-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const uuid = service.createDraft({ name: 'N', goal: 'Z', tasks: [{ key: 'a', title: 'Erst', phase: 'P', resources: ['Martina'] }] });
+  assert.equal(service.open(uuid).data.rel.mgmt.assignments.length, 1);
+  const input = { tasks: [{ key: 'n1', title: 'Neu', phase: 'Q', days: 2, dependsOn: ['AP-001'], resources: ['martina', 'Jörg'] }] };
+  const plan = service.planExtension(uuid, input);
+  assert.equal(service.open(uuid).data.rows.length, 1);
+  assert.throws(() => service.planExtension(uuid, { assignments: [{ object: 'x', resources: ['A'] }] }), /gibt es nicht/);
+  assert.throws(() => service.planExtension(uuid, { assignments: [{ object: 'AP-001', resources: ['Martina'] }] }), /Nichts Neues/);
+  await service.applyExtension(uuid, plan.revision, input);
+  const { data } = service.open(uuid);
+  assert.deepEqual(data.rows[1], ['AP-002', 'Neu', '2', 'Offen']);
+  assert.deepEqual(data.rel.mgmt.resources.map((r) => r.name), ['Martina', 'Jörg']);
+  await assert.rejects(service.applyExtension(uuid, plan.revision, input), /inzwischen geändert/);
 });

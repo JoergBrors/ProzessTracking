@@ -64,9 +64,14 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   expect(await count()).toBe(had + 1);
   await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Assistent' }).click();
   await expect(page.getByText('bezieht sich auf das Projekt „Gartenhausboden“')).toBeVisible();
+  await page.getByLabel('Ihre Frage').fill('ergänze Martina');
+  await button(page, 'Fragen').click();
+  await expect(page.getByRole('region', { name: 'Vorgeschlagene Ergänzungen' })).toContainText('Martina');
+  await button(page, 'Ergänzungen übernehmen').click();
+  await expect(page.locator('#status')).toContainText('Ergänzungen übernommen');
   await button(page, 'ⓘ Verbrauch').click();
   await page.getByLabel('Preis je 1 Mio. Eingabe-Token').fill('1');
   await page.getByLabel('Preis je 1 Mio. Ausgabe-Token').fill('2');
-  await expect(page.getByText('Geschätzte Kosten')).toContainText('4 Eingabe- und 2 Ausgabe-Token');
+  await expect(page.getByText('Geschätzte Kosten')).toContainText('8 Eingabe- und 4 Ausgabe-Token');
   await app.close();
 });

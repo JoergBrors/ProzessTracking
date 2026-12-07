@@ -15,3 +15,6 @@ Das Werkzeug `change_propose` prüft bis zu 50 Wertänderungen mit derselben Pr�
 
 ## Nachtrag: Project Builder (erster Teil)
 `project_draft` nimmt einen typisierten Entwurf an. `src/domain/v2/draft.ts` baut daraus deterministisch ein Projekt (Arbeitspakete, Phasen als Themenblöcke, Ende-Anfang-Vorgänger, Risiken ohne benannten Verantwortlichen, Planung ab dem Erstellungstag) und prüft es; der Dienst prüft zusätzlich den Weg über die Blätter der Master-Excel (nicht die XLSX-Datei). Angelegt wird nur durch den Benutzer. Kosten, Ressourcen, Termin-Meilensteine, eigene Felder und Dateipakete sind noch nicht enthalten.
+
+## Nachtrag: Ergänzen und Ressourcen
+`project_extend` fügt Arbeitspakete, Vorgänger, Ressourcen und Zuordnungen hinzu und entfernt oder überschreibt nichts. Vorschau, Revisionsbindung, Sicherung und Freigabe wie bei Wertänderungen. Bei Objekt-IDs aus einem Nummernkreis werden keine Pakete angelegt.

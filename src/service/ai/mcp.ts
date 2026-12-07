@@ -16,7 +16,7 @@ type Property = { type: 'string' | 'integer' | 'array'; description: string; ite
 type Schema = { type: 'object'; properties: Record<string, Property>; required: string[]; additionalProperties: false };
 export interface Plan { project: string; name: string; revision: number; changes: { object: string; field: string; value: string }[]; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
 /** A proposal waiting for the user: value changes or a new project. */
-export type Proposal = ({ kind: 'change' } & Plan) | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
+export type Proposal = ({ kind: 'change' } & Plan) | { kind: 'extend'; project: string; name: string; revision: number; input: Args; lines: ReturnType<AppService['planExtension']>['lines'] } | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
 interface Tool { name: string; description: string; inputSchema: Schema; run(service: AppService, args: Args, propose: (plan: Proposal) => void): unknown }
 
 export class ToolError extends Error {
@@ -27,7 +27,9 @@ const schema = (properties: Schema['properties'] = {}, required: string[] = []):
 const CHANGE = { type: 'object', properties: { object: { type: 'string' }, field: { type: 'string' }, value: { type: 'string' } }, required: ['object', 'field', 'value'], additionalProperties: false };
 const strings = { type: 'array', items: { type: 'string' } };
 const object = (properties: object, required: string[]) => ({ type: 'object', properties, required, additionalProperties: false });
-const TASK = object({ key: { type: 'string' }, title: { type: 'string' }, phase: { type: 'string' }, days: { type: 'integer' }, dependsOn: strings }, ['key', 'title', 'phase']);
+const TASK = object({ key: { type: 'string' }, title: { type: 'string' }, phase: { type: 'string' }, days: { type: 'integer' }, dependsOn: strings, resources: strings }, ['key', 'title', 'phase']);
+const ADDED = object({ key: { type: 'string' }, title: { type: 'string' }, phase: { type: 'string' }, days: { type: 'integer' }, dependsOn: strings, resources: strings }, ['key', 'title']);
+const ASSIGN = object({ object: { type: 'string' }, resources: strings }, ['object', 'resources']);
 const RISK = object({ risk: { type: 'string' }, probability: { type: 'string', enum: ['Niedrig', 'Mittel', 'Hoch'] }, impact: { type: 'string', enum: ['Niedrig', 'Mittel', 'Hoch'] }, measure: { type: 'string' } }, ['risk', 'probability', 'impact']);
 const PROJECT = { project: { type: 'string' as const, description: 'UUID des Projekts aus project_list' } };
 const PAGING = { offset: { type: 'integer' as const, description: 'Erster Treffer, ab 0' }, limit: { type: 'integer' as const, description: `Höchstens ${PAGE_MAX}, Standard ${PAGE}` } };
@@ -59,6 +61,7 @@ export const TOOLS: Tool[] = [
       return {
         uuid: info.uuid, name: info.name, revision: info.revision, objects: data.rows.length, idField: data.headers[data.id], labelField: data.headers[data.label],
         fields: data.headers.map((_, col) => { const { name, type, choices, required, requirements, own } = fieldGuide(data, col); return { column: col, name, type, choices, required, requirements, explanation: own }; }),
+        phases: data.rel?.blocks.map((b) => b.name) ?? [], resources: data.rel?.mgmt?.resources?.map((r) => r.name) ?? [],
       };
     },
   },
@@ -133,6 +136,18 @@ export const TOOLS: Tool[] = [
       const { data, ...preview } = built;
       propose({ kind: 'draft', draft: a, preview });
       return { created: false, note: 'Vorschau liegt dem Benutzer zur Bestätigung vor. Noch ist nichts angelegt.', workPackages: data.rows.length, dependencies: data.rel!.links.length, phases: data.rel!.blocks.length, questions: preview.questions };
+    },
+  },
+  {
+    name: 'project_extend', description: 'Ergänzt ein bestehendes Projekt: neue Arbeitspakete (Vorgänger als Objekt-ID oder Kennung eines neuen Pakets) und Ressourcen mit Zuordnung zu Objekten. Entfernt und überschreibt nichts. Ändert noch nichts: Der Benutzer bestätigt die Vorschau.',
+    inputSchema: schema({ ...PROJECT, tasks: { type: 'array', description: 'Neue Arbeitspakete', items: ADDED, free: true }, assignments: { type: 'array', description: 'Ressourcen je bestehendem Objekt', items: ASSIGN, free: true } }, ['project']),
+    run: (s, a, propose) => {
+      const { info } = project(s, a), { project: _, ...input } = a;
+      let plan: ReturnType<AppService['planExtension']>;
+      try { plan = s.planExtension(info.uuid, input); } catch (e) { throw new ToolError('INVALID_ARGUMENT', (e as Error).message); }
+      const { name, revision, lines } = plan;
+      propose({ kind: 'extend', project: info.uuid, name, revision, input, lines });
+      return { applied: false, note: 'Vorschau liegt dem Benutzer zur Bestätigung vor. Noch ist nichts geändert.', lines };
     },
   },
   { name: 'portfolio_overview', description: 'Eine Zeile je aktivem Projekt.', inputSchema: schema(), run: (s) => s.portfolio() },
