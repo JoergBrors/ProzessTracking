@@ -1,0 +1,93 @@
+// Provider gateway (ADR 0025). Foundry, OpenAI and Gemini all offer the OpenAI chat completions format, so there is one adapter.
+// The key is handed in per call and appears in no result and no error. Redirects are refused, so it reaches the configured host only.
+
+export type ProviderKind = 'foundry' | 'openai' | 'gemini';
+export interface Profile { kind: ProviderKind; /** Foundry project or resource endpoint; unused otherwise */ endpoint?: string; /** OpenAI project id */ project?: string }
+export interface Secret { /** API key, or an Entra ID access token for Foundry */ value: string; type: 'key' | 'token' }
+export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+
+export type ProviderErrorCode = 'ENDPOINT' | 'AUTH' | 'PERMISSION' | 'NOT_FOUND' | 'QUOTA' | 'CAPABILITY' | 'NETWORK' | 'ABORTED' | 'RESPONSE';
+export class ProviderError extends Error {
+  constructor(public code: ProviderErrorCode, message: string) { super(message); }
+}
+const TEXT: Record<number, [ProviderErrorCode, string]> = {
+  400: ['CAPABILITY', 'Die Anfrage wurde abgelehnt. Unterstützt das Modell Chat und Werkzeugaufrufe?'],
+  401: ['AUTH', 'Die Anmeldung wurde abgelehnt. Schlüssel oder Anmeldung prüfen.'],
+  403: ['PERMISSION', 'Für diese Aktion fehlt die Berechtigung.'],
+  404: ['NOT_FOUND', 'Endpunkt oder Modell (Deployment) wurde nicht gefunden.'],
+  429: ['QUOTA', 'Kontingent oder Anfragegrenze erreicht. Bitte später erneut versuchen.'],
+};
+
+export function baseUrl(profile: Profile): string {
+  if (profile.kind === 'openai') return 'https://api.openai.com/v1';
+  if (profile.kind === 'gemini') return 'https://generativelanguage.googleapis.com/v1beta/openai';
+  let url: URL;
+  try { url = new URL(profile.endpoint ?? ''); } catch { throw new ProviderError('ENDPOINT', 'Der Endpunkt ist keine gültige Adresse.'); }
+  const azure = /\.(services\.ai|openai|cognitiveservices)\.azure\.com$/.test(url.hostname);
+  if (url.protocol !== 'https:' || !azure || url.username || url.password || url.port || url.search || url.hash) {
+    throw new ProviderError('ENDPOINT', 'Erlaubt ist nur ein https-Endpunkt von Azure, zum Beispiel https://<name>.services.ai.azure.com/api/projects/<projekt>.');
+  }
+  return url.origin + url.pathname.replace(/\/+$/, '').replace(/\/openai\/v1$/, '') + '/openai/v1';
+}
+
+function headers(profile: Profile, secret: Secret): Record<string, string> {
+  const auth: Record<string, string> = profile.kind === 'foundry' && secret.type === 'key' ? { 'api-key': secret.value } : { Authorization: 'Bearer ' + secret.value };
+  return { 'Content-Type': 'application/json', ...auth, ...(profile.kind === 'openai' && profile.project ? { 'OpenAI-Project': profile.project } : {}) };
+}
+
+async function call(fetcher: Fetch, url: string, init: RequestInit): Promise<any> {
+  let response: Response;
+  try { response = await fetcher(url, { ...init, redirect: 'error' }); } catch (e) {
+    if ((e as Error).name === 'AbortError' || init.signal?.aborted) throw new ProviderError('ABORTED', 'Abgebrochen.');
+    throw new ProviderError('NETWORK', 'Der Anbieter ist nicht erreichbar.');
+  }
+  // the body of an error is not passed on: it can repeat parts of the request
+  if (!response.ok) { const [code, message] = TEXT[response.status] ?? ['RESPONSE', `Der Anbieter meldet Fehler ${response.status}.`]; throw new ProviderError(code, message); }
+  try { return await response.json(); } catch { throw new ProviderError('RESPONSE', 'Die Antwort des Anbieters ist nicht lesbar.'); }
+}
+
+/** Models (OpenAI, Gemini) or deployments (Foundry project). Empty with `manual` when listing is not allowed: the name is then typed in. */
+export async function listModels(fetcher: Fetch, profile: Profile, secret: Secret, signal?: AbortSignal): Promise<{ models: string[]; manual: boolean }> {
+  const base = baseUrl(profile);
+  const url = profile.kind === 'foundry' && base.includes('/api/projects/') ? base.replace(/\/openai\/v1$/, '/deployments?api-version=v1') : base + '/models';
+  try {
+    const body = await call(fetcher, url, { headers: headers(profile, secret), ...(signal ? { signal } : {}) });
+    const list: unknown[] = Array.isArray(body?.value) ? body.value : Array.isArray(body?.data) ? body.data : [];
+    const models = list.map((m: any) => String(m?.name ?? m?.id ?? '')).filter(Boolean).sort();
+    return { models, manual: !models.length };
+  } catch (e) {
+    if (e instanceof ProviderError && (e.code === 'PERMISSION' || e.code === 'NOT_FOUND')) return { models: [], manual: true };
+    throw e;
+  }
+}
+
+export interface ToolCall { id: string; name: string; arguments: string }
+export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string }
+export interface ToolSpec { name: string; description: string; inputSchema: object }
+export interface Reply { text: string; toolCalls: ToolCall[]; tokens: number }
+
+export async function chat(fetcher: Fetch, profile: Profile, secret: Secret, model: string, messages: Message[], tools: ToolSpec[], signal?: AbortSignal): Promise<Reply> {
+  const body = {
+    model,
+    messages: messages.map((m) => ({
+      role: m.role, content: m.content,
+      ...(m.toolCalls?.length ? { tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments } })) } : {}),
+      ...(m.toolCallId ? { tool_call_id: m.toolCallId } : {}),
+    })),
+    ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })) } : {}),
+  };
+  const result = await call(fetcher, baseUrl(profile) + '/chat/completions', { method: 'POST', headers: headers(profile, secret), body: JSON.stringify(body), ...(signal ? { signal } : {}) });
+  const message = result?.choices?.[0]?.message;
+  if (!message) throw new ProviderError('RESPONSE', 'Die Antwort enthält keine Nachricht.');
+  return {
+    text: typeof message.content === 'string' ? message.content : '',
+    toolCalls: (message.tool_calls ?? []).map((c: any) => ({ id: String(c.id), name: String(c.function?.name), arguments: String(c.function?.arguments ?? '{}') })),
+    tokens: Number(result.usage?.total_tokens) || 0,
+  };
+}
+
+/** Checks a model with made-up data only: does it answer, and does it call a tool when asked to. */
+export async function testModel(fetcher: Fetch, profile: Profile, secret: Secret, model: string): Promise<{ chat: boolean; tools: boolean }> {
+  const reply = await chat(fetcher, profile, secret, model, [{ role: 'user', content: 'Rufe das Werkzeug probe auf.' }], [{ name: 'probe', description: 'Test', inputSchema: { type: 'object', properties: {} } }]);
+  return { chat: true, tools: reply.toolCalls.some((c) => c.name === 'probe') };
+}

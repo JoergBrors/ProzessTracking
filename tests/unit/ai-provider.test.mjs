@@ -1,0 +1,60 @@
+// Epic #19: provider gateway and assistant loop against a simulated provider. No network, made-up keys.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { AppService } from '../../dist/service/app-service.js';
+import { createMcpServer } from '../../dist/service/ai/mcp.js';
+import { ask, LIMITS } from '../../dist/service/ai/assistant.js';
+import { baseUrl, listModels, testModel } from '../../dist/service/ai/providers.js';
+
+const FOUNDRY = { kind: 'foundry', endpoint: 'https://example.services.ai.azure.com/api/projects/demo' };
+const KEY = { value: 'erfundener-schluessel', type: 'key' };
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+const fake = (...answers) => { const seen = []; const fn = async (url, init) => { seen.push({ url, init }); return answers[Math.min(seen.length, answers.length) - 1]; }; fn.seen = seen; return fn; };
+const says = (content, calls) => json({ choices: [{ message: { content, ...(calls ? { tool_calls: calls.map(([name, args], i) => ({ id: 'c' + i, function: { name, arguments: args } })) } : {}) } }], usage: { total_tokens: 10 } });
+
+test('endpoints: only the intended hosts get the key', () => {
+  assert.equal(baseUrl(FOUNDRY), FOUNDRY.endpoint + '/openai/v1');
+  assert.equal(baseUrl({ kind: 'openai', endpoint: 'https://evil.example' }), 'https://api.openai.com/v1');
+  for (const endpoint of ['http://x.services.ai.azure.com', 'https://evil.example', 'https://x.services.ai.azure.com.evil.example', 'https://a:b@x.openai.azure.com', 'nix']) {
+    assert.throws(() => baseUrl({ kind: 'foundry', endpoint }), { code: 'ENDPOINT' }, endpoint);
+  }
+});
+
+test('model discovery, errors without secrets, capability test', async () => {
+  const f = fake(json({ value: [{ name: 'b' }, { name: 'a' }] }));
+  assert.deepEqual(await listModels(f, FOUNDRY, KEY), { models: ['a', 'b'], manual: false });
+  assert.equal(f.seen[0].url, FOUNDRY.endpoint + '/deployments?api-version=v1');
+  assert.equal(f.seen[0].init.headers['api-key'], KEY.value);
+  assert.equal(f.seen[0].init.redirect, 'error');
+  assert.deepEqual(await listModels(fake(json({}, 403)), FOUNDRY, KEY), { models: [], manual: true });
+  for (const [status, code] of [[401, 'AUTH'], [429, 'QUOTA'], [500, 'RESPONSE']]) {
+    await assert.rejects(listModels(fake(json({ error: KEY.value }, status)), FOUNDRY, KEY), (e) => e.code === code && !e.message.includes(KEY.value));
+  }
+  await assert.rejects(listModels(async () => { throw Error(KEY.value); }, FOUNDRY, KEY), (e) => e.code === 'NETWORK' && !e.message.includes(KEY.value));
+  assert.deepEqual(await testModel(fake(says('', [['probe', '{}']])), FOUNDRY, KEY, 'm'), { chat: true, tools: true });
+  assert.deepEqual(await testModel(fake(says('hallo')), FOUNDRY, KEY, 'm'), { chat: true, tools: false });
+});
+
+test('assistant: reads through MCP, refuses what does not exist, stays within limits', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-ai-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  service.createDemo('Musterprojekt');
+  const options = { profile: FOUNDRY, secret: KEY, model: 'm', mcp: createMcpServer(service, '0') };
+
+  const f = fake(says('', [['project_list', '{}'], ['remove', '{}'], ['project_get', 'kaputt']]), says('Ein Projekt.'));
+  const turn = await ask({ ...options, fetcher: f }, [], 'Welche Projekte gibt es?');
+  assert.equal(turn.text, 'Ein Projekt.');
+  assert.deepEqual(turn.used.map((u) => u.ok), [true, false, false]);
+  const second = JSON.parse(f.seen[1].init.body);
+  assert.ok(second.messages.some((m) => m.role === 'tool' && m.content.includes('Musterprojekt')));
+  assert.ok(!f.seen.some((s) => s.init.body.includes(KEY.value)), 'the key is never part of the conversation');
+
+  const endless = await ask({ ...options, fetcher: async () => says('', [['project_list', '{}']]), limits: { ...LIMITS, rounds: 3 } }, [], 'x');
+  assert.equal(endless.stopped, 'limit');
+  assert.equal(endless.used.length, 3);
+  await assert.rejects(ask({ ...options, fetcher: f, signal: AbortSignal.abort() }, [], 'x'), { code: 'ABORTED' });
+});
