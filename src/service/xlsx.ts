@@ -67,11 +67,11 @@ const sheetRows = (rows: string[][]) => rows.map((r, i) => `<row r="${i + 1}">` 
 /** Native Excel cell kinds. Everything else is text. */
 export type CellType = 's' | 'n' | 'date' | 'cur' | 'pct';
 // style indices in STYLES below
-const S_TEXT = 1, S_DATE = 2, S_CUR = 3, S_PCT = 4, S_NUM = 5, S_QUOTE = 6;
+const S_TEXT = 1, S_DATE = 2, S_CUR = 3, S_PCT = 4, S_NUM = 5, S_QUOTE = 6, S_HEAD = 7, S_HEAD_EDIT = 8, S_HEAD_LOCK = 9;
 const STYLES = `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`
   + `<numFmts count="3"><numFmt numFmtId="164" formatCode="yyyy\-mm\-dd"/><numFmt numFmtId="165" formatCode="#,##0.00\ &quot;€&quot;"/><numFmt numFmtId="166" formatCode="0.0#\ &quot;%&quot;"/></numFmts>`
-  + `<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders>`
-  + `<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="7"><xf/><xf numFmtId="49" applyNumberFormat="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/><xf numFmtId="166" applyNumberFormat="1"/><xf numFmtId="0"/><xf numFmtId="49" applyNumberFormat="1" quotePrefix="1"/></cellXfs></styleSheet>`;
+  + `<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/></patternFill></fill></fills><borders count="1"><border/></borders>`
+  + `<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="10"><xf/><xf numFmtId="49" applyNumberFormat="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/><xf numFmtId="166" applyNumberFormat="1"/><xf numFmtId="0"/><xf numFmtId="49" applyNumberFormat="1" quotePrefix="1"/><xf fontId="1" applyFont="1"/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf fontId="1" fillId="3" applyFont="1" applyFill="1"/></cellXfs><dxfs count="1"><dxf><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf></dxfs></styleSheet>`;
 
 /** Excel serial number of an ISO date (days since 1899-12-30). */
 export const serialOf = (iso: string): number => Math.round((Date.parse(iso + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 86400000);
@@ -89,10 +89,44 @@ function cellXml(ref: string, v: string, type: CellType | undefined): string {
   }
   return text(/^[=+\-@\t\r]/.test(v) ? S_QUOTE : type === 's' ? S_TEXT : 0);
 }
-const typedRows = (rows: string[][], types?: CellType[]) => rows.map((r, i) => `<row r="${i + 1}">` + r.map((v, j) => cellXml(`${colName(j)}${i + 1}`, v, i === 0 ? undefined : types?.[j])).join('') + '</row>').join('');
+const head = (ref: string, v: string, kind: HeadKind | undefined) =>
+  `<c r="${ref}" s="${kind === 'edit' ? S_HEAD_EDIT : kind === 'locked' ? S_HEAD_LOCK : S_HEAD}" t="inlineStr"><is><t xml:space="preserve">${escape(v)}</t></is></c>`;
+const typedRows = (rows: string[][], types?: CellType[], heads?: HeadKind[]) => rows.map((r, i) => `<row r="${i + 1}">` + r.map((v, j) => (i === 0 ? head(`${colName(j)}1`, v, heads?.[j]) : cellXml(`${colName(j)}${i + 1}`, v, types?.[j]))).join('') + '</row>').join('');
+
+/** Header colour: `edit` = may be edited in Excel, `locked` = identifier or calculated (changes are ignored or checked on import). Excel sheet protection is not a security boundary and is not used. */
+export type HeadKind = 'edit' | 'locked' | 'plain';
+/** One data validation for a column (rows below the header). `formula` is in Excel syntax: a literal `"a,b"` or a named range `Name` for a list. */
+export interface Validation { col: number; kind: 'list' | 'whole' | 'decimal' | 'date' | 'custom'; formula?: string; formula2?: string; prompt?: string; error?: string }
+/** Native Excel usability of a sheet: frozen header, filter, column widths, coloured header, drop-downs and checks, highlight of empty mandatory cells. */
+export interface SheetView { freeze?: boolean; filter?: boolean; widths?: number[]; heads?: HeadKind[]; validations?: Validation[]; mandatory?: number[] }
+export interface NamedRange { name: string; ref: string }
+
+const VALIDATION_ROWS = 500; // validated rows below the last used row, so that new objects typed into Excel are checked, too
+function viewXml(rows: string[][], v: SheetView | undefined) {
+  if (!v) return { before: '', after: '' };
+  const last = Math.max(rows.length, 1) + VALIDATION_ROWS;
+  const cols = v.widths?.length ? `<cols>${v.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
+  const pane = v.freeze ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '';
+  const width = Math.max(...rows.map((r) => r.length), 1);
+  const filter = v.filter && rows.length ? `<autoFilter ref="A1:${colName(width - 1)}${rows.length}"/>` : '';
+  const cf = (v.mandatory ?? []).map((c, i) => `<conditionalFormatting sqref="${colName(c)}2:${colName(c)}${last}"><cfRule type="expression" dxfId="0" priority="${i + 1}"><formula>LEN(TRIM(${colName(c)}2))=0</formula></cfRule></conditionalFormatting>`).join('');
+  const dv = (v.validations ?? []).map((x) => {
+    const range = `${colName(x.col)}2:${colName(x.col)}${last}`;
+    const op = x.kind === 'list' || x.kind === 'custom' ? '' : ' operator="between"';
+    return `<dataValidation type="${x.kind}"${op} allowBlank="1" showInputMessage="${x.prompt ? 1 : 0}" showErrorMessage="1"${x.error ? ` errorTitle="Ungültiger Wert" error="${escape(x.error.slice(0, 255))}"` : ''}${x.prompt ? ` promptTitle="Eingabe" prompt="${escape(x.prompt.slice(0, 255))}"` : ''} sqref="${range}">`
+      + `<formula1>${escape(x.formula ?? '')}</formula1>${x.formula2 ? `<formula2>${escape(x.formula2)}</formula2>` : ''}</dataValidation>`;
+  }).join('');
+  return { before: pane + cols, after: filter + cf + (dv ? `<dataValidations count="${(v.validations ?? []).length}">${dv}</dataValidations>` : '') };
+}
+
+function definedNames(sheets: { name: string; rows: string[][]; view?: SheetView }[], names: NamedRange[]) {
+  const filters = sheets.map((s, i) => (s.view?.filter && s.rows.length ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${s.name.replace(/'/g, "''")}'!$A$1:$${colName(Math.max(...s.rows.map((r) => r.length), 1) - 1)}$${s.rows.length}</definedName>` : '')).join('');
+  const all = names.map((n) => `<definedName name="${escape(n.name)}">${escape(n.ref)}</definedName>`).join('');
+  return filters || all ? `<definedNames>${filters}${all}</definedNames>` : '';
+}
 
 /** A workbook with several sheets. `types` (per column) makes numbers, dates, currency and percentages native Excel cells; the header row is always text. */
-export function workbook(sheets: { name: string; rows: string[][]; types?: CellType[] }[]): Buffer {
+export function workbook(sheets: { name: string; rows: string[][]; types?: CellType[]; view?: SheetView }[], names: NamedRange[] = []): Buffer {
   const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const rel = 'http://schemas.openxmlformats.org/package/2006/relationships';
   const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -101,10 +135,13 @@ export function workbook(sheets: { name: string; rows: string[][]; types?: CellT
     '[Content_Types].xml': `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${type}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${type}.styles+xml"/>`
       + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${type}.worksheet+xml"/>`).join('') + '</Types>',
     '_rels/.rels': `<Relationships xmlns="${rel}"><Relationship Id="rId1" Type="${office}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-    'xl/workbook.xml': `<workbook xmlns="${ns}" xmlns:r="${office}"><sheets>` + sheets.map((s, i) => `<sheet name="${escape(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>',
+    'xl/workbook.xml': `<workbook xmlns="${ns}" xmlns:r="${office}"><sheets>` + sheets.map((s, i) => `<sheet name="${escape(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets>' + definedNames(sheets, names) + '</workbook>',
     'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${rel}">` + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${office}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + `<Relationship Id="rId${sheets.length + 1}" Type="${office}/styles" Target="styles.xml"/></Relationships>`,
   };
-  sheets.forEach((s, i) => (files[`xl/worksheets/sheet${i + 1}.xml`] = `<worksheet xmlns="${ns}"><sheetData>${typedRows(s.rows, s.types)}</sheetData></worksheet>`));
+  sheets.forEach((s, i) => {
+    const v = viewXml(s.rows, s.view);
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `<worksheet xmlns="${ns}">${v.before}<sheetData>${typedRows(s.rows, s.types, s.view?.heads)}</sheetData>${v.after}</worksheet>`;
+  });
   files['xl/styles.xml'] = STYLES;
   return zip(files);
 }

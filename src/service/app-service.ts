@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { merge, trusted, type Returned } from '../domain/delegation.js';
 import { demoData } from '../domain/demo.js';
 import type { EntryLayout, Issued, ProjectData, Step } from '../domain/model.js';
@@ -15,6 +16,10 @@ import { delegationWorkbook, type Mode, type Reserved } from './delegate.js';
 import { format as formatNumber, reserve as reserveNumbers } from '../domain/v2/numbering.js';
 import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
 import { masterFileName, publishMaster } from './master-export.js';
+import { EXCEL_PROFILES, type ExcelProfile } from '../domain/v2/excelview.js';
+import { masterBook } from './master-book.js';
+import { catalogDemo, CATALOG } from '../domain/v2/catalog.js';
+import { append, entry, parseHistory, type HistoryEntry } from '../domain/v2/history.js';
 import { planMerge, type MergeBase } from '../domain/v2/merge.js';
 import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
@@ -74,7 +79,7 @@ export class AppService {
 
   settings() {
     const theme = this.repo.meta('theme') ?? 'system';
-    return { theme, fontScale: Number(this.repo.meta('font_scale') ?? 100), backupRoot: this.backupRoot, mirrorRoot: this.mirrorRoot, masterRoot: this.masterRoot, formerRoots: this.formerRoots(), store: this.store, dataLoss: this.dataLoss() };
+    return { theme, fontScale: Number(this.repo.meta('font_scale') ?? 100), backupRoot: this.backupRoot, mirrorRoot: this.mirrorRoot, masterRoot: this.masterRoot, excelProfile: this.excelProfile(), formerRoots: this.formerRoots(), store: this.store, dataLoss: this.dataLoss() };
   }
   /** Store build only: true while every backup lies inside the app's own data folder, which the uninstall deletes. */
   private dataLoss() {
@@ -145,10 +150,49 @@ export class AppService {
 
   createDemo(name: unknown) { return this.created(this.repo.create(text(name), demoData()).uuid); }
 
-  private demo(key: unknown) {
+  private demo(key: unknown): { name: string; data: (today: string) => ProjectData } {
+    const catalog = typeof key === 'string' ? catalogDemo(key) : undefined;
+    if (catalog) return catalog;
     const demo = DEMOS[key as DemoKey];
     if (!demo) throw Error('Unbekanntes Demoprojekt.');
     return demo;
+  }
+
+  /** The demo catalog (IT management examples) without the project data. */
+  catalog() { return CATALOG.map(({ id, name, industry, method, summary, objects, guide }) => ({ id, name, industry, method, summary, objects, guide })); }
+
+  /**
+   * Sample files of a catalog demo for trying Excel without ProzessTracking: master workbook, empty template, a delegation file for the first
+   * objects and a report. Existing files are never overwritten. Nothing of the user's projects is involved (a temporary project is created and removed).
+   */
+  saveDemoFiles(key: unknown, dir: string): string[] {
+    const demo = typeof key === 'string' ? catalogDemo(key) : undefined;
+    if (!demo) throw Error('Unbekanntes Demoprojekt.');
+    const today = todayKey(), data = demo.data(today), profile = this.excelProfile();
+    const make = (d: ProjectData) => masterBook(d, masterSheets(d, { id: demo.id, name: demo.name, revision: 1 }), profile);
+    const empty: ProjectData = { ...data, rows: [], rel: undefined, defs: { ...data.defs!, counters: data.defs!.counters.map((c) => ({ ...c, last: 0 })) } };
+    delete (empty as { rel?: unknown }).rel;
+    const files: [string, Buffer | (() => Buffer)][] = [
+      [`${demo.id}-master.xlsx`, () => make(data)],
+      [`${demo.id}-leere-vorlage.xlsx`, () => make(empty)],
+      [`${demo.id}-delegation.xlsx`, () => {
+        const tmpDir = mkdtempSync(join(tmpdir(), 'pt-demo-')), tmp = this.repo.create(demo.name, data).uuid;
+        try {
+          const path = join(tmpDir, 'd.xlsx');
+          this.exportDelegation(tmp, path, data.rows.slice(0, 10).map((_, i) => i), data.headers.map((h) => (h === 'Bezeichnung' ? 'write' : 'read')));
+          return readFileSync(path);
+        } finally { this.repo.remove(tmp); rmSync(tmpDir, { recursive: true, force: true }); }
+      }],
+      [`${demo.id}-bericht.xlsx`, () => workbook(reportOf(data, data.rel!.audiences![0]!, demo.name, today))],
+    ];
+    const written: string[] = [];
+    for (const [name] of files) if (existsSync(join(dir, name))) throw Error(`„${name}“ gibt es im Zielordner schon; es wird nichts überschrieben.`);
+    for (const [name, content] of files) {
+      const bytes = typeof content === 'function' ? content() : content;
+      writeFileSync(join(dir, name), bytes, { flag: 'wx' });
+      written.push(name);
+    }
+    return written;
   }
 
   /** A marked demo project can later be reset; nothing else can. */
@@ -220,6 +264,7 @@ export class AppService {
       throw Error('Änderung nicht zulässig. ' + (reasons.slice(0, 5).join(' · ') || 'Wert oder Pflichtregel prüfen.'));
     }
     this.repo.setCell(id, r, c, value);
+    if (values[c] !== value) this.log(id, [entry(this.repo.info(id).revision, 'Wert geändert', values[data.id] ?? '', data.headers[c] ?? '', values[c] ?? '', value)]);
     // Formula fields of this object follow the change.
     const after = values.map((v, i) => (i === c ? value : v));
     const computed = recomputeRow(data.defs, after);
@@ -228,10 +273,23 @@ export class AppService {
     return { revision: this.repo.info(id).revision, conflicts: violations(data, data.rows[r]!.map((v, i) => (i === c ? value : v))).length, row: computed };
   }
 
+  /** Change history of a project (newest last, at most 2000 entries). */
+  history(uuid: unknown): HistoryEntry[] {
+    try { return parseHistory(JSON.parse(this.repo.meta('hist:' + text(uuid, 36)) || '[]')); } catch { return []; }
+  }
+
+  private log(id: string, add: HistoryEntry[]) {
+    if (add.length) this.repo.setMeta('hist:' + id, JSON.stringify(append(this.history(id), add)));
+  }
+
   private update(uuid: unknown, revision: unknown, change: (data: ProjectData) => ProjectData) {
     const id = text(uuid, 36);
     const info = this.repo.info(id);
-    const next = this.repo.replace(id, info.name, change(this.repo.data(id)), index(revision));
+    const before = this.repo.data(id);
+    const next = this.repo.replace(id, info.name, change(before), index(revision));
+    const ids = new Set(before.rows.map((r) => r[before.id]));
+    const now = this.repo.data(id);
+    this.log(id, now.rows.filter((r) => !ids.has(r[now.id])).map((r) => entry(next.revision, 'Objekt angelegt', r[now.id] ?? '')));
     this.changed(id);
     return { revision: next.revision };
   }
@@ -463,7 +521,8 @@ export class AppService {
     const returned = trusted(data, given);
     const result = merge(data, returned, accept as string[]);
     if (result.applied) {
-      this.repo.replace(id, info.name, { ...data, rows: result.rows, ...(result.defs ? { defs: result.defs } : {}) }, info.revision);
+      const next = this.repo.replace(id, info.name, { ...data, rows: result.rows, ...(result.defs ? { defs: result.defs } : {}) }, info.revision);
+      this.log(id, result.changes.filter((c) => accept.includes(c.key) && c.state !== 'rejected').map((c) => entry(next.revision, 'Delegation übernommen', c.objectId, c.column, c.before, c.after)));
       this.changed(id);
     }
     return { applied: result.applied, rejected: result.changes.filter((c) => accept.includes(c.key) && c.state === 'rejected') };
@@ -495,6 +554,7 @@ export class AppService {
     const fresh = this.created(this.repo.create(text(given), made.data).uuid);
     const origin = (sheets as Sheets)['Projekt']?.[1]?.[0];
     if (origin) this.repo.setMeta('master_origin:' + fresh, origin);
+    if (made.history.length) this.repo.setMeta('hist:' + fresh, JSON.stringify(made.history));
     return fresh;
   }
 
@@ -541,10 +601,10 @@ export class AppService {
       clearTimeout(this.timers.get('master:' + id)); this.timers.delete('master:' + id);
       const info = this.repo.info(id), data = this.repo.data(id);
       try {
-        const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision });
+        const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision }, this.history(info.uuid));
         const problems = checkMaster(sheets).filter((f) => f.severity === 'error' && f.code !== 'counter-behind');
         if (problems.length) throw Error('Die Daten verletzen den Excel-Vertrag: ' + problems.slice(0, 2).map((f) => f.message).join('; '));
-        const file = workbook(Object.entries(sheets).map(([name, rows]) => ({ name, rows, ...(name === 'Arbeitspakete' ? { types: workColumnTypes(data) } : {}) })));
+        const file = masterBook(data, sheets, this.excelProfile());
         const name = masterFileName(info.name, info.uuid);
         await publishMaster(file, root, name, { delayMs: this.masterRetryMs, ...(this.masterFault ? { fault: this.masterFault } : {}) });
         const former = this.repo.meta('master_file:' + id);
@@ -561,6 +621,14 @@ export class AppService {
     });
     this.masterQueue = run.catch(() => {});
     return run;
+  }
+
+  /** Excel compatibility profile of the generated files (setting; default: only functions every Excel knows). */
+  excelProfile(): ExcelProfile { return this.repo.meta('excel_profile') === 'excel365' ? 'excel365' : 'kompatibel'; }
+
+  setExcelProfile(profile: unknown) {
+    if (!EXCEL_PROFILES.includes(profile as ExcelProfile)) throw Error('Ungültiges Excel-Profil.');
+    this.repo.setMeta('excel_profile', profile as string);
   }
 
   /** The values as written to the file: the common ancestor for a later merge of external edits. Too large to keep reasonably: none (the merge then refuses). */
@@ -597,7 +665,7 @@ export class AppService {
     }));
     // configuration sheets that differ are reported, not merged
     const now = masterSheets(data, { id: uuid, name: this.repo.info(uuid).name, revision: this.repo.info(uuid).revision });
-    const notes = Object.keys({ ...now, ...sheets }).filter((n) => !['Projekt', 'Arbeitspakete', 'Delegation-Baseline'].includes(n) && JSON.stringify(now[n] ?? null) !== JSON.stringify(sheets[n] ?? null))
+    const notes = Object.keys({ ...now, ...sheets }).filter((n) => !['Projekt', 'Arbeitspakete', 'Delegation-Baseline', 'Auswahllisten', 'Historie'].includes(n) && JSON.stringify(now[n] ?? null) !== JSON.stringify(sheets[n] ?? null))
       .map((n) => `Blatt „${n}“ weicht vom Projekt ab; Konfigurationsänderungen werden nicht per Merge übernommen.`);
     return { data, base, rows, notes };
   }
@@ -618,7 +686,8 @@ export class AppService {
     const info = this.repo.info(id), data = this.repo.data(id);
     const plan = planMerge(data, input.base, input.rows, accept as string[]);
     if (plan.applied) {
-      this.repo.replace(id, info.name, { ...data, rows: plan.rows, ...(plan.defs ? { defs: plan.defs } : {}) }, info.revision);
+      const next = this.repo.replace(id, info.name, { ...data, rows: plan.rows, ...(plan.defs ? { defs: plan.defs } : {}) }, info.revision);
+      this.log(id, plan.changes.filter((c) => (accept as string[]).includes(c.key) && c.state !== 'rejected').map((c) => entry(next.revision, 'Master-Excel übernommen', c.objectId, c.column, c.before, c.after)));
       this.changed(id);
     }
     return { applied: plan.applied, rejected: plan.changes.filter((c) => (accept as string[]).includes(c.key) && c.state === 'rejected') };
@@ -891,10 +960,10 @@ export class AppService {
     try {
       if (format === 'ptdb') writePtdb(tmp, info, data);
       else if (format === 'master') {
-        const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision });
+        const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision }, this.history(info.uuid));
         const problems = checkMaster(sheets).filter((f) => f.severity === 'error' && f.code !== 'counter-behind');
         if (problems.length) throw Error('Die Daten verletzen den Excel-Vertrag: ' + problems.slice(0, 3).map((f) => f.message).join('; '));
-        writeFileSync(tmp, workbook(Object.entries(sheets).map(([name, rows]) => ({ name, rows, ...(name === 'Arbeitspakete' ? { types: workColumnTypes(data) } : {}) }))));
+        writeFileSync(tmp, masterBook(data, sheets, this.excelProfile()));
       } else writeFileSync(tmp, xlsx(excelRows(data)));
       renameSync(tmp, path);
     } catch (e) {

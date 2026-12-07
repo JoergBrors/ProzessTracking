@@ -1,6 +1,6 @@
 // "Felddefinitionen": types, lists, patterns, number ranges and formulas of the open project (V2).
 import { FIELD_TYPES } from '../domain/v2/contract.js';
-import { emptyDefinitions, exprFromNames, exprToNames, type CounterDef, type Definitions, type FieldDef, type RegexDef } from '../domain/v2/definitions.js';
+import { emptyDefinitions, exprFromNames, MASTER_DATA_KINDS, exprToNames, type CounterDef, type Definitions, type FieldDef, type RegexDef } from '../domain/v2/definitions.js';
 import { newCounter } from '../domain/v2/numbering.js';
 import type { ListEntry } from '../domain/v2/lists.js';
 import { pt, reload, run, state, status } from './context.js';
@@ -30,6 +30,7 @@ export function fieldsView(root: HTMLElement) {
       const others = defs.entries.filter((e) => e.list !== l.id).map((e): [string, string] => [e.id, `${defs.lists.find((x) => x.id === e.list)?.name}: ${e.display}`]);
       return h('fieldset', {}, h('legend', {}, 'Liste: ' + l.name),
         h('div', { className: 'toolbar' },
+          field('Art der Stammdaten', select([[NONE, '– eigene Liste –'], ...MASTER_DATA_KINDS.map((k): [string, string] => [k, k])], l.kind ?? NONE, { 'aria-label': 'Art der Stammdaten von ' + l.name, onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) l.kind = v; else delete l.kind; } })),
           field('Name der Liste', h('input', { type: 'text', value: l.name, 'aria-label': 'Name der Liste ' + l.name, onchange: (e: Event) => { l.name = (e.target as HTMLInputElement).value; } })),
           button('Liste entfernen', () => { defs.lists.splice(li, 1); defs.entries = defs.entries.filter((e) => e.list !== l.id); defs.fields.forEach((f) => { if (f.list === l.id) delete f.list; }); drawLists(); drawFields(); })),
         ...rows.map((e) => h('div', { className: 'toolbar' },
@@ -40,7 +41,7 @@ export function fieldsView(root: HTMLElement) {
         button('+ Eintrag', () => { defs.entries.push({ id: uid('E'), list: l.id, display: 'Neuer Eintrag ' + (rows.length + 1), active: true } as ListEntry); drawLists(); }));
     }));
   };
-  root.append(h('section', {}, h('h2', {}, 'Auswahllisten'), listBox, button('+ Liste', () => { defs.lists.push({ id: uid('L'), name: 'Neue Liste ' + (defs.lists.length + 1) }); drawLists(); drawFields(); })));
+  root.append(h('section', {}, h('h2', {}, 'Auswahllisten und Stammdaten ', tip('masterdata')), listBox, button('+ Liste', () => { defs.lists.push({ id: uid('L'), name: 'Neue Liste ' + (defs.lists.length + 1) }); drawLists(); drawFields(); })));
 
   // ---- patterns
   const regexBox = h('div');

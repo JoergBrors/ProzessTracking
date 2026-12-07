@@ -142,6 +142,13 @@ function registerIpc(service: ReturnType<typeof startService>) {
     },
     clearMasterRoot: () => service('setMasterRoot', null),
     exportMasterNow: (uuid?: string) => service('exportMasterNow', uuid),
+    history: (uuid: string) => service('history', uuid),
+    catalog: () => service('catalog'),
+    saveDemoFiles: async (key: string) => {
+      const dir = await pickFolder('demoFiles', 'Ordner für die Beispieldateien wählen');
+      return dir ? service('saveDemoFiles', key, dir) : [];
+    },
+    setExcelProfile: (profile: string) => service('setExcelProfile', profile),
     previewMasterMerge: (uuid: string, sheets: unknown) => service('previewMasterMerge', uuid, sheets),
     applyMasterMerge: (uuid: string, sheets: unknown, accept: string[]) => service('applyMasterMerge', uuid, sheets, accept),
     addBackupRoot: async () => {

@@ -31,7 +31,7 @@ async function main() {
   };
 
   /** Numbers the given elements, hides personal paths and takes the picture. */
-  async function shot(file, targets, { height = 820, clip } = {}) {
+  async function shot(file, targets, { height = 820, clip, fromTop = false } = {}) {
     if (targets.length !== marksOf[file]) throw Error(`${file}: ${targets.length} marks, text describes ${marksOf[file]}`);
     await page.setViewportSize({ width: 1200, height });
     await page.evaluate(([dataDir, tmp]) => {
@@ -42,7 +42,7 @@ async function main() {
       document.getElementById('status').textContent = 'Bereit';
       document.activeElement?.blur();
     }, [data, dir]);
-    await targets[0].evaluate((e) => e.scrollIntoView({ block: 'start' }));
+    await (fromTop && clip ? clip : targets[0]).evaluate((e) => e.scrollIntoView({ block: 'start' }));
     if (file === 'projects.png' || file === 'help.png') await page.evaluate(() => window.scrollTo(0, 0));
     const boxes = [];
     for (const t of targets) {
@@ -105,7 +105,7 @@ async function main() {
   await page.getByLabel('Ausbau / Montage als Prozessschritt', { exact: true }).check();
   const table = page.getByRole('region', { name: 'Spaltenzuordnung' });
   await table.evaluate((e) => (e.style.maxHeight = 'none'));
-  await shot('mapping.png', [page.getByLabel('Vorbereitung / GEE liegt vor als Prozessschritt'), page.getByLabel('Rolle der Spalte A'), page.getByLabel('Eingabetyp Vorbereitung / GEE liegt vor'), button('Importieren …')], { height: 1500, clip: panel });
+  await shot('mapping.png', [page.getByLabel('Vorbereitung / GEE liegt vor als Prozessschritt'), page.getByLabel('Rolle der Spalte A'), page.getByLabel('Eingabetyp Vorbereitung / GEE liegt vor'), button('Importieren …')], { height: 1500, clip: panel, fromTop: true }); // the page below the panel is long now (demo catalog): show the panel from its top
   await button('Import abbrechen').click();
 
   // template and rules

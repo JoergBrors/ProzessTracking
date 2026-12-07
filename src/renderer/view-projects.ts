@@ -1,6 +1,6 @@
 import { openProject, pt, reload, run, state, status } from './context.js';
 import { viewIndex } from '../domain/views.js';
-import { atField, button, field, h, table } from './dom.js';
+import { atField, button, field, h, select, table } from './dom.js';
 import { startTour, tip } from './help.js';
 import { TOUR_PROJECT } from './help-content.js';
 import { importPanel } from './view-import.js';
@@ -53,9 +53,38 @@ export function mergePanel(root: HTMLElement, uuid: string) {
         if (result.rejected.length) throw Error('Nicht übernommen: ' + result.rejected.map((c: any) => c.objectId + ' ' + c.column + ' (' + c.reason + ')').join(', '));
       }), { className: 'primary' }));
   });
-  root.replaceChildren(h('section', { 'aria-label': 'Externe Änderungen prüfen' }, h('h2', {}, 'Externe Änderungen aus Master-Excel prüfen'),
+  root.replaceChildren(h('section', { 'aria-label': 'Externe Änderungen prüfen' }, h('h2', {}, 'Externe Änderungen aus Master-Excel prüfen ', tip('mastermerge')),
     field('Master-Datei (.xlsx)', file), body, button('Schließen', () => root.replaceChildren())));
   file.focus();
+}
+
+/** Catalog of twelve fictitious IT-management demos: filter, create as a demo project (resettable), guide, sample files for Excel. */
+async function catalogSection(created: (uuid: string | null) => Promise<void>) {
+  const demos: { id: string; name: string; industry: string; method: string; summary: string; objects: number; guide: string[] }[] = await pt['catalog']!();
+  const all = (label: string) => [['', label] as [string, string]];
+  const industry = select([...all('Alle Branchen'), ...[...new Set(demos.map((d) => d.industry))].sort().map((x): [string, string] => [x, x])], '', { 'aria-label': 'Branche filtern' });
+  const method = select([...all('Alle Methoden'), ...[...new Set(demos.map((d) => d.method))].sort().map((x): [string, string] => [x, x])], '', { 'aria-label': 'Methode filtern' });
+  const list = h('div', { id: 'catalog-list' });
+  const draw = () => {
+    const shown = demos.filter((d) => (!industry.value || d.industry === industry.value) && (!method.value || d.method === method.value));
+    list.replaceChildren(...(shown.length ? shown.map((d) => {
+      const guide = h('ol', { hidden: true }, ...d.guide.map((g) => h('li', {}, g)));
+      return h('section', { 'data-demo': d.id, 'aria-label': d.name }, h('h4', {}, d.name),
+        h('p', { className: 'muted' }, `${d.industry} · ${d.method} · ${d.objects} Objekte · erfundene Daten`), h('p', {}, d.summary),
+        h('div', { className: 'toolbar' },
+          button('Als Demo anlegen', () => run(async () => created(await pt['createExample']!(d.id))), { 'aria-label': 'Als Demo anlegen: ' + d.name }),
+          button('Anleitung ein-/ausblenden', () => { guide.hidden = !guide.hidden; }, { 'aria-label': 'Anleitung ein- oder ausblenden: ' + d.name }),
+          button('Beispieldateien speichern …', () => run(async () => {
+            const files: string[] = await pt['saveDemoFiles']!(d.id);
+            if (files.length) status('✓ ' + files.length + ' Dateien gespeichert: ' + files.join(', '));
+          }), { 'aria-label': 'Beispieldateien speichern: ' + d.name })), guide);
+    }) : [h('p', { className: 'muted' }, 'Kein Demo passt zu diesem Filter.')]));
+  };
+  industry.onchange = draw; method.onchange = draw;
+  draw();
+  return h('section', { id: 'catalog' }, h('h2', {}, 'Demo-Katalog IT-Management ', tip('catalog')),
+    h('p', { className: 'muted' }, 'Zwölf realistische, aber erfundene Projekte. Jede Demo wird als eigenes Projekt angelegt, kann zurückgesetzt werden und berührt Ihre Projekte nicht.'),
+    h('div', { className: 'toolbar' }, field('Branche', industry), field('Methode', method)), list);
 }
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString('de-DE') : 'noch nie');
@@ -133,4 +162,5 @@ export async function projectsView(root: HTMLElement) {
   showArchived.onchange = draw;
   root.append(h('label', { className: 'check' }, showArchived, 'Archivierte anzeigen'), list);
   draw();
+  root.append(await catalogSection(created)); // below the projects: the user's own projects come first
 }

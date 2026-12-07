@@ -27,7 +27,8 @@ export function planMerge(data: ProjectData, base: MergeBase, file: string[][], 
   };
   const result = merge(data, returned, accept);
   const changes = result.changes;
-  for (const id of baseById.keys()) if (known.has(id) && !file.some((r) => idOf(r) === id)) notes.push(`${id}: fehlt in der Datei und bleibt im Projekt erhalten (es wird nie still gelöscht)`);
+  const inFile = new Set(file.map(idOf));
+  for (const id of baseById.keys()) if (known.has(id) && !inFile.has(id)) notes.push(`${id}: fehlt in der Datei und bleibt im Projekt erhalten (es wird nie still gelöscht)`);
   // new objects: in the file, neither in the project nor in the base
   const rows = result.rows;
   let defs = result.defs ?? data.defs;

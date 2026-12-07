@@ -39,3 +39,18 @@ test('jede Ansicht hat ein Kapitel, jedes Kapitel ein vorhandenes Bild mit Besch
     for (const shot of chapter.shots) assert.ok(existsSync(new URL('src/renderer/help/' + shot.file, root)) && shot.alt && shot.marks.length, shot.file);
   }
 });
+
+test('Tooltips: jeder Schlüssel wird verwendet, Titel und Text sind vollständig, kein Schlüssel doppelt', () => {
+  const rendererSources = readdirSync(new URL('src/renderer', root)).filter((f) => f.endsWith('.ts') && f !== 'help-content.ts').map((f) => read('src/renderer/' + f)).join('\n');
+  // a tooltip key counts as used when the interface source mentions it as a quoted string (tip('x'), tipped(…, 'x'), or a table of terms)
+  const used = new Set(Object.keys(TIPS).filter((k) => rendererSources.includes("'" + k + "'")));
+  const unused = Object.keys(TIPS).filter((k) => !used.has(k));
+  assert.deepEqual(unused, [], 'Tooltip ohne Verwendung in der Oberfläche');
+  const titles = Object.values(TIPS).map((t) => t[0]);
+  assert.equal(new Set(titles).size, titles.length, 'zwei Tooltips mit gleichem Titel');
+  for (const [key, [title, text]] of Object.entries(TIPS)) {
+    assert.ok(title.trim().length >= 3, key + ' Titel');
+    assert.ok(text.trim().length >= 30 && text.length <= 420, key + ' Textlänge ' + text.length);
+    assert.ok(/[.!?)]$/.test(text.trim()), key + ' endet nicht mit Satzzeichen');
+  }
+});

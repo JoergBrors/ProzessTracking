@@ -91,6 +91,7 @@ test('zwei Projekte, Excel- und JSON-Import, Bearbeiten, Wechsel, Neustart, Sich
 });
 
 test('alle Ansichten: Regelverstoß am Feld, axe ohne Verstöße, Dark Mode, 200 % Zoom, Tastatur', async () => {
+  test.setTimeout(90_000); // axe scans of several views in both themes; the Projects view got longer with the demo catalog, and the full run is parallel
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-e2e-'));
   const { app, page, errors } = await launch(dir);
   await page.getByRole('button', { name: 'NE4-Demo anlegen' }).click();

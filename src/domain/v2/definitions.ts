@@ -17,12 +17,14 @@ export interface CounterDef extends Counter { id: string; name: string }
 export interface Definitions {
   v: 1;
   fields: FieldDef[];
-  lists: { id: string; name: string }[];
+  lists: { id: string; name: string; /** master data kind (team, employee, location …), informational */ kind?: string }[];
   entries: ListEntry[];
   regexes: RegexDef[];
   formulas: FormulaDef[];
   counters: CounterDef[];
 }
+/** Kinds of master data a list can represent. Lists keep stable entry ids, can be deactivated instead of deleted and can depend on a parent list. */
+export const MASTER_DATA_KINDS = ['Team', 'Mitarbeiter', 'Verantwortlicher', 'Standort', 'Abteilung', 'Dienstleister', 'Lieferant', 'Gewerk', 'Priorität', 'Statuswert', 'Ressource', 'Kostenstelle', 'Risikokategorie'];
 export const emptyDefinitions = (): Definitions => ({ v: 1, fields: [], lists: [], entries: [], regexes: [], formulas: [], counters: [] });
 export const LIMITS = { fields: 250, lists: 100, entries: 5000, regexes: 100, formulas: 100, counters: 20, text: 200 };
 
@@ -40,7 +42,7 @@ export function validateDefinitions(input: unknown, headers: string[]): Definiti
     || d.formulas.length > LIMITS.formulas || d.counters.length > LIMITS.counters) fail('zu viele Einträge');
   const unique = (what: string, ids: unknown[]) => { if (new Set(ids).size !== ids.length) fail(what + ' sind nicht eindeutig'); };
 
-  d.lists.forEach((l) => { if (!isId(l?.id) || !str(l.name) || !l.name.trim()) fail('Liste'); });
+  d.lists.forEach((l) => { if (!isId(l?.id) || !str(l.name) || !l.name.trim()) fail('Liste'); if (l.kind !== undefined && !MASTER_DATA_KINDS.includes(l.kind)) fail(`Stammdatenart „${String(l.kind).slice(0, 40)}“ unbekannt`); });
   unique('Listen-IDs', d.lists.map((l) => l.id)); unique('Listennamen', d.lists.map((l) => l.name));
   const listIds = new Set(d.lists.map((l) => l.id));
   d.entries.forEach((e) => { if (!e || !isId(e.id) || !listIds.has(e.list) || !str(e.display) || !e.display.trim() || typeof e.active !== 'boolean' || (e.parent !== undefined && !isId(e.parent))) fail('Listeneintrag'); });

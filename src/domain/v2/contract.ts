@@ -11,7 +11,7 @@ export interface Finding { severity: 'error' | 'warn'; code: string; sheet: stri
 export const FORMAT_VERSION = 2;
 /** Required sheets with their exact column headers, in order. Optional sheets are checked when present. */
 /** Optional trailing columns that are accepted after the fixed header (older files without them stay valid). */
-export const TAIL: Record<string, string[]> = { 'Adressaten': ['ID'] };
+export const TAIL: Record<string, string[]> = { 'Adressaten': ['ID'], 'Historie': ['Zeitpunkt', 'Feld', 'Vorher', 'Nachher'], 'Listen': ['Art'] };
 export const SHEETS: Record<string, { required: boolean; columns: string[] }> = {
   'Projekt': { required: true, columns: ['Projekt-ID', 'Name', 'Methode', 'Revision', 'Formatversion'] },
   'Arbeitspakete': { required: true, columns: [] }, // columns come from Felddefinitionen
@@ -87,7 +87,7 @@ export function checkMaster(sheets: Sheets): Finding[] {
   const T = (n: string) => table(sheets[n]);
   const fields = T('Felddefinitionen').rows, packages = T('Arbeitspakete'), lists = T('Wertelisten').rows, ranges = T('Nummernkreise').rows;
   const regexes = T('Regex-Regeln').rows, formulas = T('Formeln').rows, rules = T('Regeln').rows, links = T('Abhängigkeiten').rows;
-  const unique = (sheet: string, what: string, values: string[]) => { for (const v of new Set(values.filter((x, i) => values.indexOf(x) !== i))) out.push(find(sheet, 'duplicate-id', `${what} „${v}“ kommt mehrfach vor`)); };
+  const unique = (sheet: string, what: string, values: string[]) => { const seen = new Set<string>(), dup = new Set<string>(); for (const x of values) { if (seen.has(x)) dup.add(x); seen.add(x); } for (const v of dup) out.push(find(sheet, 'duplicate-id', `${what} „${v}“ kommt mehrfach vor`)); }; // linear, not indexOf per value
 
   // --- versions, ids
   const project = T('Projekt').rows[0];
@@ -236,7 +236,20 @@ export function checkMaster(sheets: Sheets): Finding[] {
   if (predColumn) for (const o of objects) for (const p of (o['Vorgänger'] ?? '').split(';').map((x) => x.trim()).filter(Boolean)) if (!edges.has(p + '>' + o[idCol])) out.push(find('Abhängigkeiten', 'link-missing', `${p} → ${o[idCol]} steht in der Spalte Vorgänger, aber nicht im Blatt Abhängigkeiten (zwei Quellen für dieselbe Aussage)`));
   const next = new Map<string, string[]>(); for (const e of edges) { const [a, b] = e.split('>') as [string, string]; next.set(a, [...(next.get(a) ?? []), b]); }
   const state = new Map<string, number>();
-  const cyclic = (n: string): boolean => { if (state.get(n) === 1) return true; if (state.get(n) === 2) return false; state.set(n, 1); for (const m of next.get(n) ?? []) if (cyclic(m)) return true; state.set(n, 2); return false; };
+  // iterative depth-first search: a long dependency chain (thousands of objects) must not exhaust the call stack
+  const cyclic = (start: string): boolean => {
+    if (state.get(start)) return false;
+    const stack: [string, number][] = [[start, 0]];
+    state.set(start, 1);
+    while (stack.length) {
+      const top = stack[stack.length - 1]!, kids = next.get(top[0]) ?? [];
+      if (top[1] >= kids.length) { state.set(top[0], 2); stack.pop(); continue; }
+      const m = kids[top[1]++]!;
+      if (state.get(m) === 1) return true;
+      if (!state.get(m)) { state.set(m, 1); stack.push([m, 0]); }
+    }
+    return false;
+  };
   if ([...next.keys()].some(cyclic)) out.push(find('Abhängigkeiten', 'cycle', 'Die Abhängigkeiten enthalten einen Zyklus'));
 
   // --- topic blocks (work breakdown structure): tree without cycles, every object in at most one block

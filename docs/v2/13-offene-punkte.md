@@ -53,3 +53,11 @@ Aus der Beschreibung von #5 ist **nicht** umgesetzt: Portfolio-/Teilprojekt-Eben
 3. Erledigt (Commits dcc1740, 646686d auf `feature/v2-phase-h`): Phase-F-Kalender in den Blättern `Planung` und `Feiertage`; Profil-IDs bleiben über die optionale Spalte `ID` im Blatt `Adressaten` erhalten (ältere Dateien ohne sie gelten weiter); übersprungene Profile werden beim Import benannt. Die Profile selbst standen seit Phase H in der Mastervorlage.
 4. Erledigt: axe-Prüfung der neuen Ansichten. Offen: Test mit einem echten Screenreader, Zoom 200 % und Tastatur.
 5. Erledigt: Ansichten-Nummern zentralisiert.
+
+## 7. Nachtrag nach den Phasen I, J, K und P (Branch `feature/v2-completion`)
+Die Abschnitte 1 bis 6 beschreiben den Stand nach Phase H; maßgeblich für den aktuellen Stand sind `14-soll-ist-matrix.md`, `19-rest-roadmap.md` und `20-implementierungsstatus.md`. Seit Phase H geändert:
+- **C/J (Mastervorlage):** Gates, Nummernkreis-Namen, Hilfetexte, Tabellenansicht, Listenkennungen, Delegationsbaselines und Historie bleiben im Roundtrip erhalten; automatischer Master-Export und Merge externer Änderungen sind umgesetzt (Abschnitt 3 „C“ ist insoweit überholt). Offen: Stammdaten über das Projekt hinaus, Merge von Konfigurationsänderungen.
+- **D (Delegation):** vertrauenswürdige Baseline, Reservierungsprüfung, atomare Ausgabe (F01 bis F07). Offen: Cockpit, Fristen, Profile, Widerruf (Phase L).
+- **K:** native Excel-Funktionen der Mastervorlage (Dropdowns, Datenüberprüfung, bedingte Formatierung, Profile), siehe `16-excel-kompatibilitaet.md`; nicht in echtem Excel geprüft.
+- **P:** Navigation in fünf Gruppen (die Reihenfolge der Ansichten und der Tastenkürzel hat sich geändert), Demo-Katalog, Performance (zwei quadratische Engpässe behoben, `26-performance.md`), Tooltip-Prüfung.
+- **Neu bekannt:** Stammdaten und Historie gelten je Projekt; Excel-Tabellen (ListObject) und Zellformeln fehlen; Import fremder Dropdowns fehlt; Rückläufer- und Konfliktbeispiele der Demos fehlen.

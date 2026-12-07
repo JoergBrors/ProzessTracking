@@ -1,0 +1,80 @@
+// Native Excel usability of the master workbook: drop-downs (static, dynamic, dependent), named ranges, data validations,
+// frozen header, filter, coloured headers (editable / locked), highlight of empty mandatory cells.
+// Pure description; the writer is src/service/xlsx.ts. Excel is only a convenience: every value is checked again on import.
+import type { ProjectData } from '../model.js';
+import type { NamedRange, SheetView, Validation } from '../../service/xlsx.js';
+import { entriesOf } from './lists.js';
+
+/** `kompatibel`: only functions that every Excel version knows. `excel365`: additionally regex checks via REGEXTEST (Microsoft 365, Excel 2024+). */
+export type ExcelProfile = 'kompatibel' | 'excel365';
+export const EXCEL_PROFILES: ExcelProfile[] = ['kompatibel', 'excel365'];
+export const HELPER_SHEET = 'Auswahllisten';
+
+const MAX_SERIAL = 2958465; // 9999-12-31
+const colName = (i: number) => { let s = '', n = i + 1; while (n > 0) { s = String.fromCharCode(65 + ((n - 1) % 26)) + s; n = Math.floor((n - 1) / 26); } return s; };
+const q = (s: string) => s.replace(/"/g, '""');
+
+export interface ExcelView { views: Record<string, SheetView>; names: NamedRange[]; helper?: string[][] }
+
+export function excelView(data: ProjectData, sheets: Record<string, string[][]>, profile: ExcelProfile = 'kompatibel'): ExcelView {
+  const defs = data.defs;
+  const views: Record<string, SheetView> = {};
+  // generic usability for every sheet
+  for (const [name, rows] of Object.entries(sheets)) {
+    const widths = (rows[0] ?? []).map((_, c) => Math.min(50, Math.max(10, ...rows.slice(0, 60).map((r) => Math.min(50, (r[c] ?? '').length + 2)))));
+    views[name] = { freeze: true, filter: rows.length > 1, widths };
+  }
+  const names: NamedRange[] = [];
+  let helper: string[][] | undefined;
+  const wp = views['Arbeitspakete'];
+  if (!wp) return { views, names };
+  const heads: ('edit' | 'locked')[] = data.headers.map((_, c) => (c === data.id || defs?.formulas.some((f) => f.col === c) || defs?.fields.find((f) => f.col === c)?.type === 'Auto-ID' ? 'locked' : 'edit'));
+  wp.heads = heads;
+  if (!defs) return { views, names };
+
+  // ---- helper sheet: one column per list (active entries), plus one column per parent entry for dependent lists
+  const columns: { header: string; values: string[] }[] = [];
+  const listKey = new Map<string, string>();
+  const addName = (name: string, colIndex: number, count: number) => names.push({ name, ref: `'${HELPER_SHEET}'!$${colName(colIndex)}$2:$${colName(colIndex)}$${Math.max(2, count + 1)}` });
+  defs.lists.forEach((l, i) => {
+    const key = 'L_' + (l.id.replace(/\W/g, '_') || 'x') + '_' + i;
+    listKey.set(l.id, key);
+    const values = entriesOf(defs.entries, l.id).filter((e) => e.active).map((e) => e.display);
+    addName(key, columns.length, values.length);
+    columns.push({ header: l.name, values });
+  });
+  const validations: Validation[] = [];
+  const prompts = new Map(data.help?.fields.map((f) => [f.col, f.text]) ?? []);
+  for (const f of defs.fields) {
+    const prompt = (prompts.get(f.col) ?? '').slice(0, 250) || undefined;
+    const base = { col: f.col, ...(prompt ? { prompt } : {}) };
+    const regex = f.regex ? defs.regexes.find((r) => r.id === f.regex) : undefined;
+    const cell = `${colName(f.col)}2`;
+    if (f.list && ['Einzelauswahl', 'Status', 'Referenz'].includes(f.type) && listKey.has(f.list)) {
+      const parentField = f.parent !== undefined ? defs.fields.find((p) => p.col === f.parent) : undefined;
+      if (parentField?.list && listKey.has(parentField.list)) {
+        // dependent: the children of the chosen parent; the parent entry is found by its position in the active parent list
+        const parents = entriesOf(defs.entries, parentField.list).filter((e) => e.active);
+        parents.forEach((p, i) => {
+          const kids = entriesOf(defs.entries, f.list!).filter((e) => e.active && e.parent === p.id).map((e) => e.display);
+          const name = `D_${f.col}_${i + 1}`;
+          addName(name, columns.length, kids.length);
+          columns.push({ header: `${data.headers[f.col]} / ${p.display}`, values: kids });
+        });
+        validations.push({ ...base, kind: 'list', formula: `INDIRECT("D_${f.col}_"&MATCH(${colName(f.parent!)}2,${listKey.get(parentField.list)},0))`, error: 'Bitte einen Wert aus der Auswahl wählen (abhängig vom gewählten Obergruppenwert).' });
+      } else validations.push({ ...base, kind: 'list', formula: listKey.get(f.list)!, error: `Bitte einen Wert aus der Liste „${defs.lists.find((l) => l.id === f.list)?.name}“ wählen.` });
+    } else if (f.type === 'Ja/Nein') validations.push({ ...base, kind: 'list', formula: '"Ja,Nein"', error: 'Ja oder Nein' });
+    else if (['Zahl', 'Währung', 'Prozent'].includes(f.type)) validations.push({ ...base, kind: 'decimal', formula: '-1E+15', formula2: '1E+15', error: 'Bitte eine Zahl eingeben.' });
+    else if (f.type === 'Datum') validations.push({ ...base, kind: 'date', formula: '1', formula2: String(MAX_SERIAL), error: 'Bitte ein Datum eingeben (JJJJ-MM-TT).' });
+    else if (regex && profile === 'excel365' && regex.pattern.length <= 200) validations.push({ ...base, kind: 'custom', formula: `_xlfn.REGEXTEST(${cell}&"","${q(regex.pattern)}")`, error: regex.error });
+    else if (regex) validations.push({ ...base, kind: 'custom', formula: 'TRUE', prompt: `Erwartet: ${regex.error} (Muster ${regex.pattern})`.slice(0, 250) }); // fallback: input hint only, checked on import
+    else if (prompt) validations.push({ ...base, kind: 'custom', formula: 'TRUE' });
+  }
+  wp.validations = validations;
+  wp.mandatory = defs.fields.filter((f) => f.mandatory).map((f) => f.col);
+  if (columns.length) {
+    const height = Math.max(...columns.map((c) => c.values.length), 0);
+    helper = [columns.map((c) => c.header), ...Array.from({ length: height }, (_, r) => columns.map((c) => c.values[r] ?? ''))];
+  }
+  return { views, names, ...(helper ? { helper } : {}) };
+}

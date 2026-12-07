@@ -852,6 +852,7 @@ test('Details: axe mit Feldliste und eingeklapptem Prozessverlauf, hell und dunk
 });
 
 test('V2-Ansichten (Felddefinitionen, Struktur, Termine, Agil, Berichte, Portfolio): axe hell und dunkel, mit gefüllten Daten', async () => {
+  test.setTimeout(90_000); // axe scans of several views in both themes; the Projects view got longer with the demo catalog, and the full run is parallel
   const { app, page, errors } = await launch();
   await button(page, 'Demo B anlegen').click();
   await expect(page.locator('#title')).toHaveText('Objekte');
@@ -1145,5 +1146,111 @@ test('Menü „Hilfe & Anleitung“ öffnet die Hilfe (nicht eine andere Ansicht
   await nav(page, 'Einstellungen'); // the page is certainly ready to receive menu commands
   await menu(app, 'Hilfe & Anleitung');
   await expect(page.locator('#title')).toHaveText('Hilfe & Anleitung');
+  await app.close();
+});
+
+test('Navigation in fünf Gruppen; Katalog, Historie und Einstellungen: axe hell und dunkel', async () => {
+  test.setTimeout(90_000); // axe scans of several views in both themes; the Projects view got longer with the demo catalog, and the full run is parallel
+  const { app, page, errors } = await launch();
+  const groups = await page.locator('#nav .nav-title').allTextContents();
+  expect(groups).toEqual(['Übersicht', 'Projektarbeit', 'Steuerung', 'Konfiguration', 'System']);
+  const order = await page.locator('#nav button').allTextContents();
+  expect(order.map((x) => x.trim())).toEqual(['Projekte', 'Dashboard', 'Portfolio', 'Objekte', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Sicherungen', 'Einstellungen', 'Hilfe & Anleitung']);
+  await page.getByRole('button', { name: 'Als Demo anlegen: IT-Demo 05 – ITSM/ITIL-Verbesserung (Kanban)' }).click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await page.evaluate(async () => { const id = (await window.pt.overview()).projects[0].uuid; await window.pt.setValue(id, 0, 1, 'Geändert für die Historie'); });
+  const scan = async (label) => {
+    const result = await new AxeBuilder({ page }).setLegacyMode(true).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(result.violations.map((v) => label + ': ' + v.id + ' ' + v.nodes[0].target), label).toEqual([]);
+  };
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    for (const view of ['Projekte', 'Sicherungen', 'Einstellungen', 'Felddefinitionen']) { await nav(page, view); await expect(page.locator('#title')).toHaveText(view); await scan(theme + ' ' + view); }
+  }
+  await nav(page, 'Sicherungen');
+  await expect(page.locator('#history')).toContainText('Wert geändert');
+  await expect(page.locator('#history')).toContainText('Geändert für die Historie');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Demo-Katalog: filtern, anlegen, Anleitung, zurücksetzen, Beispieldateien speichern', async () => {
+  const { app, page, errors, paths } = await launch({ demoFiles: 'beispiele' });
+  fs.mkdirSync(paths.demoFiles);
+  await expect(page.locator('#catalog-list section')).toHaveCount(12);
+  await page.getByLabel('Branche filtern').selectOption('Bau');
+  await expect(page.locator('#catalog-list section')).toHaveCount(1);
+  await expect(page.locator('#catalog-list')).toContainText('Bauprojekt Verwaltungsgebäude');
+  await page.getByLabel('Branche filtern').selectOption('');
+  await page.getByLabel('Methode filtern').selectOption('Kanban');
+  await expect(page.locator('#catalog-list section')).toHaveCount(1);
+  const guide = page.locator('#catalog-list ol');
+  await expect(guide).toBeHidden();
+  await page.getByRole('button', { name: /^Anleitung ein- oder ausblenden: IT-Demo 05/ }).click();
+  await expect(guide).toBeVisible();
+  await page.getByRole('button', { name: /^Beispieldateien speichern: IT-Demo 05/ }).click();
+  await expect(page.locator('#status')).toContainText('4 Dateien gespeichert');
+  expect(fs.readdirSync(paths.demoFiles).sort()).toEqual(['it05-bericht.xlsx', 'it05-delegation.xlsx', 'it05-leere-vorlage.xlsx', 'it05-master.xlsx']);
+  // saving again must not overwrite
+  await page.getByRole('button', { name: /^Beispieldateien speichern: IT-Demo 05/ }).click();
+  await expect(page.locator('#alert')).toContainText('nichts überschrieben');
+  await page.getByRole('button', { name: /^Als Demo anlegen: IT-Demo 05/ }).click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  const info = await page.evaluate(async () => { const o = await window.pt.open((await window.pt.overview()).projects[0].uuid); return { rows: o.data.rows.length, lists: o.data.defs.lists.length, sprints: o.data.rel.agile.sprints.length }; });
+  expect(info).toEqual({ rows: 45, lists: 3, sprints: 4 });
+  await nav(page, 'Projekte');
+  await page.getByRole('button', { name: 'Demo zurücksetzen …' }).click();
+  await expect(page.locator('#status')).toContainText('Zurückgesetzt');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Excel-Version, Stammdaten-Art und Merge externer Master-Änderungen in der Oberfläche', async () => {
+  const { app, page, errors, dir, paths } = await launch({ masterRoot: 'master-ordner' });
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  // Excel version: persisted, default compatible
+  await nav(page, 'Einstellungen');
+  const profile = page.getByLabel('Excel-Version der erzeugten Dateien');
+  await expect(profile).toHaveValue('kompatibel');
+  await profile.selectOption('excel365');
+  await nav(page, 'Projekte');
+  await nav(page, 'Einstellungen');
+  await expect(page.getByLabel('Excel-Version der erzeugten Dateien')).toHaveValue('excel365');
+  await page.getByLabel('Excel-Version der erzeugten Dateien').selectOption('kompatibel');
+  // master export, then an externally edited copy of the file
+  await button(page, 'Master-Ordner wählen …').click();
+  await expect(page.locator('#master-export')).toContainText(paths.masterRoot);
+  await nav(page, 'Projekte');
+  await expect(page.getByText(/^Master-Excel: Excel-Datei aktuell/)).toBeVisible();
+  const edited = path.join(dir, 'extern.xlsx');
+  const written = await page.evaluate(async () => {
+    const uuid = (await window.pt.overview()).projects[0].uuid;
+    const o = await window.pt.open(uuid);
+    return { uuid, headers: o.data.headers, rows: o.data.rows, name: o.info.name, revision: o.info.revision };
+  });
+  const { masterSheets } = await import(path.join(root, 'dist/domain/v2/master.js'));
+  const { workbook } = await import(path.join(root, 'dist/service/xlsx.js'));
+  const data = await page.evaluate(async (uuid) => (await window.pt.open(uuid)).data, written.uuid);
+  const sheets = masterSheets(data, { id: written.uuid, name: written.name, revision: written.revision }, []);
+  sheets['Arbeitspakete'][1][1] = 'Extern in Excel geändert';
+  fs.writeFileSync(edited, workbook(Object.entries(sheets).map(([name, rows]) => ({ name, rows }))));
+  await page.getByRole('button', { name: /^Externe Änderungen prüfen:/ }).click();
+  await page.locator('#catalog ~ * input[type=file], section[aria-label="Externe Änderungen prüfen"] input[type=file]').first().setInputFiles(edited);
+  const table = page.getByRole('region', { name: 'Änderungen aus der Master-Datei' });
+  await expect(table).toContainText('Extern in Excel geändert');
+  await expect(table).toContainText('übernehmbar');
+  await page.getByRole('button', { name: 'Angehakte Änderungen übernehmen …' }).click();
+  await expect(page.locator('#status')).toContainText('1 Änderung(en) übernommen');
+  const value = await page.evaluate(async (uuid) => (await window.pt.open(uuid)).data.rows[0][1], written.uuid);
+  expect(value).toBe('Extern in Excel geändert');
+  // the history knows where the value came from
+  await nav(page, 'Sicherungen');
+  await expect(page.locator('#history')).toContainText('Master-Excel übernommen');
+  // master data kind in the field designer
+  await nav(page, 'Felddefinitionen');
+  const kinds = page.getByLabel(/^Art der Stammdaten von /);
+  if (await kinds.count()) { await kinds.first().selectOption('Team'); await button(page, 'Felddefinitionen speichern').click(); await expect(page.locator('#status')).toContainText('gespeichert'); }
+  expect(errors).toEqual([]);
   await app.close();
 });

@@ -1,6 +1,6 @@
 import { pt, run, showError, state } from './context.js';
 import { button, h } from './dom.js';
-import { VIEW_DEFS, type ViewId } from '../domain/views.js';
+import { NAV_GROUPS, VIEW_DEFS, viewIndex, type ViewId } from '../domain/views.js';
 import { closeTip, HELP_VIEW, helpView, openHelp, startTour } from './help.js';
 import { VIEW_CHAPTER } from './help-content.js';
 import { dashboardView, objectsView } from './view-objects.js';
@@ -52,11 +52,14 @@ state.render = async () => {
   closeTip();
   const [title, view, needsProject] = VIEWS[state.view]!;
   const nav = document.getElementById('nav')!;
-  nav.replaceChildren(...VIEWS.map(([label, , needs], i) => {
-    const item = button(label, () => go(i), { disabled: needs && !state.open, 'aria-current': i === state.view ? 'page' : 'false' });
-    item.prepend(icon(ICONS[VIEW_DEFS[i]!.id]));
-    return h('li', {}, item);
-  }));
+  nav.replaceChildren(...NAV_GROUPS.map((group) => h('li', { className: 'nav-group' }, h('span', { id: 'nav-' + group, className: 'nav-title' }, group),
+    h('ul', { 'aria-labelledby': 'nav-' + group }, ...VIEW_DEFS.flatMap((v, i) => {
+      if (v.group !== group) return [];
+      const [label, , needs] = VIEWS[i]!;
+      const item = button(label, () => go(i), { disabled: needs && !state.open, 'aria-current': i === state.view ? 'page' : 'false' });
+      item.prepend(icon(ICONS[v.id]));
+      return [h('li', {}, item)];
+    })))));
   document.getElementById('title')!.textContent = title;
   document.getElementById('current')!.textContent = state.open ? 'Projekt: ' + state.open.name : 'Kein Projekt geöffnet';
   const root = h('div');
@@ -91,7 +94,7 @@ pt.onCommand((command) => {
   if (command.startsWith('view:')) void go(Number(command.slice(5)));
   else if (command === 'help') void openHelp(VIEW_CHAPTER[state.view]!);
   else if (command === 'tour') void startTour();
-  else if (command === 'search') void go(2).then(() => document.getElementById('search')?.focus());
+  else if (command === 'search') void go(viewIndex('objects')).then(() => document.getElementById('search')?.focus());
   else if (command === 'backup' && state.open) void run(() => pt['backupNow']!(state.open!.uuid), '✓ Sicherung erstellt');
 });
 

@@ -55,6 +55,24 @@ export const REL_LIMITS = { blocks: 1000, links: 20000, depth: 10, name: 120, la
 
 const isId = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(s);
 
+/** True if the links contain a cycle (Kahn's algorithm, linear time, no recursion). */
+export function hasCycle(links: { from: string; to: string }[]): boolean {
+  const next = new Map<string, string[]>(), indegree = new Map<string, number>();
+  for (const l of links) {
+    (next.get(l.from) ?? next.set(l.from, []).get(l.from)!).push(l.to);
+    indegree.set(l.to, (indegree.get(l.to) ?? 0) + 1);
+    if (!indegree.has(l.from)) indegree.set(l.from, 0);
+  }
+  const ready = [...indegree].filter(([, d]) => d === 0).map(([n]) => n);
+  let done = 0;
+  while (ready.length) {
+    const n = ready.pop()!;
+    done++;
+    for (const m of next.get(n) ?? []) { const d = indegree.get(m)! - 1; indegree.set(m, d); if (d === 0) ready.push(m); }
+  }
+  return done < indegree.size;
+}
+
 /** True if adding the edge from → to would close a cycle (to already reaches from). */
 export function wouldCycle(links: { from: string; to: string }[], from: string, to: string): boolean {
   if (from === to) return true;
@@ -113,8 +131,14 @@ export function validateRelations(input: unknown, objectIds: Iterable<string>, c
     const key = l.from + '>' + l.to;
     if (seen.has(key)) fail(`Abhängigkeit ${l.from} → ${l.to} kommt mehrfach vor`);
     seen.add(key);
-    if (wouldCycle(accepted, l.from, l.to)) fail(`Abhängigkeit ${l.from} → ${l.to} erzeugt einen Zyklus`);
     accepted.push(l);
+  }
+  // acyclic: one linear pass; only if there is a cycle, search the first link that closes it (same message as before)
+  if (hasCycle(accepted)) {
+    let lo = 1, hi = accepted.length; // smallest prefix that contains a cycle
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (hasCycle(accepted.slice(0, mid))) hi = mid; else lo = mid + 1; }
+    const l = accepted[lo - 1]!;
+    fail(`Abhängigkeit ${l.from} → ${l.to} erzeugt einen Zyklus`);
   }
   return r;
 }

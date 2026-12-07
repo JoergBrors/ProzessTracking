@@ -1,5 +1,6 @@
 // V2 phase C: builds the sheets of the master workbook (contract in docs/v2/02-excel-vertrag.md) from one project.
 // Pure domain code; writing the .xlsx is the service's job. `checkMaster` accepts the result when the project is consistent.
+import { HISTORY_HEADER, historyFromRows, historyRows, type HistoryEntry } from './history.js';
 import type { ProjectData } from '../model.js';
 import { FORMAT_VERSION, WEEKDAYS, type Sheets } from './contract.js';
 import { exprFromNames, exprToNames, type Definitions, type FieldDef } from './definitions.js';
@@ -61,7 +62,7 @@ function milestones(data: ProjectData): string[][] {
   return plan.rows.filter((r) => r.endIndex === r.startIndex).map((r) => [r.id, plan.labels[r.id] ?? '', col == null ? '' : rowOf.get(r.id)?.[col] ?? '', r.start, '']);
 }
 
-export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
+export function masterSheets(data: ProjectData, meta: MasterMeta, history: HistoryEntry[] = []): Sheets {
   const defs = data.defs;
   const defOf = (col: number) => defs?.fields.find((f) => f.col === col);
   const listName = (id: string | undefined) => defs?.lists.find((l) => l.id === id)?.name ?? '';
@@ -111,9 +112,9 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
     ...(data.rel?.blocks.length ? { 'Themenblöcke': [['ID', 'Name', 'Übergeordnete ID', 'Objekte'], ...data.rel.blocks.map((b) => [b.id, b.name, b.parent ?? '', Object.entries(data.rel!.blockOf).filter(([, x]) => x === b.id).map(([o]) => o).join('; ')])] } : {}),
     'Meilensteine': [['Objekt-ID', 'Bezeichnung', 'Soll', 'Prognose', 'Ist'], ...milestones(data)],
     'Delegationen': [['ID', 'Empfänger', 'Block', 'Ausgangsrevision', 'Status', 'Rückgabe', 'Bearbeitbar', 'Nur lesen', 'Weglassen']],
-    'Historie': [['Revision', 'Ereignis', 'Objekt']],
+    'Historie': [HISTORY_HEADER, ...historyRows(history)],
     'Eingabelayout': [['Feld-ID', 'Gruppe', 'Reihenfolge', 'Breite'], ...layout],
-    ...(defs?.lists.length ? { 'Listen': [['Listen-ID', 'Name'], ...defs.lists.map((l) => [l.id, l.name])] } : {}),
+    ...(defs?.lists.length ? { 'Listen': [['Listen-ID', 'Name', 'Art'], ...defs.lists.map((l) => [l.id, l.name, l.kind ?? ''])] } : {}),
     ...(data.issued?.length ? { 'Delegation-Baseline': [['Delegations-ID', 'Zeitpunkt', 'Revision', 'Status', 'Nummernkreis', 'Reservierung', 'Spalten', 'Objekte', 'Werte', 'Projekt-ID'], ...data.issued.map((i) => [i.id, i.at, String(i.revision), i.state ?? 'issued', i.reservation?.counter ?? '', i.reservation?.delegation ?? '', JSON.stringify(i.columns), JSON.stringify(i.objects), JSON.stringify(i.values), i.project ?? ''])] } : {}),
     'Projektkonfiguration': config,
     ...(data.help?.fields.length ? { 'Feldhilfe': [['Feld', 'Text', 'Werte'], ...data.help.fields.map((f) => [data.headers[f.col]!, f.text, f.values])] } : {}),
@@ -130,7 +131,7 @@ export function skippedProfiles(sheets: Sheets): string[] {
   return (sheets['Adressaten'] ?? []).slice(1).filter((r) => !understood(String(r[2] ?? '').split(';').map((x) => x.trim()).filter(Boolean))).map((r) => String(r[0] ?? '').trim());
 }
 
-export function projectFromMaster(sheets: Sheets): { name: string; data: ProjectData } {
+export function projectFromMaster(sheets: Sheets): { name: string; data: ProjectData; history: HistoryEntry[] } {
   const body = (n: string) => (sheets[n] ?? []).slice(1).map((r) => r.map((c) => String(c ?? '').trim()));
   const fields = body('Felddefinitionen');
   const headers = fields.map((f) => f[1]!);
@@ -175,7 +176,7 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
   }
   const defs: Definitions = {
     v: 1, fields: defsFields,
-    lists: listNames.map((name) => ({ id: listId(name), name })),
+    lists: listNames.map((name) => { const kind = givenLists.find((l) => l[1] === name)?.[2]; return { id: listId(name), name, ...(kind ? { kind } : {}) }; }),
     entries: body('Wertelisten').map(([list, id, display, parent, active]) => ({ id: id!, list: listId(list!), display: display!, ...(parent ? { parent } : {}), active: active === 'Ja' })),
     regexes: body('Regex-Regeln').map(([id, pattern, error]) => ({ id: id!, pattern: pattern!, error: error! })),
     formulas: body('Formeln').filter((f) => f[1] === 'Feld').map(([id, , target, expr]) => ({ id: id!, col: colOf(target!), expr: exprFromNames(expr!, headers) })),
@@ -253,5 +254,5 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
     ...(issued.length ? { issued } : {}),
     ...(rel.links.length || rel.blocks.length || rel.agile || rel.plan || rel.audiences || rel.risks ? { rel } : {}),
   });
-  return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data };
+  return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data, history: historyFromRows(body('Historie')) };
 }

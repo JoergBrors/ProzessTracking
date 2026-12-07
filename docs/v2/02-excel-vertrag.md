@@ -1,5 +1,7 @@
 # V2: Excel-Vertrag des Master-Workbooks (Entwurf, Phase A)
 
+> **Teilweise ersetzt** durch `22-excel-formatvertrag.md` (Stand nach Phasen I, J, K, P). Dieses Dokument bleibt als Entwurfsstand der Phase A erhalten; bei Widerspruch gilt das neuere.
+
 Ausführbar: `checkMaster` in `src/domain/v2/contract.ts`. Beispiel: `tests/fixtures/v2/demo-master.json`. Formatversion **2**. Dies ist die Blatt- und Spaltenfestlegung, **kein** Excel-Export: den schreibt Phase C.
 
 ## Blätter
