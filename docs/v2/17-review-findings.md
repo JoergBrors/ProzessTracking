@@ -13,3 +13,10 @@ Stand: Branch `feature/v2-completion`. Nachweis nur, was tatsächlich ausgeführ
 | F07 | Reservierung vor Dateiveröffentlichung | **behoben** | Ablauf: Datei in temporäre Datei, Baseline (`prepared`) und Reservierung speichern, Datei per Umbenennen veröffentlichen, Baseline `issued`. Fehler nach dem Speichern ohne veröffentlichte Datei: Baseline `failed`, Reservierung geschlossen, Nummern bleiben verbrannt; Absturz vor der Bestätigung: `prepared` bleibt nutzbar. Nummern werden nie doppelt vergeben. | `delegation.test.mjs` „Ausgabe: Fehler an jedem Unterbrechungspunkt …“ (3 Punkte) |
 
 Bekannte Folge von F01: Delegationsdateien aus früheren Versionen können nicht mehr zurückgelesen werden (bewusst).
+
+## Full-Roundtrip-Test: gefundene und behobene Lücken
+Der Test (`tests/unit/v2-roundtrip.test.mjs`) vergleicht Projekt A und B ohne Ausnahmen (`isDeepStrictEqual` über alle Eigenschaften). Er fand und ich behob:
+- Listen-IDs gingen verloren (`L1`, `L2` statt der ursprünglichen): neues Blatt `Listen` (ID, Name); leere Listen überleben dadurch ebenfalls.
+- Delegations-Baselines fehlten: neues Blatt `Delegation-Baseline` (inkl. Ursprungs-Projekt-ID); eine offene Delegation wird nach der Wiederherstellung unter neuer Projekt-ID erkannt und verarbeitet.
+- Eine nackte ID-Spalte erhielt nach dem Import eine zusätzliche Auto-ID-Definition.
+Bekannt und bewusst normalisiert: „kein Schritttyp“ gleich „status“, „keine Gates“ gleich leere Liste.

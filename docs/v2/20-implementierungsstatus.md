@@ -18,7 +18,7 @@ Status: ✔ umgesetzt und getestet · ◐ teilweise · ○ offen
 ## Phasen J bis P (Auftrag Teil D bis Q)
 | Phase | Inhalt | Status |
 |---|---|---|
-| J | Vollständiger Excel-Roundtrip, automatischer Master-Export, Merge, Full-Roundtrip-Test (Abschnitt 19) | ◐ (Kalender, Profile, Nummernkreis-Zustand, Gates, Hilfetexte, Layout, Tabellenansicht sind drin; Historie, Delegationen, Stammdaten, Auto-Export, Merge nicht) |
+| J | Vollständiger Excel-Roundtrip, automatischer Master-Export, Merge, Full-Roundtrip-Test (Abschnitt 19) | ◐ Full-Roundtrip-Test geschrieben und grün (`tests/unit/v2-roundtrip.test.mjs`): vollständiger Vergleich aller Projekteigenschaften, Regeln, Nummernkreis, offene Delegation, Planung, Board, Berichte, leere/inaktive Listen, mehrjährige Nummernkreise, führende Nullen, Sonderzeichen, von Excel veränderte Werte. **Offen:** Änderungshistorie (gibt es als Daten noch nicht), Stammdaten als eigene Entität, automatischer Master-Export, Merge externer Änderungen, Roundtrip über eine echte XLSX-Datei im Test (der Leser läuft nur im Renderer; abgedeckt nur durch den e2e-Test der Mastervorlage). |
 | K | Native Excel-Funktionen (Dropdowns, Regex-Formeln, Kompatibilitätsprofile) | ○ |
 | L | Delegationsmanagement (Profile, Cockpit, Fristen, Widerruf) | ○ |
 | M | PSP-Grafik, Netzplan, Gantt, Baseline, Ist-Termine, Neuplanung | ○ |

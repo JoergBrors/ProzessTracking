@@ -26,7 +26,7 @@ export function validate(input: unknown): ProjectData {
   if (s.help !== undefined && (!s.help || typeof s.help.intro !== 'string' || s.help.intro.length > 8000 || !Array.isArray(s.help.fields)
     || s.help.fields.some((f) => !f || !valid(f.col) || typeof f.text !== 'string' || f.text.length > 4000 || typeof f.values !== 'string' || f.values.length > 4000)
     || new Set(s.help.fields.map((f) => f.col)).size !== s.help.fields.length)) throw Error('Ungültige Erklärungen (höchstens 4000 Zeichen je Feld).');
-  if (s.issued !== undefined && (!Array.isArray(s.issued) || s.issued.length > 500 || s.issued.some((i) => !i || typeof i.id !== 'string' || i.id.length > 64 || typeof i.at !== 'string' || !Number.isInteger(i.revision)
+  if (s.issued !== undefined && (!Array.isArray(s.issued) || s.issued.length > 500 || s.issued.some((i) => !i || typeof i.id !== 'string' || i.id.length > 64 || typeof i.at !== 'string' || (i.project !== undefined && typeof i.project !== 'string') || !Number.isInteger(i.revision)
     || !Array.isArray(i.objects) || !Array.isArray(i.columns) || !Array.isArray(i.values) || i.values.length !== i.objects.length || i.objects.some((o) => typeof o !== 'string')
     || i.columns.some((c) => typeof c !== 'string') || i.values.some((v) => !Array.isArray(v) || v.length !== i.columns.length || v.some((x) => typeof x !== 'string'))
     || (i.state !== undefined && !['prepared', 'issued', 'failed'].includes(i.state)) || (i.reservation !== undefined && (typeof i.reservation?.delegation !== 'string' || typeof i.reservation.counter !== 'string'))))) throw Error('Ungültige Delegationsstände.');

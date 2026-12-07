@@ -113,6 +113,8 @@ export function masterSheets(data: ProjectData, meta: MasterMeta): Sheets {
     'Delegationen': [['ID', 'Empfänger', 'Block', 'Ausgangsrevision', 'Status', 'Rückgabe', 'Bearbeitbar', 'Nur lesen', 'Weglassen']],
     'Historie': [['Revision', 'Ereignis', 'Objekt']],
     'Eingabelayout': [['Feld-ID', 'Gruppe', 'Reihenfolge', 'Breite'], ...layout],
+    ...(defs?.lists.length ? { 'Listen': [['Listen-ID', 'Name'], ...defs.lists.map((l) => [l.id, l.name])] } : {}),
+    ...(data.issued?.length ? { 'Delegation-Baseline': [['Delegations-ID', 'Zeitpunkt', 'Revision', 'Status', 'Nummernkreis', 'Reservierung', 'Spalten', 'Objekte', 'Werte', 'Projekt-ID'], ...data.issued.map((i) => [i.id, i.at, String(i.revision), i.state ?? 'issued', i.reservation?.counter ?? '', i.reservation?.delegation ?? '', JSON.stringify(i.columns), JSON.stringify(i.objects), JSON.stringify(i.values), i.project ?? ''])] } : {}),
     'Projektkonfiguration': config,
     ...(data.help?.fields.length ? { 'Feldhilfe': [['Feld', 'Text', 'Werte'], ...data.help.fields.map((f) => [data.headers[f.col]!, f.text, f.values])] } : {}),
     ...(gates.length ? { 'Prozess-Gates': [['Feld', 'Nr', 'Quelle', 'Operator', 'Erwartet', 'Vergleichsfeld', 'Datumsfeld', 'Tage'], ...gates] } : {}),
@@ -140,8 +142,9 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
   const canon = (col: number, v: string) => { const t = typeOf(col); if (t && /^-?\d+(\.\d+)?$/.test(v.trim()) && ['Zahl', 'Währung', 'Prozent'].includes(t)) return t === 'Währung' ? Number(v).toFixed(2) : v.trim(); const p = t && ['Zahl', 'Währung', 'Prozent', 'Datum'].includes(t) && v.trim() ? parseValue(t, v) : undefined; return p?.ok ? p.value : v; };
   const rows = arbeit.slice(1).filter((r) => r.some((c) => String(c ?? '').trim() !== '')).map((r) => headers.map((h, col) => canon(col, String(r[index.indexOf(h)] ?? ''))));
 
-  const listNames = [...new Set(body('Wertelisten').map((e) => e[0]!))];
-  const listId = (name: string) => 'L' + (listNames.indexOf(name) + 1);
+  const givenLists = body('Listen');
+  const listNames = [...new Set([...givenLists.map((l) => l[1]!), ...body('Wertelisten').map((e) => e[0]!)])];
+  const listId = (name: string) => givenLists.find((l) => l[1] === name)?.[0] || 'L' + (listNames.indexOf(name) + 1);
   const defsFields: FieldDef[] = [];
   fields.forEach((f, col) => {
     const [, , type, mandatory, list, dflt, regex, counter, parent] = f as [string, string, string, string, string, string, string, string, string];
@@ -152,7 +155,7 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
     if (parent) d.parent = colOf(parent);
     if (regex) d.regex = regex;
     if (counter) d.counter = counter;
-    if (Object.keys(d).length > 2 || type !== 'Text') defsFields.push(d);
+    if (Object.keys(d).length > 2 || (type !== 'Text' && type !== 'Auto-ID')) defsFields.push(d); // a bare id column carries no definition (the export names its type anyway)
   });
   const counters = new Map<string, Definitions['counters'][number]>();
   for (const [id, schema, , start, last, step, , reset, from, to, delegation] of body('Nummernkreise') as string[][]) {
@@ -241,8 +244,13 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
     blockOf: Object.fromEntries(body('Themenblöcke').flatMap(([bid, , , objects]) => (objects ?? '').split(';').map((o) => o.trim()).filter(Boolean).map((o) => [o, bid!]))),
     links: body('Abhängigkeiten').map(([from, to, type, lag]) => ({ from: from!, to: to!, type: type!, lag: Number(lag) })),
   };
+  const issued = body('Delegation-Baseline').map(([iid, at, revision, state, counter, delegation, columns, objects, values, origin]) => ({
+    id: iid!, ...(origin ? { project: origin } : {}), at: at!, revision: Number(revision), objects: JSON.parse(objects!) as string[], columns: JSON.parse(columns!) as string[], values: JSON.parse(values!) as string[][],
+    ...(counter && delegation ? { reservation: { delegation, counter } } : {}), state: state as 'prepared' | 'issued' | 'failed',
+  }));
   const data = validate({
     version: 1, headers, id, label: nameCol >= 0 && nameCol !== id ? nameCol : id, steps: [...steps.values()], rows, ...(layout ? { layout } : {}), defs, ...(help ? { help } : {}), ...(entry ? { entry } : {}), ...(excelColumns ? { excelColumns } : {}),
+    ...(issued.length ? { issued } : {}),
     ...(rel.links.length || rel.blocks.length || rel.agile || rel.plan || rel.audiences || rel.risks ? { rel } : {}),
   });
   return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data };

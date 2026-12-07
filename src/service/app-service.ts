@@ -384,7 +384,7 @@ export class AppService {
     try {
       writeFileSync(tmp, file);
       this.fault?.('after-file');
-      const baseline: Issued = { id: issuedId, at: new Date().toISOString(), revision: info.revision + (next ? 1 : 0), objects: handout.objects, columns: handout.columns, values: handout.values, ...(reserved ? { reservation: { delegation: reserved.delegation, counter: reserved.counter } } : {}), state: 'prepared' };
+      const baseline: Issued = { id: issuedId, project: id, at: new Date().toISOString(), revision: info.revision + (next ? 1 : 0), objects: handout.objects, columns: handout.columns, values: handout.values, ...(reserved ? { reservation: { delegation: reserved.delegation, counter: reserved.counter } } : {}), state: 'prepared' };
       const issuedList = [...(data.issued ?? []), baseline];
       this.repo.saveIssued(id, issuedList);
       prepared = true;
@@ -423,7 +423,8 @@ export class AppService {
       throw Error('Die Delegationsdatei ist unvollständig oder beschädigt.');
     }
     if (r.reservation !== undefined && (typeof r.reservation?.delegation !== 'string' || typeof r.reservation.counter !== 'string' || r.reservation.delegation.length > 80)) throw Error('Die Delegationsdatei ist unvollständig oder beschädigt.');
-    if (r.project !== uuid) throw Error('Diese Datei wurde aus einem anderen Projekt delegiert. Bitte zuerst das passende Projekt öffnen.');
+    const origin = this.repo.data(uuid).issued?.some((i) => i.id === r.delegation && i.project === r.project);
+    if (r.project !== uuid && !origin) throw Error('Diese Datei wurde aus einem anderen Projekt delegiert. Bitte zuerst das passende Projekt öffnen.');
     return r;
   }
 

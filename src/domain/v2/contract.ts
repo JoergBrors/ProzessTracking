@@ -27,6 +27,8 @@ export const SHEETS: Record<string, { required: boolean; columns: string[] }> = 
   'Historie': { required: true, columns: ['Revision', 'Ereignis', 'Objekt'] },
   'Eingabelayout': { required: true, columns: ['Feld-ID', 'Gruppe', 'Reihenfolge', 'Breite'] },
   'Themenblöcke': { required: false, columns: ['ID', 'Name', 'Übergeordnete ID', 'Objekte'] },
+  'Listen': { required: false, columns: ['Listen-ID', 'Name'] },
+  'Delegation-Baseline': { required: false, columns: ['Delegations-ID', 'Zeitpunkt', 'Revision', 'Status', 'Nummernkreis', 'Reservierung', 'Spalten', 'Objekte', 'Werte', 'Projekt-ID'] },
   'Projektkonfiguration': { required: false, columns: ['Einstellung', 'Wert'] },
   'Feldhilfe': { required: false, columns: ['Feld', 'Text', 'Werte'] },
   'Prozess-Gates': { required: false, columns: ['Feld', 'Nr', 'Quelle', 'Operator', 'Erwartet', 'Vergleichsfeld', 'Datumsfeld', 'Tage'] },
@@ -165,6 +167,15 @@ export function checkMaster(sheets: Sheets): Finding[] {
       if (!nk['Delegation']) out.push(find('Nummernkreise', 'reservation', `${nk['ID']}: Reservierung ohne Delegation`));
     }
   }
+  // lists (stable ids, also for lists without entries) and the baselines of handed-out delegations
+  unique('Listen', 'Listen-ID', T('Listen').rows.map((l) => l['Listen-ID']!));
+  unique('Listen', 'Name', T('Listen').rows.map((l) => l['Name']!));
+  for (const e of lists) if (sheets['Listen'] && !T('Listen').rows.some((l) => l['Name'] === e['Liste'])) out.push(find('Listen', 'list-unknown', `Liste „${e['Liste']}“ steht nicht im Blatt Listen`));
+  for (const d of T('Delegation-Baseline').rows) {
+    for (const col of ['Spalten', 'Objekte', 'Werte']) { try { if (!Array.isArray(JSON.parse(d[col]!))) throw 0; } catch { out.push(find('Delegation-Baseline', 'baseline-json', `${d['Delegations-ID']}: ${col} ist keine JSON-Liste`)); } }
+    if (!['prepared', 'issued', 'failed'].includes(d['Status']!)) out.push(find('Delegation-Baseline', 'baseline-state', `${d['Delegations-ID']}: Status „${d['Status']}“ unbekannt`));
+  }
+  unique('Delegation-Baseline', 'Delegations-ID', T('Delegation-Baseline').rows.map((d) => d['Delegations-ID']!));
   // project configuration, field help and gates refer to fields by their names
   const fieldNames = new Set(fields.map((f) => f['Name']));
   for (const c of T('Projektkonfiguration').rows) {

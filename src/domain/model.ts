@@ -41,6 +41,8 @@ export interface ProjectData {
 }
 export interface Issued {
   id: string; at: string; revision: number;
+  /** Id of the project that handed it out. After a restore from the master workbook the project has a new id; the file still carries the old one. */
+  project?: string;
   /** Object ids and the names of the editable columns, with the values as handed out. */
   objects: string[]; columns: string[]; values: string[][];
   reservation?: { delegation: string; counter: string };
