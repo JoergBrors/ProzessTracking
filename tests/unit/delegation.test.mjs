@@ -283,7 +283,7 @@ test('Rückläufer: identisch ändert nichts, ein älterer ist nicht vorausgewä
   const a = service.createDemo('A');
   const first = returned(service, a, ['Ort'], { Ort: 'Stand 1' });
   const second = { ...first, entry: [[first.entry[0][0], 'Stand 2']] };
-  const apply = async (file) => service.applyDelegation(a, file, service.previewDelegation(a, file).filter((c) => c.state === 'apply').map((c) => c.key));
+  const apply = async (file) => service.applyDelegation(a, file, service.previewDelegation(a, file).filter((c) => c.state !== 'rejected').map((c) => c.key)); // doubtful values are chosen on purpose
   await apply(first);
   await apply(second);
   assert.deepEqual(service.previewDelegation(a, second), [], 'identical return');
@@ -294,7 +294,7 @@ test('Rückläufer: identisch ändert nichts, ein älterer ist nicht vorausgewä
   assert.deepEqual(old.map((c) => c.state), ['conflict']);
   assert.match(old[0].reason, /Älterer Rückläufer/);
   const early = service.previewDelegation(a, { ...second, entry: [[first.entry[0][0], 'nie gelesen']], modified: '2000-01-01T00:00:00.000Z' });
-  assert.equal(early[0].state, 'apply', 'without an earlier time stamp on record nothing is claimed');
+  assert.equal(early[0].state, 'conflict', 'a field returned before is not preselected without proof that the file is newer (CR-23)');
 });
 
 test('Rückgabe ist eine Transaktion: ein Fehler beim Speichern ändert weder Werte noch Vergleichsstand noch Historie', async (t) => {

@@ -23,6 +23,21 @@ export function olderReturn(i: Issued, hash: string, modified?: string): string 
   return newer ? `Älterer Rückläufer: Die Datei wurde vor der Datei der Rückgabe ${newer.no} gespeichert.` : undefined;
 }
 
+/**
+ * Why a single value of a return must be chosen on purpose, or undefined for a clearly new one.
+ * Time stamps and known former values are no proof of a version, so every doubtful case counts.
+ */
+export function doubtfulValue(i: Issued, change: { object: string; field: string; after: string }, modified?: string): string | undefined {
+  const rounds = history(i);
+  const same = (l: { object: string; field: string }) => l.object === change.object && l.field === change.field;
+  if (rounds.some((z) => z.lines.some((l) => same(l) && l.result === 'übernommen' && l.before === change.after))) return 'Reihenfolge unklar: Der Wert stand schon vor einer früher eingelesenen Rückgabe. Bitte bewusst auswählen.';
+  const refused = rounds.find((z) => z.lines.some((l) => same(l) && l.result !== 'übernommen' && l.after === change.after));
+  if (refused) return `Dieser Wert wurde bei Rückgabe ${refused.no} nicht übernommen. Bitte bewusst auswählen.`;
+  const taken = rounds.filter((z) => z.lines.some((l) => same(l) && l.result === 'übernommen'));
+  if (taken.length && !(modified && taken.every((z) => z.modified && z.modified < modified))) return 'Reihenfolge unklar: Das Feld wurde schon zurückgemeldet, und die Datei ist nicht nachweislich neuer. Bitte bewusst auswählen.';
+  return undefined;
+}
+
 export type DerivedStatus = 'Vorbereitet' | 'Fehlgeschlagen' | 'Offen' | 'Teilweise zurück' | 'Vollständig zurück' | 'Abgeschlossen' | 'Widerrufen';
 
 export interface Selection { block?: string; sprint?: string; field?: { col: number; value: string }; ids?: string[] }

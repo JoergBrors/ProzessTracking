@@ -138,3 +138,15 @@ test('CR-20: status events live in their own table, survive writes and are migra
   assert.equal(repo.db.prepare('SELECT COUNT(*) AS n FROM status_event').get().n, 0);
   repo.close();
 });
+
+test('CR-23: a value is only preselected if it is clearly new', async () => {
+  const { doubtfulValue } = await import('../../dist/domain/v2/delegations.js');
+  const line = (before, after, result) => ({ object: 'A', field: 'F', before, after, result, reason: '' });
+  const i = { returns: [{ no: 1, at: 'x', hash: 'h', modified: '2026-03-02T00:00:00Z', lines: [line('alt', 'neu', 'übernommen'), { ...line('', 'nein', 'nicht übernommen'), field: 'G' }] }] };
+  const ask = (field, after, modified) => doubtfulValue(i, { object: 'A', field, after }, modified);
+  assert.match(ask('F', 'alt', '2026-03-09T00:00:00Z'), /schon vor/);
+  assert.match(ask('G', 'nein', '2026-03-09T00:00:00Z'), /nicht übernommen/);
+  assert.match(ask('F', 'drittes'), /nicht nachweislich neuer/);
+  assert.equal(ask('F', 'drittes', '2026-03-09T00:00:00Z'), undefined);
+  assert.equal(ask('H', 'x'), undefined);
+});

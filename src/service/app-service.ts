@@ -28,7 +28,7 @@ import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
 import { PORTFOLIO_HEAD, portfolioCells, portfolioRow, reportOf } from '../domain/v2/reporting.js';
 import { moveProblem } from '../domain/v2/agile.js';
 import { validateRelations } from '../domain/v2/relations.js';
-import { history, olderReturn, acceptsReturn, overview, selectObjects, type Selection } from '../domain/v2/delegations.js';
+import { doubtfulValue, history, olderReturn, acceptsReturn, overview, selectObjects, type Selection } from '../domain/v2/delegations.js';
 import { checkMaster, FORMAT_VERSION, type Sheets } from '../domain/v2/contract.js';
 import { masterSheets, projectFromMaster, workColumnTypes } from '../domain/v2/master.js';
 import { excelRows, workbook, xlsx } from './xlsx.js';
@@ -591,11 +591,10 @@ export class AppService {
     const older = olderReturn(handout, hash, modified);
     // An older file is never preselected: every change of it has to be chosen on purpose.
     if (older) for (const c of result.changes) if (c.state !== 'rejected') { c.state = 'conflict'; c.reason = older; }
-    // Content, not the time stamp: a value that goes back to one already replaced by an earlier read-back may come from an older copy.
-    const replaced = new Set(history(handout).flatMap((z) => z.lines.filter((l) => l.result === 'übernommen').map((l) => `${l.object}\u0000${l.field}\u0000${l.before}`)));
-    for (const c of result.changes) if (c.state !== 'rejected' && c.state !== 'conflict' && replaced.has(`${c.objectId}\u0000${c.column}\u0000${c.after}`)) {
-      c.state = 'conflict';
-      c.reason = 'Reihenfolge unklar: Der Wert stand schon vor einer früher eingelesenen Rückgabe. Bitte bewusst auswählen.';
+    // Content, not only the time stamp, decides what is preselected.
+    for (const c of result.changes) if (c.state !== 'rejected' && c.state !== 'conflict') {
+      const doubt = doubtfulValue(handout, { object: c.objectId, field: c.column, after: c.after }, modified);
+      if (doubt) { c.state = 'conflict'; c.reason = doubt; }
     }
     return { returned, result, handout, hash, modified };
   }
