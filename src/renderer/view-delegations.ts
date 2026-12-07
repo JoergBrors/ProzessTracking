@@ -4,6 +4,7 @@ import { pt, reload, run, state } from './context.js';
 import { button, field, h, pill, select, table } from './dom.js';
 import { tip } from './help.js';
 import { delegationPanel, returnPanel } from './view-delegate.js';
+import { delegationExtras } from './view-mgmt.js';
 
 const ALL = '';
 const STATES: DerivedStatus[] = ['Offen', 'Teilweise zurück', 'Vollständig zurück', 'Abgeschlossen', 'Widerrufen', 'Vorbereitet', 'Fehlgeschlagen'];
@@ -49,5 +50,6 @@ export async function delegationsView(root: HTMLElement) {
       h('p', { className: 'muted' }, 'Einzelne Objekte wählen Sie wie bisher unter „Objekte“.')),
     panel,
     h('section', { 'aria-label': 'Delegationscockpit' }, h('h2', {}, 'Delegationscockpit'), field('Status', filter), list));
+  delegationExtras(root);
   draw();
 }

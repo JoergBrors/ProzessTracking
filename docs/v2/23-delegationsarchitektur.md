@@ -25,4 +25,4 @@ Eine zurückkommende Datei ist **nicht vertrauenswürdig**. Maßgeblich ist nur 
 Dreiwege-Vergleich: Ausgangsstand (Werte beim letzten Master-Export, Meta `master_base:`) – aktuelles Projekt – bearbeitete Datei. Wiederverwendet `merge()` der Delegation, deshalb gelten dieselben Prüfungen. Zusätzlich: Projektidentität (Projekt-ID oder `master_origin`), Spaltengleichheit, Vertrag, Formatversion; fehlende Zeilen werden nie gelöscht; neue Objekte nur mit gültiger ID außerhalb von Reservierungen, der Hauptzähler wird nachgezogen; Konfigurationsblätter, die abweichen, werden nur gemeldet.
 
 ## Grenzen
-Offen (Phase L, `19-rest-roadmap.md`): wiederverwendbare Delegationsprofile, Teams als Stammdaten, mehrere Empfänger je Objekt, Konfliktübersicht je Delegation. Excel-Blattschutz ist keine Sicherheitsgrenze; vertrauliche Felder werden weggelassen, nicht nur gesperrt.
+Offen (Phase L, `19-rest-roadmap.md`): mehrere Empfänger je Objekt, Konfliktübersicht je Delegation. Teams und Profile: `29-phasen-l-bis-o.md`. Excel-Blattschutz ist keine Sicherheitsgrenze; vertrauliche Felder werden weggelassen, nicht nur gesperrt.

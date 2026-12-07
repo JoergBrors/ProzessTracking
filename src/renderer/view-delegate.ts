@@ -4,6 +4,7 @@ import { viewIndex } from '../domain/views.js';
 import { fieldGuide } from '../domain/guide.js';
 import { pt, reload, run, state, status } from './context.js';
 import { button, field, h, select, table } from './dom.js';
+import { saveMgmt } from './view-mgmt.js';
 import { editExplanations } from './view-template.js';
 import { openWorkbook } from './xlsx-read.js';
 
@@ -21,8 +22,17 @@ export function delegationPanel(root: HTMLElement, rows: number[]) {
   const reserveName = h('input', { type: 'text', maxLength: 80, value: '' });
   const reserve = counterId ? h('div', { className: 'grid' },
     field('Neue Objekte: Nummern reservieren (Anzahl, 0 = keine)', reserveCount), field('Name der Delegation (für die Reservierung)', reserveName)) : null;
+  const mgmt = data.rel?.mgmt;
   const recipient = h('input', { type: 'text', maxLength: 200 }), description = h('input', { type: 'text', maxLength: 500 }), due = h('input', { type: 'date' });
-  const meta = h('div', { className: 'grid' }, field('Empfänger', recipient), field('Auftrag (Kurzbeschreibung)', description), field('Rückgabe bis', due));
+  recipient.setAttribute('list', 'team-names');
+  const teams = h('datalist', { id: 'team-names' }, ...(mgmt?.teams ?? []).map((t) => h('option', { value: t.name })));
+  const profile = select([['', '– kein Profil –'], ...(mgmt?.profiles ?? []).map((x): [string, string] => [x.id, x.name])], '', { 'aria-label': 'Delegationsprofil anwenden' });
+  profile.onchange = () => {
+    const chosen = mgmt?.profiles?.find((x) => x.id === profile.value);
+    if (!chosen) return;
+    data.headers.forEach((name, col) => { const mode = chosen.modes[name]; if (mode && col !== data.id) choices[col]!.mode.value = mode; });
+  };
+  const meta = h('div', { className: 'grid' }, teams, field('Profil', profile), field('Empfänger', recipient), field('Auftrag (Kurzbeschreibung)', description), field('Rückgabe bis', due));
   root.replaceChildren(h('section', { 'aria-label': 'Delegation' },
     h('h2', { id: 'delegation-title', tabIndex: -1 }, rows.length + ' Objekt(e) delegieren'),
     h('p', {}, 'Es entsteht eine Excel-Datei mit Deckblatt (Erklärungen und Beispiel) und dem Blatt „Erfassung“. Nur Felder mit „Ausfüllen“ sind darin beschreibbar. Der Blattschutz verhindert Versehen, er ist kein Zugriffsschutz.'),
@@ -39,6 +49,13 @@ export function delegationPanel(root: HTMLElement, rows: number[]) {
         status('✓ Delegationsdatei gespeichert');
         if (state.view === viewIndex('delegations')) await reload();
       }), { className: 'primary' }),
+      button('Feldauswahl als Profil speichern …', () => run(async () => {
+        const name = prompt('Name des Profils?')?.trim();
+        if (!name) return;
+        const modes = Object.fromEntries(data.headers.map((n, col) => [n, choices[col]!.mode.value]));
+        const used = (mgmt?.profiles ?? []).map((x) => x.id); let n = 1; while (used.includes('P' + n)) n++;
+        await saveMgmt({ profiles: [...(mgmt?.profiles ?? []), { id: 'P' + n, name, modes: modes as Record<string, 'omit' | 'read' | 'write'> }] });
+      }, '✓ Profil gespeichert')),
       button('Abbrechen', () => root.replaceChildren()))));
   document.getElementById('delegation-title')!.focus();
 }

@@ -67,7 +67,7 @@ export function reportsView(root: HTMLElement) {
     const rel: Relations = structuredClone(data.rel) ?? emptyRelations();
     if (audiences.length) rel.audiences = audiences; else delete rel.audiences;
     if (risks.length) rel.risks = risks; else delete rel.risks;
-    return rel.blocks.length || rel.links.length || rel.plan || rel.agile || rel.audiences || rel.risks ? rel : null;
+    return rel.blocks.length || rel.links.length || rel.plan || rel.agile || rel.audiences || rel.risks || rel.mgmt ? rel : null;
   };
   root.append(h('div', { className: 'toolbar' },
     button('Berichtseinstellungen speichern', () => run(async () => { await pt['setRelations']!(open.uuid, open.revision, merged()); await reload(); }, '✓ Berichtseinstellungen gespeichert'), { className: 'primary' })));

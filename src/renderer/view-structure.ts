@@ -87,7 +87,7 @@ export function structureView(root: HTMLElement) {
 
   root.append(h('div', { className: 'toolbar' },
     button('Struktur speichern', () => run(async () => {
-      await pt['setRelations']!(open.uuid, open.revision, rel.blocks.length || rel.links.length ? rel : null);
+      await pt['setRelations']!(open.uuid, open.revision, rel.blocks.length || rel.links.length || rel.plan || rel.agile || rel.audiences || rel.risks || rel.mgmt ? rel : null);
       await reload();
     }, '✓ Struktur gespeichert'), { className: 'primary' }),
     button('Struktur entfernen', () => run(async () => {

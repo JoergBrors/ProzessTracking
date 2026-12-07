@@ -1,0 +1,178 @@
+// Management data of phases L–O that is stored with the relations (`rel.mgmt`): teams, delegation profiles, resources, assignments, budget,
+// plan baselines and agile settings. Pure rules and calculations; Excel sheets for the master workbook live here too.
+import type { ProjectData } from '../model.js';
+
+export type Mode = 'omit' | 'read' | 'write';
+export interface Team { id: string; name: string; members: string }
+export interface DelegationProfile { id: string; name: string; /** by field name, so a profile survives column changes */ modes: Record<string, Mode> }
+export interface Resource { id: string; name: string; /** hours available in total */ capacity: number; /** cost per hour */ rate: number }
+export interface Assignment { object: string; resource: string; hours: number }
+export interface BudgetLine { id: string; name: string; planned: number; actual: number }
+export interface Baseline { id: string; name: string; at: string; /** object id to [start, end] */ dates: Record<string, [string, string]> }
+export interface AgileSettings { /** column that holds story points */ pointsCol?: number; /** sprint id to capacity (points) */ capacity: Record<string, number>; owner?: string; master?: string }
+export interface Management {
+  teams?: Team[]; profiles?: DelegationProfile[]; resources?: Resource[]; assignments?: Assignment[]; budget?: BudgetLine[]; baselines?: Baseline[]; agile?: AgileSettings;
+}
+export const MGMT_LIMITS = { items: 500, baselines: 20, baselineObjects: 20000, text: 200, number: 1e12 };
+const isId = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(s);
+const date = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
+const num = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= MGMT_LIMITS.number;
+const text = (s: unknown, n = MGMT_LIMITS.text) => typeof s === 'string' && s.length <= n;
+
+export const isEmptyManagement = (m: Management | undefined) => !m || !Object.values(m).some((v) => (Array.isArray(v) ? v.length : !!v));
+
+export function validateManagement(input: unknown, objects: Set<string>, columns: number | undefined, sprints: Set<string>): Management {
+  const m = input as Management;
+  const fail = (s: string): never => { throw new Error('Ungültige Verwaltungsdaten: ' + s); };
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return fail('Format');
+  const list = <T>(v: T[] | undefined, name: string): T[] => { if (v === undefined) return []; if (!Array.isArray(v) || v.length > MGMT_LIMITS.items) fail(name + ': Format oder zu viele Einträge'); return v; };
+  const unique = (ids: string[], name: string) => { if (new Set(ids).size !== ids.length) fail(name + ': Kennung doppelt'); };
+  const teams = list(m.teams, 'Teams'); for (const t of teams) if (!t || !isId(t.id) || !text(t.name) || !t.name.trim() || !text(t.members, 2000)) fail('Team'); unique(teams.map((t) => t.id), 'Teams');
+  const profiles = list(m.profiles, 'Profile');
+  for (const p of profiles) if (!p || !isId(p.id) || !text(p.name, 80) || !p.name.trim() || !p.modes || typeof p.modes !== 'object' || Array.isArray(p.modes)
+    || Object.entries(p.modes).length > 250 || Object.entries(p.modes).some(([k, v]) => k.length > 120 || !['omit', 'read', 'write'].includes(v))) fail('Delegationsprofil');
+  unique(profiles.map((p) => p.id), 'Profile');
+  const resources = list(m.resources, 'Ressourcen'); for (const r of resources) if (!r || !isId(r.id) || !text(r.name) || !r.name.trim() || !num(r.capacity) || !num(r.rate)) fail('Ressource'); unique(resources.map((r) => r.id), 'Ressourcen');
+  const rids = new Set(resources.map((r) => r.id));
+  const assignments = list(m.assignments, 'Zuordnung');
+  for (const a of assignments) if (!a || !rids.has(a.resource) || !objects.has(a.object) || !num(a.hours)) fail('Zuordnung (Ressource oder Objekt unbekannt, Stunden ungültig)');
+  unique(assignments.map((a) => a.object + '\u0000' + a.resource), 'Zuordnung');
+  const budget = list(m.budget, 'Budget'); for (const b of budget) if (!b || !isId(b.id) || !text(b.name) || !b.name.trim() || !num(b.planned) || !num(b.actual)) fail('Budgetposition'); unique(budget.map((b) => b.id), 'Budget');
+  const baselines = list(m.baselines, 'Baselines');
+  if (baselines.length > MGMT_LIMITS.baselines) fail('zu viele Baselines');
+  for (const b of baselines) {
+    if (!b || !isId(b.id) || !text(b.name) || !b.name.trim() || typeof b.at !== 'string' || b.at.length > 40 || !b.dates || typeof b.dates !== 'object' || Array.isArray(b.dates)) fail('Baseline');
+    const entries = Object.entries(b.dates);
+    if (entries.length > MGMT_LIMITS.baselineObjects) fail('Baseline zu groß');
+    for (const [o, d] of entries) if (!objects.has(o) || !Array.isArray(d) || d.length !== 2 || !date(d[0]) || !date(d[1]) || d[0]! > d[1]!) fail(`Baseline „${b.name}“: Objekt ${o}`);
+  }
+  unique(baselines.map((b) => b.id), 'Baselines');
+  if (m.agile !== undefined) {
+    const a = m.agile;
+    if (!a || typeof a !== 'object' || !a.capacity || typeof a.capacity !== 'object' || Array.isArray(a.capacity) || (a.pointsCol !== undefined && (!Number.isInteger(a.pointsCol) || a.pointsCol < 0 || (columns !== undefined && a.pointsCol >= columns)))
+      || (a.owner !== undefined && !text(a.owner)) || (a.master !== undefined && !text(a.master)) || Object.entries(a.capacity).some(([s, c]) => !sprints.has(s) || !num(c))) fail('Agil-Einstellungen');
+  }
+  return m;
+}
+
+// ---------- calculations ----------
+export const numberOf = (s: string | undefined): number => { const n = Number(String(s ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+
+/** Total story points per object (0 for empty/invalid values). */
+export function pointsOf(data: ProjectData): Map<string, number> {
+  const col = data.rel?.mgmt?.agile?.pointsCol, out = new Map<string, number>();
+  if (col === undefined) return out;
+  for (const row of data.rows) { const id = String(row[data.id] ?? '').trim(); if (id) out.set(id, numberOf(row[col])); }
+  return out;
+}
+
+export interface BurndownPoint { date: string; remaining: number; ideal: number }
+/** Burndown of one sprint: points not done at the end of each day; only the current state is known, so the line is the ideal line plus today's remaining value. */
+export function burndown(total: number, done: number, start: string, end: string, today: string): BurndownPoint[] {
+  const days: string[] = [];
+  for (let t = Date.parse(start + 'T00:00:00Z'); t <= Date.parse(end + 'T00:00:00Z') && days.length < 400; t += 86400000) days.push(new Date(t).toISOString().slice(0, 10));
+  if (!days.length) return [];
+  return days.map((date, i) => ({ date, ideal: Math.round((total * (1 - (days.length === 1 ? 1 : i / (days.length - 1)))) * 100) / 100, remaining: date <= today ? (date === today || date === days[days.length - 1] ? total - done : total) : NaN }))
+    .map((p) => ({ ...p, remaining: Number.isNaN(p.remaining) ? NaN : p.remaining }));
+}
+
+export interface Load { resource: Resource; hours: number; capacity: number; over: boolean; cost: number; objects: string[] }
+export function loads(m: Management | undefined): Load[] {
+  return (m?.resources ?? []).map((r) => {
+    const mine = (m?.assignments ?? []).filter((a) => a.resource === r.id), hours = mine.reduce((s, a) => s + a.hours, 0);
+    return { resource: r, hours, capacity: r.capacity, over: hours > r.capacity, cost: Math.round(hours * r.rate * 100) / 100, objects: mine.map((a) => a.object) };
+  });
+}
+export interface BudgetSummary { planned: number; actual: number; variance: number; resourceCost: number; forecast: number }
+export function budgetOf(m: Management | undefined): BudgetSummary {
+  const planned = (m?.budget ?? []).reduce((s, b) => s + b.planned, 0), actual = (m?.budget ?? []).reduce((s, b) => s + b.actual, 0);
+  const resourceCost = loads(m).reduce((s, l) => s + l.cost, 0);
+  const r = (n: number) => Math.round(n * 100) / 100;
+  return { planned: r(planned), actual: r(actual), variance: r(planned - actual), resourceCost: r(resourceCost), forecast: r(actual + resourceCost) };
+}
+
+/** 3x3 matrix cell counts: rows = impact (high first), columns = probability (low to high). */
+export const LEVEL_ORDER = ['Niedrig', 'Mittel', 'Hoch'];
+export function riskMatrix(risks: { id: string; probability: string; impact: string }[]): string[][][] {
+  const grid: string[][][] = [0, 1, 2].map(() => [0, 1, 2].map(() => []));
+  for (const r of risks) grid[2 - LEVEL_ORDER.indexOf(r.impact)]![LEVEL_ORDER.indexOf(r.probability)]!.push(r.id);
+  return grid;
+}
+
+export interface BaselineDiff { object: string; baseStart: string; baseEnd: string; start: string; end: string; shiftDays: number }
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+export function compareBaseline(b: Baseline, current: { id: string; start: string; end: string }[]): BaselineDiff[] {
+  return current.filter((c) => b.dates[c.id]).map((c) => ({ object: c.id, baseStart: b.dates[c.id]![0], baseEnd: b.dates[c.id]![1], start: c.start, end: c.end, shiftDays: dayDiff(b.dates[c.id]![1], c.end) }))
+    .sort((x, y) => Math.abs(y.shiftDays) - Math.abs(x.shiftDays) || x.object.localeCompare(y.object));
+}
+
+// ---------- master workbook ----------
+export const MGMT_SHEETS: Record<string, string[]> = {
+  'Teams': ['Team-ID', 'Name', 'Mitglieder'],
+  'Delegationsprofile': ['Profil-ID', 'Name', 'Feldmodi (JSON)'],
+  'Ressourcen': ['Ressourcen-ID', 'Name', 'Kapazität (Stunden)', 'Satz je Stunde'],
+  'Zuordnung': ['Objekt-ID', 'Ressourcen-ID', 'Stunden'],
+  'Budget': ['Budget-ID', 'Position', 'Plan', 'Ist'],
+  'Baselines': ['Baseline-ID', 'Name', 'Zeitpunkt', 'Objekt-ID', 'Start', 'Ende'],
+  'Agil-Kennzahlen': ['Einstellung', 'Wert'],
+  'Sprint-Kapazität': ['Sprint-ID', 'Kapazität (Punkte)'],
+};
+const s = (n: number) => String(n);
+export function managementSheets(data: ProjectData): Record<string, string[][]> {
+  const m = data.rel?.mgmt, out: Record<string, string[][]> = {};
+  if (!m) return out;
+  const put = (name: string, rows: string[][]) => { if (rows.length) out[name] = [MGMT_SHEETS[name]!, ...rows]; };
+  put('Teams', (m.teams ?? []).map((t) => [t.id, t.name, t.members]));
+  put('Delegationsprofile', (m.profiles ?? []).map((p) => [p.id, p.name, JSON.stringify(p.modes)]));
+  put('Ressourcen', (m.resources ?? []).map((r) => [r.id, r.name, s(r.capacity), s(r.rate)]));
+  put('Zuordnung', (m.assignments ?? []).map((a) => [a.object, a.resource, s(a.hours)]));
+  put('Budget', (m.budget ?? []).map((b) => [b.id, b.name, s(b.planned), s(b.actual)]));
+  put('Baselines', (m.baselines ?? []).flatMap((b) => Object.entries(b.dates).map(([o, d]) => [b.id, b.name, b.at, o, d[0], d[1]])));
+  const a = m.agile;
+  if (a) {
+    put('Agil-Kennzahlen', [...(a.pointsCol !== undefined ? [['Punktefeld', data.headers[a.pointsCol] ?? '']] : []), ...(a.owner ? [['Product Owner', a.owner]] : []), ...(a.master ? [['Scrum Master', a.master]] : [])]);
+    put('Sprint-Kapazität', Object.entries(a.capacity).map(([id, c]) => [id, s(c)]));
+  }
+  return out;
+}
+/** Reads the management sheets. `headers` maps the point field name back to its column. */
+export function managementFromSheets(body: (sheet: string) => string[][], headers: string[]): Management {
+  const m: Management = {};
+  const t = body('Teams'); if (t.length) m.teams = t.map(([id, name, members]) => ({ id: id!, name: name!, members: members ?? '' }));
+  const p = body('Delegationsprofile'); if (p.length) m.profiles = p.map(([id, name, modes]) => ({ id: id!, name: name!, modes: JSON.parse(modes!) as Record<string, Mode> }));
+  const r = body('Ressourcen'); if (r.length) m.resources = r.map(([id, name, capacity, rate]) => ({ id: id!, name: name!, capacity: numberOf(capacity), rate: numberOf(rate) }));
+  const z = body('Zuordnung'); if (z.length) m.assignments = z.map(([object, resource, hours]) => ({ object: object!, resource: resource!, hours: numberOf(hours) }));
+  const b = body('Budget'); if (b.length) m.budget = b.map(([id, name, planned, actual]) => ({ id: id!, name: name!, planned: numberOf(planned), actual: numberOf(actual) }));
+  const bl = body('Baselines');
+  if (bl.length) {
+    const map = new Map<string, Baseline>();
+    for (const [id, name, at, object, start, end] of bl) { const x = map.get(id!) ?? { id: id!, name: name!, at: at!, dates: {} }; x.dates[object!] = [start!, end!]; map.set(id!, x); }
+    m.baselines = [...map.values()];
+  }
+  const set = Object.fromEntries(body('Agil-Kennzahlen').map(([k, v]) => [k, v ?? '']));
+  const cap = body('Sprint-Kapazität');
+  if (Object.keys(set).length || cap.length) {
+    const col = headers.indexOf(set['Punktefeld'] ?? '');
+    m.agile = { capacity: Object.fromEntries(cap.map(([id, c]) => [id!, numberOf(c)])), ...(col >= 0 ? { pointsCol: col } : {}), ...(set['Product Owner'] ? { owner: set['Product Owner'] } : {}), ...(set['Scrum Master'] ? { master: set['Scrum Master'] } : {}) };
+  }
+  return m;
+}
+/** Findings (text) for the contract check; `rows(sheet)` gives records by header. */
+export function managementProblems(rows: (sheet: string) => Record<string, string>[], objects: Set<string>, sprints: Set<string>): { sheet: string; code: string; message: string }[] {
+  const out: { sheet: string; code: string; message: string }[] = [];
+  const bad = (sheet: string, code: string, message: string) => out.push({ sheet, code, message });
+  const nonNeg = (sheet: string, col: string) => { for (const r of rows(sheet)) { const v = r[col] ?? ''; if (v !== '' && !(Number.isFinite(Number(v.replace(',', '.'))) && Number(v.replace(',', '.')) >= 0)) bad(sheet, 'mgmt-number', `${col} „${v}“ ist keine Zahl ≥ 0.`); } };
+  nonNeg('Ressourcen', 'Kapazität (Stunden)'); nonNeg('Ressourcen', 'Satz je Stunde'); nonNeg('Zuordnung', 'Stunden'); nonNeg('Budget', 'Plan'); nonNeg('Budget', 'Ist'); nonNeg('Sprint-Kapazität', 'Kapazität (Punkte)');
+  const rids = new Set(rows('Ressourcen').map((r) => r['Ressourcen-ID']!));
+  for (const a of rows('Zuordnung')) {
+    if (!objects.has(a['Objekt-ID']!)) bad('Zuordnung', 'mgmt-object', `Objekt ${a['Objekt-ID']} gibt es nicht.`);
+    if (!rids.has(a['Ressourcen-ID']!)) bad('Zuordnung', 'mgmt-resource', `Ressource ${a['Ressourcen-ID']} gibt es nicht.`);
+  }
+  for (const b of rows('Baselines')) {
+    if (!objects.has(b['Objekt-ID']!)) bad('Baselines', 'mgmt-object', `Baseline ${b['Baseline-ID']}: Objekt ${b['Objekt-ID']} gibt es nicht.`);
+    if (!date(b['Start']) || !date(b['Ende']) || b['Start']! > b['Ende']!) bad('Baselines', 'mgmt-date', `Baseline ${b['Baseline-ID']}: Datum für ${b['Objekt-ID']} ungültig.`);
+  }
+  for (const c of rows('Sprint-Kapazität')) if (!sprints.has(c['Sprint-ID']!)) bad('Sprint-Kapazität', 'mgmt-sprint', `Sprint ${c['Sprint-ID']} gibt es nicht.`);
+  for (const p of rows('Delegationsprofile')) { try { const v = JSON.parse(p['Feldmodi (JSON)']!); if (!v || typeof v !== 'object' || Array.isArray(v) || Object.values(v).some((x) => !['omit', 'read', 'write'].includes(x as string))) throw 0; } catch { bad('Delegationsprofile', 'mgmt-modes', `Profil ${p['Profil-ID']}: Feldmodi sind kein JSON mit omit, read oder write.`); } }
+  return out;
+}

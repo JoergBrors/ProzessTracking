@@ -191,6 +191,8 @@ async function main() {
   await nav('Berichte');
   await button('+ Profil').click();
   await shot('reports.png', [page.getByLabel('Name von Profil 1'), page.getByLabel('Umfang von Profil 1'), button('+ Profil')]);
+  await nav('Ressourcen');
+  await shot('resources.png', [page.getByRole('region', { name: 'Ressourcen', exact: true }), page.getByRole('button', { name: 'Projektvorlage anlegen' })], { height: 1500 });
   await nav('Delegationen');
   await shot('delegations.png', [page.getByRole('button', { name: 'Themenblock delegieren …' }), page.getByRole('region', { name: 'Delegationscockpit' })]);
   await nav('Portfolio');

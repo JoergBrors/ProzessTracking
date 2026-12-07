@@ -6,7 +6,7 @@ Electron (`src/main`, `src/preload`, `src/renderer`) mit abgeschottetem Renderer
 `src/domain/views.ts` ist die einzige Liste (`VIEW_DEFS`: ID, Name, Hilfekapitel, Projektpflicht, Gruppe). Navigation, Menü, Tastenkürzel (`Strg+1` … in Reihenfolge), Einführung, Hilfe und Seitenwechsel verwenden IDs (`viewIndex('help')`), keine Nummern. Die Navigation ist in fünf Gruppen gegliedert:
 - **Übersicht:** Projekte, Dashboard, Portfolio
 - **Projektarbeit:** Objekte, Struktur, Termine, Agil
-- **Steuerung:** Berichte, Delegationen
+- **Steuerung:** Berichte, Ressourcen, Delegationen
 - **Konfiguration:** Prozessvorlage, Eingabelayout, Felddefinitionen
 - **System:** Sicherungen, Einstellungen, Hilfe & Anleitung
 

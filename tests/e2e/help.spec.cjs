@@ -45,7 +45,7 @@ test('Hilfe: Kapitel, Suche, alle Bilder laden offline, F1 öffnet das passende 
       pictures++;
     }
   }
-  expect(pictures).toBe(28);
+  expect(pictures).toBe(29);
   for (const name of ['Eigene Erklärungen je Projekt', 'Objekte delegieren', 'Abhängigkeiten verstehen', 'Tabelle: Eingabe wie in Excel', 'Karten für kleine Bildschirme']) expect(names).toContain(name);
 
   await page.getByLabel('Hilfe durchsuchen').fill('führende Nullen');
@@ -261,6 +261,57 @@ test('eigene Erklärungen schreiben, am Feld lesen und Objekte als Excel delegie
   await button(page, 'Excel zum Delegieren speichern …').click();
   await expect(page.locator('#status')).toContainText('Delegationsdatei gespeichert');
   expect(fs.statSync(paths.save_delegation).size).toBeGreaterThan(2000);
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Ressourcen und Budget: Ressource, Zuordnung, Überlastung, Budget, Risikomatrix, Vorlage', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'NE4-Demo anlegen').click();
+  await nav(page, 'Ressourcen');
+  await button(page, 'Ressourcen hinzufügen').click();
+  await page.getByLabel('Ressourcen: Name 1').fill('Anna');
+  await page.getByLabel('Ressourcen: Verfügbar (Stunden) 1').fill('10');
+  await page.getByLabel('Ressourcen: Satz je Stunde 1').fill('80');
+  await button(page, 'Ressourcen speichern').click();
+  await expect(page.locator('#status')).toContainText('Ressourcen gespeichert');
+  await button(page, 'Zuordnung hinzufügen').click();
+  await page.getByLabel('Zuordnung: Stunden 1').fill('12');
+  await button(page, 'Zuordnung speichern').click();
+  await expect(page.locator('#status')).toContainText('Zuordnung gespeichert');
+  await expect(page.getByRole('region', { name: 'Auslastung', exact: true })).toContainText('überlastet');
+  await button(page, 'Budget hinzufügen').click();
+  await page.getByLabel('Budget: Position 1').fill('Material');
+  await page.getByLabel('Budget: Plan 1').fill('1000');
+  await page.getByLabel('Budget: Ist 1').fill('400');
+  await button(page, 'Budget speichern').click();
+  await expect(page.getByRole('region', { name: 'Budgetübersicht', exact: true })).toContainText('600,00');
+  await expect(page.getByRole('region', { name: 'Budgetübersicht', exact: true })).toContainText('1.360,00');
+  await page.getByLabel('Name der Vorlage').fill('Meine Vorlage');
+  await button(page, 'Projektvorlage anlegen').click();
+  await expect(page.locator('#status')).toContainText('Vorlage angelegt');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Termine: Gantt-Diagramm, Netzplan und Baseline speichern und vergleichen; Agil: Punkte-Einstellungen', async () => {
+  const { app, page, errors } = await launch();
+  await button(page, 'NE4-Demo anlegen').click();
+  await nav(page, 'Termine');
+  await button(page, 'Terminplan speichern').click();
+  await expect(page.locator('#status')).toContainText('Terminplan gespeichert');
+  await expect(page.getByRole('img', { name: /Gantt-Diagramm mit/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Netzplan', exact: true })).toBeVisible();
+  await page.getByLabel('Name der neuen Baseline').fill('Start');
+  await button(page, 'Aktuelle Termine als Baseline speichern').click();
+  await expect(page.locator('#status')).toContainText('Baseline gespeichert');
+  await page.getByLabel('Baseline zum Vergleich').selectOption({ index: 1 });
+  await expect(page.getByRole('region', { name: 'Baseline', exact: true })).toContainText('Objekte verglichen');
+  await nav(page, 'Agil');
+  await page.getByLabel('Feld mit den Story Points').selectOption({ index: 1 });
+  await page.getByLabel('Product Owner').fill('Carla');
+  await button(page, 'Punkte-Einstellungen speichern').click();
+  await expect(page.locator('#status')).toContainText('Punkte-Einstellungen gespeichert');
   expect(errors).toEqual([]);
   await app.close();
 });
@@ -1022,7 +1073,7 @@ test('Delegation mit reservierten Nummern: reservieren, neues Objekt aus der Rü
   await page.getByLabel('NE4-001 zum Delegieren auswählen').check();
   await button(page, 'Ausgewählte delegieren (1) …').click();
   // Only the street is handed out for input: a new object has to satisfy every mandatory field it is given.
-  for (const box of await page.locator('#delegation-title ~ .grid select:not([disabled])').all()) await box.selectOption('read');
+  for (const box of await page.locator('#delegation-title ~ .grid select:not([disabled]):not([aria-label])').all()) await box.selectOption('read');
   await page.getByLabel(/^Straße \(/).selectOption('write');
   await page.getByLabel('Neue Objekte: Nummern reservieren (Anzahl, 0 = keine)').fill('3');
   await page.getByLabel('Name der Delegation (für die Reservierung)').fill('Team Nord');
@@ -1182,7 +1233,7 @@ test('Navigation in fünf Gruppen; Katalog, Historie und Einstellungen: axe hell
   const groups = await page.locator('#nav .nav-title').allTextContents();
   expect(groups).toEqual(['Übersicht', 'Projektarbeit', 'Steuerung', 'Konfiguration', 'System']);
   const order = await page.locator('#nav button').allTextContents();
-  expect(order.map((x) => x.trim())).toEqual(['Projekte', 'Dashboard', 'Portfolio', 'Objekte', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Delegationen', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Sicherungen', 'Einstellungen', 'Hilfe & Anleitung']);
+  expect(order.map((x) => x.trim())).toEqual(['Projekte', 'Dashboard', 'Portfolio', 'Objekte', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Ressourcen', 'Delegationen', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Sicherungen', 'Einstellungen', 'Hilfe & Anleitung']);
   await page.getByRole('button', { name: 'Als Demo anlegen: IT-Demo 05 – ITSM/ITIL-Verbesserung (Kanban)' }).click();
   await expect(page.locator('#title')).toHaveText('Objekte');
   await page.evaluate(async () => { const id = (await window.pt.overview()).projects[0].uuid; await window.pt.setValue(id, 0, 1, 'Geändert für die Historie'); });

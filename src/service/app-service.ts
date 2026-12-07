@@ -233,6 +233,21 @@ export class AppService {
     return this.created(this.repo.create((this.repo.info(id).name + ' (Kopie)').slice(0, 120), this.repo.data(id), id).uuid);
   }
 
+  /** New project from the structure of an existing one (fields, lists, rules, layout, help, plan settings, profiles) without any objects, links, delegations or numbers. */
+  createTemplate(uuid: unknown, name: unknown) {
+    const id = text(uuid, 36), data = this.repo.data(id);
+    const title = (typeof name === 'string' && name.trim() ? name.trim() : 'Vorlage: ' + this.repo.info(id).name).slice(0, 120);
+    const { issued: _issued, rel, defs, ...rest } = data;
+    void _issued;
+    const m = rel?.mgmt;
+    const mgmt = m ? { ...(m.teams ? { teams: m.teams } : {}), ...(m.profiles ? { profiles: m.profiles } : {}), ...(m.agile ? { agile: { ...m.agile, capacity: {} } } : {}), ...(m.resources ? { resources: m.resources } : {}) } : undefined;
+    const template: ProjectData = { ...rest, rows: [],
+      ...(defs ? { defs: { ...defs, counters: defs.counters.map((c) => ({ ...c, last: c.start - c.step, reservations: [], ...(c.year !== undefined ? { year: undefined } : {}) })) } } : {}),
+      ...(rel ? { rel: { v: 1 as const, blocks: [], blockOf: {}, links: [], ...(rel.plan ? { plan: rel.plan } : {}), ...(rel.audiences ? { audiences: rel.audiences } : {}), ...(mgmt && Object.keys(mgmt).length ? { mgmt } : {}) } } : {}) };
+    if (template.defs) for (const c of template.defs.counters) if (c.year === undefined) delete (c as { year?: number }).year;
+    return this.created(this.repo.create(title, validate(template)).uuid);
+  }
+
   /** Deletion happens only after a successful backup of the current state. */
   async remove(uuid: unknown) {
     const id = text(uuid, 36);

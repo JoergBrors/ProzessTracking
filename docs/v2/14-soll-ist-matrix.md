@@ -20,19 +20,19 @@ Grundlage: Release-Abnahmecheckliste, Abschnitt 62 des Auftrags (`14-chatgptprom
 | 14 | Konfiguration direkt über Excel möglich | Teilweise implementiert | Werte, neue Objekte per Merge; Konfigurationsblätter werden beim Merge nicht übernommen, nur beim Import als neues Projekt |
 | 15 | Vertrauenswürdige Delegationsbaseline implementiert | Implementiert und getestet | F01, `delegation.test.mjs` |
 | 16 | Delegation kompletter Themenblöcke möglich | Umgesetzt | Ansicht „Delegationen“: Themenblock oder Sprint wählen (`selectObjects`, Test `delegation-management.test.mjs`) |
-| 17 | Delegationsprofile, Historie und Rückgabefristen vorhanden | Teilweise | Fristen, Status, Historie der Statuswechsel und Werte vorhanden; wiederverwendbare Profile fehlen |
+| 17 | Delegationsprofile, Historie und Rückgabefristen vorhanden | Umgesetzt | Fristen, Status, Historie der Statuswechsel und Werte, wiederverwendbare Profile und Teams (`29-phasen-l-bis-o.md`) |
 | 18 | Vollständige Validierung sämtlicher Bearbeitungswege vorhanden | Implementiert und getestet | Eingabe, Delegationsrückgabe, Master-Import, Merge: eine Prüfpipeline (`checkCell`) |
 | 19 | Objektübergreifende Abhängigkeiten integriert | Implementiert und getestet | Phase E/F |
 | 20 | Grafischer Projektstrukturplan vorhanden | Nicht implementiert | Nur Tabellen (Phase M) |
-| 21 | Interaktives Gantt-Diagramm vorhanden | Nicht implementiert | Phase M |
-| 22 | Grafischer Netzplan vorhanden | Nicht implementiert | Phase M |
-| 23 | Baseline, Ist-Termine und Prognosen integriert | Nicht implementiert | Phase M |
+| 21 | Interaktives Gantt-Diagramm vorhanden | Teilweise | Gantt als SVG mit Tabellenalternative; nicht interaktiv (kein Verschieben) |
+| 22 | Grafischer Netzplan vorhanden | Teilweise | Netzplan als Tabelle (Vorgänger, Nachfolger, Puffer); keine Grafik |
+| 23 | Baseline, Ist-Termine und Prognosen integriert | Teilweise | Baseline mit Vergleich; Ist-Termine und Neuplanung offen |
 | 24 | Meilensteinmanagement vollständig | Teilweise implementiert | Meilensteine aus Aufwand 0; keine Baseline/Ist |
-| 25 | Scrum einschließlich Story Points und agiler Kennzahlen | Teilweise implementiert | Sprints, Zuordnung, Board; keine Story Points, kein Burndown (Phase N) |
+| 25 | Scrum einschließlich Story Points und agiler Kennzahlen | Teilweise implementiert | Sprints, Zuordnung, Board, Story Points, Burndown (aktueller Stand), Kapazität; kein tagesgenauer Verlauf |
 | 26 | Kanban einschließlich WIP-Regeln und Kennzahlen | Teilweise implementiert | Board, WIP-Limit-Anzeige und Sperre beim Verschieben; keine Kennzahlen |
 | 27 | Hybride Projektplanung integriert | Teilweise implementiert | Sprints und klassische Planung im selben Projekt; keine eigene Hybridlogik |
-| 28 | Ressourcen- und Kapazitätsmanagement vorhanden | Nicht implementiert | Phase O |
-| 29 | Budget- und Kostenmanagement vorhanden | Teilweise implementiert | Kosten je Objekt per Formel; kein Budget-/Kostenreporting |
+| 28 | Ressourcen- und Kapazitätsmanagement vorhanden | Teilweise | Ressourcen, Zuordnung, Auslastung (Gesamtstunden, nicht zeitabhängig) |
+| 29 | Budget- und Kostenmanagement vorhanden | Teilweise implementiert | Kosten je Objekt per Formel; Budget mit Abweichung und Prognose in „Ressourcen“ |
 | 30 | Risikomanagement vorhanden | Teilweise implementiert | Risikoliste mit Stufen im Bericht; keine Matrix |
 | 31 | Adressatenprofile und Reporting vorhanden | Implementiert und getestet | Phase H |
 | 32 | Portfolio- und Programmmanagement vorhanden | Teilweise implementiert | Portfolio ohne Programmebene |

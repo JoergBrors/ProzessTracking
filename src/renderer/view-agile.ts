@@ -4,6 +4,7 @@ import { AGILE_LIMITS, emptyAgile, emptyRelations, type Agile, type Relations } 
 import { pt, reload, run, state } from './context.js';
 import { button, field, h, select, table } from './dom.js';
 import { tip } from './help.js';
+import { agileExtras } from './view-mgmt.js';
 
 const NONE = '';
 const de = (iso: string) => iso.split('-').reverse().join('.');
@@ -97,7 +98,8 @@ export function agileView(root: HTMLElement) {
       if (!confirm('Board, Sprints und Zuordnung entfernen? Die Werte der Objekte bleiben erhalten.')) return;
       const rel: Relations = structuredClone(data.rel);
       delete rel.agile;
-      await pt['setRelations']!(open.uuid, open.revision, rel.blocks.length || rel.links.length || rel.plan ? rel : null);
+      await pt['setRelations']!(open.uuid, open.revision, rel.blocks.length || rel.links.length || rel.plan || rel.agile || rel.audiences || rel.risks || rel.mgmt ? rel : null);
       await reload();
     }, '✓ Agil-Einstellungen entfernt'))));
+  agileExtras(root);
 }

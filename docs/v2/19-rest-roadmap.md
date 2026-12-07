@@ -4,16 +4,20 @@ Was nach Phasen I, J, K und P noch fehlt, mit den Abhängigkeiten. Reihenfolge i
 
 ## Phase L – Delegationsmanagement
 Umgesetzt: Cockpit (Empfänger, Auftrag, Frist, Fortschritt, Status, überfällig), Auswahl nach Themenblock oder Sprint, Abschließen, Widerruf (sperrt Rückgabe, schließt Reservierung), Teilrückgabe, Historie der Statuswechsel, Roundtrip über die Mastervorlage (`23-delegationsarchitektur.md`).
-Offen: wiederverwendbare Delegationsprofile (Feldmodi speichern und anwenden), Teams als eigene Stammdaten, mehrere Empfänger je Objekt, Konflikt-Übersicht je Delegation im Cockpit, Oberfläche für Reservierungen (einsehen, schließen, verfallene Nummern freigeben), Rückläufer- und Konfliktbeispiele der Demos (D-04). Voraussetzung: keine; Grundlage (Baseline, Reservierung, Rückprüfung, Merge) steht.
+Zusätzlich umgesetzt: Teams und wiederverwendbare Profile (`29-phasen-l-bis-o.md`).
+Offen: mehrere Empfänger je Objekt, Konflikt-Übersicht je Delegation im Cockpit, Oberfläche für Reservierungen (einsehen, schließen, verfallene Nummern freigeben), Rückläufer- und Konfliktbeispiele der Demos (D-04). Voraussetzung: keine; Grundlage (Baseline, Reservierung, Rückprüfung, Merge) steht.
 
 ## Phase M – Planung und Visualisierung
-Offen: PSP-Grafik, Netzplan, Gantt, Baseline, Ist-Termine, Prognose, Neuplanung, Fristabgleich mit Prozessschritten. Voraussetzung: Zeichen-Komponente für SVG im Renderer (barrierefreie Alternative als Tabelle bleibt Pflicht).
+Umgesetzt: Gantt-Diagramm, Netzplan (Tabelle), Baseline mit Vergleich (`29-phasen-l-bis-o.md`).
+Offen: PSP-Grafik, Netzplan als Grafik, Ist-Termine, Prognose, Neuplanung, Fristabgleich mit Prozessschritten. Voraussetzung: Zeichen-Komponente für SVG im Renderer (barrierefreie Alternative als Tabelle bleibt Pflicht).
 
 ## Phase N – Agile und hybride Methoden
-Offen: Story Points, Burndown, Velocity, Backlog-Rangfolge, Sprint-Kapazität, mehrere Boards, Rollen (Product Owner, Scrum Master), Kanban-Kennzahlen (Durchlaufzeit, Cycle Time), Hybrid als eigene Logik.
+Umgesetzt: Story Points, Burndown (aktueller Stand), Sprint-Kapazität, Rollen als Angabe.
+Offen: tagesgenauer Burndown-Verlauf, Backlog-Rangfolge, mehrere Boards, Kanban-Kennzahlen (Durchlaufzeit, Cycle Time), Hybrid als eigene Logik.
 
 ## Phase O – Management
-Offen: Ressourcen und Kapazitäten, Budget- und Kostenreporting, Risikomatrix, Programmebene, Vorlagenmanager. Voraussetzung für Budget: Währungsfelder und Formeln (vorhanden).
+Umgesetzt: Ressourcen, Auslastung, Budget mit Abweichung und Prognose, Risikomatrix, Projektvorlage anlegen.
+Offen: Programmebene, Vorlagenkatalog, zeitabhängige Kapazität. Voraussetzung für Budget: Währungsfelder und Formeln (vorhanden).
 
 ## Rest aus J, K, P
 - Excel-Tabellen (ListObject) statt AutoFilter; Excel-Zellformeln; Import fremder Dropdowns und Datenüberprüfungen (K).

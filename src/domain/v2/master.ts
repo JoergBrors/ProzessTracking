@@ -1,5 +1,6 @@
 // V2 phase C: builds the sheets of the master workbook (contract in docs/v2/02-excel-vertrag.md) from one project.
 // Pure domain code; writing the .xlsx is the service's job. `checkMaster` accepts the result when the project is consistent.
+import { isEmptyManagement, managementFromSheets, managementSheets } from './management.js';
 import { HISTORY_HEADER, historyFromRows, historyRows, type HistoryEntry } from './history.js';
 import type { ProjectData } from '../model.js';
 import { FORMAT_VERSION, WEEKDAYS, type Sheets } from './contract.js';
@@ -106,6 +107,7 @@ export function masterSheets(data: ProjectData, meta: MasterMeta, history: Histo
     'Regeln': [['ID', 'Typ', 'Quelle', 'Ziel', 'Bedingung'], ...rules],
     'Abhängigkeiten': [['Vorgänger', 'Nachfolger', 'Typ', 'Versatz AT'], ...(data.rel?.links ?? []).map((l) => [l.from, l.to, l.type, String(l.lag)])],
     ...(data.rel?.agile ? agileSheets(data) : {}),
+    ...managementSheets(data),
     ...(data.rel?.plan ? planSheets(data) : {}),
     ...(data.rel?.audiences?.length ? { 'Adressaten': [['Profil', 'Ansichten', 'Scope', 'ID'], ...data.rel.audiences.map((a) => [a.name, a.sections.join('; '), [a.block ? 'Themenblock=' + a.block : 'Projekt', ...(a.fields.length ? ['Felder=' + a.fields.map((c) => data.headers[c]).join('|')] : [])].join('; '), a.id])] } : {}),
     ...(data.rel?.risks?.length ? { 'Risiken': [['ID', 'Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme', 'Verantwortlicher'], ...data.rel.risks.map((k) => [k.id, k.risk, k.probability, k.impact, k.measure, k.owner])] } : {}),
@@ -237,9 +239,10 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
     audiences.push({ id: /^A\d+$/.test(given ?? '') && !audiences.some((a) => a.id === given) ? given! : freeId(), name: name!, sections: tokens.includes('Alle') ? [...SECTIONS] : SECTIONS.filter((s) => tokens.includes(s)), fields: names.map((n) => headers.indexOf(n)).filter((c) => c >= 0), ...(block ? { block } : {}) });
   });
   const risks: Risk[] = body('Risiken').map(([rid, risk, probability, impact, measure, owner]) => ({ id: rid!, risk: risk!, probability: probability!, impact: impact!, measure: measure!, owner: owner! }));
+  const mgmt = managementFromSheets(body, headers);
   const rel: Relations = {
     v: 1,
-    ...(audiences.length ? { audiences } : {}), ...(risks.length ? { risks } : {}),
+    ...(audiences.length ? { audiences } : {}), ...(risks.length ? { risks } : {}), ...(isEmptyManagement(mgmt) ? {} : { mgmt }),
     ...(agile ? { agile } : {}), ...(plan ? { plan } : {}),
     blocks: body('Themenblöcke').map(([bid, bname, parent]) => ({ id: bid!, name: bname!, ...(parent ? { parent } : {}) })),
     blockOf: Object.fromEntries(body('Themenblöcke').flatMap(([bid, , , objects]) => (objects ?? '').split(';').map((o) => o.trim()).filter(Boolean).map((o) => [o, bid!]))),
@@ -254,7 +257,7 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
   const data = validate({
     version: 1, headers, id, label: nameCol >= 0 && nameCol !== id ? nameCol : id, steps: [...steps.values()], rows, ...(layout ? { layout } : {}), defs, ...(help ? { help } : {}), ...(entry ? { entry } : {}), ...(excelColumns ? { excelColumns } : {}),
     ...(issued.length ? { issued } : {}),
-    ...(rel.links.length || rel.blocks.length || rel.agile || rel.plan || rel.audiences || rel.risks ? { rel } : {}),
+    ...(rel.links.length || rel.blocks.length || rel.agile || rel.plan || rel.audiences || rel.risks || rel.mgmt ? { rel } : {}),
   });
   return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data, history: historyFromRows(body('Historie')) };
 }
