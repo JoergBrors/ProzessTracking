@@ -1,4 +1,5 @@
 // "Felddefinitionen": types, lists, patterns, number ranges and formulas of the open project (V2).
+import { convertValues } from '../domain/v2/kinds.js';
 import { FIELD_TYPES } from '../domain/v2/contract.js';
 import { evalFormula } from '../domain/v2/formula.js';
 import { definitionImpact, renameEntries, emptyDefinitions, exprFromNames, MASTER_DATA_KINDS, exprToNames, type CounterDef, type Definitions, type FieldDef, type RegexDef } from '../domain/v2/definitions.js';
@@ -118,10 +119,11 @@ export function fieldsView(root: HTMLElement) {
   root.append(h('div', { className: 'toolbar' },
     button('Felddefinitionen speichern', () => run(async () => {
       const moved = renameEntries(data.defs, defs, data.rows);
-      const hit = definitionImpact(moved.defs, headers, moved.rows, data.id, data.defs);
+      const typed = convertValues(data.defs, moved.defs, moved.rows, data.id);
+      const hit = definitionImpact(moved.defs, headers, typed.rows, data.id, data.defs);
       const changed = new Set(headers.filter((_, c) => JSON.stringify(data.defs?.fields.find((f) => f.col === c)) !== JSON.stringify(defs.fields.find((f) => f.col === c))));
       const pending = (data.issued ?? []).filter((i) => i.status !== 'revoked' && (i.status as string) !== 'closed' && i.columns.some((n) => changed.has(n))).length;
-      if ((hit.length || pending) && !confirm([hit.length ? `${hit.length} vorhandene Werte passen nicht zu den neuen Felddefinitionen, zum Beispiel:\n${hit.slice(0, 5).map((x) => x.object + ' – ' + x.error).join('\n')}` : '', pending ? `${pending} offene Delegation(en) enthalten geänderte Felder; ihre Rückgaben werden nach den neuen Regeln geprüft.` : '', 'Die Werte bleiben unverändert. Trotzdem speichern?'].filter(Boolean).join('\n\n'))) return;
+      if ((hit.length || pending) && !confirm([hit.length ? `${hit.length} vorhandene Werte passen nicht zu den neuen Felddefinitionen, zum Beispiel:\n${hit.slice(0, 5).map((x) => x.object + ' – ' + x.error).join('\n')}` : '', pending ? `${pending} offene Delegation(en) enthalten geänderte Felder; ihre Rückgaben werden nach den neuen Regeln geprüft.` : '', typed.converted ? `${typed.converted} eindeutig lesbare Werte werden in die neue Schreibweise umgewandelt, alle anderen bleiben unverändert. Trotzdem speichern?` : 'Die Werte bleiben unverändert. Trotzdem speichern?'].filter(Boolean).join('\n\n'))) return;
       await pt['setDefinitions']!(open.uuid, open.revision, defs.fields.length || defs.lists.length || defs.regexes.length || defs.counters.length || defs.formulas.length ? defs : null);
       await reload();
     }, '✓ Felddefinitionen gespeichert'), { className: 'primary' }),

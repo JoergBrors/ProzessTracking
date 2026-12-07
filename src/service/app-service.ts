@@ -1,3 +1,4 @@
+import { convertValues } from '../domain/v2/kinds.js';
 import { keepBaselines } from '../domain/v2/tracking.js';
 import { importLimits, joinLong } from '../domain/v2/limits.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -403,7 +404,8 @@ export class AppService {
         // values follow a renamed list entry in the same transaction; the defaults are renamed before they are checked
         const moved = renameEntries(d.defs, defs as Definitions, d.rows);
         next.defs = validateDefinitions(moved.defs, d.headers);
-        next.rows = moved.rows;
+        const typed = convertValues(d.defs, next.defs, moved.rows, d.id);
+        next.rows = typed.converted ? typed.rows.map((r) => recomputeRow(next.defs, r)) : typed.rows;
       }
       return next;
     });

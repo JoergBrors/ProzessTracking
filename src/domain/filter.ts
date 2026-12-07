@@ -1,7 +1,8 @@
 // Filters of the object list: by the value of any field, or by the state of a process step.
+import { columnKind } from './v2/kinds.js';
 import { stepState } from './graph.js';
 import type { ProjectData } from './model.js';
-import { dateKey, kindOf, numberValue, stepStatus } from './values.js';
+import { dateKey, numberValue, stepStatus } from './values.js';
 
 export type StepOp = 'done' | 'active' | 'blocked' | 'open';
 export type FilterOp = 'contains' | 'equals' | 'empty' | 'filled' | StepOp;
@@ -22,8 +23,7 @@ export function opsFor(data: ProjectData, col: number): FilterOp[] {
 /** The text a field shows in the list. */
 export function shownValue(data: ProjectData, row: string[], col: number): string {
   const value = row[col] ?? '';
-  const step = data.steps.find((t) => t.col === col);
-  return step && kindOf(step) === 'date' ? dateKey(value) ?? value : value;
+  return columnKind(data, col) === 'date' ? dateKey(value) ?? value : value;
 }
 
 /** A condition that still waits for its value (contains / equals with nothing typed) does not filter yet. */
@@ -57,11 +57,11 @@ export function sortRows<T extends { r: string[]; i: number; m: { progress: numb
     if (key === 'progress') return x.m.progress;
     if (key === 'status') return OBJECT_RANK[x.m.status] ?? 9;
     const col = Number(key.slice(1)), raw = text(x.r[col]), step = data.steps.find((t) => t.col === col);
-    if (raw === null || !step) return raw;
-    const kind = kindOf(step);
+    if (raw === null) return raw;
+    const kind = columnKind(data, col);
     if (kind === 'number') { const n = numberValue(raw); return Number.isFinite(n) ? n : null; }
     if (kind === 'date') return dateKey(raw);
-    return kind === 'status' || kind === 'yesno' || kind === 'approval' ? STEP_RANK[stepStatus(step, raw)] ?? STEP_RANK[raw] ?? 9 : raw;
+    return step && (kind === 'status' || kind === 'yesno' || kind === 'approval') ? STEP_RANK[stepStatus(step, raw)] ?? STEP_RANK[raw] ?? 9 : raw;
   };
   return rows.map((x) => ({ x, v: value(x) })).sort((a, b) => {
     if (a.v === null || b.v === null) return a.v === b.v ? a.x.i - b.x.i : a.v === null ? 1 : -1;

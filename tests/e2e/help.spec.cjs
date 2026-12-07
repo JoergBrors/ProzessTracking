@@ -1113,9 +1113,15 @@ test('Felddefinitionen: Zahlenfeld prüft Eingaben in der Tabelle', async () => 
   await nav(page, 'Objekte');
   await button(page, 'Tabelle').click();
   const cell = page.getByLabel(/^Wohneinheiten für /).first();
-  await cell.fill('abc');
+  await expect(cell).toHaveAttribute('type', 'number');
+  // a number box gives "1.234"; it is a decimal number, not one thousand
+  await cell.fill('1.234');
   await cell.press('Enter');
-  await expect(page.locator('#alert')).toContainText('Keine Zahl');
+  await expect(page.locator('#status')).toContainText('Gespeichert');
+  const stored = await page.evaluate(async () => { const id = (await window.pt.overview()).projects[0].uuid; const d = (await window.pt.open(id)).data; return d.rows[0][d.headers.indexOf('Wohneinheiten')]; });
+  expect(stored).toBe('1.234');
+  const refused = await page.evaluate(async () => { const id = (await window.pt.overview()).projects[0].uuid; const d = (await window.pt.open(id)).data; return window.pt.setValue(id, 0, d.headers.indexOf('Wohneinheiten'), 'abc').then(() => '', (e) => e.message); });
+  expect(refused).toContain('Keine Zahl');
   await app.close();
 });
 
@@ -1482,6 +1488,31 @@ test('Excel-Version, Stammdaten-Art und Merge externer Master-Änderungen in der
   await nav(page, 'Felddefinitionen');
   const kinds = page.getByLabel(/^Art der Stammdaten von /);
   if (await kinds.count()) { await kinds.first().selectOption('Team'); await button(page, 'Felddefinitionen speichern').click(); await expect(page.locator('#status')).toContainText('gespeichert'); }
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Felddefinitionen: Typ Datum ändert das Eingabefeld und wandelt lesbare Werte um', async () => {
+  const { app, page, errors } = await launch();
+  await demo(page, 'Demo B anlegen');
+  await button(page, 'Tabelle').click();
+  const cell = page.locator('input[data-row="0"][data-col="1"]');
+  const name = (await cell.getAttribute('aria-label')).split(' für ')[0];
+  await cell.fill('15.03.2027');
+  await cell.press('Enter');
+  await expect(page.locator('#status')).toContainText('Gespeichert');
+  await nav(page, 'Felddefinitionen');
+  await page.getByLabel('Typ für ' + name).selectOption('Datum');
+  await button(page, 'Felddefinitionen speichern').click();
+  await expect(page.locator('#status')).toContainText('Felddefinitionen gespeichert');
+  await nav(page, 'Objekte');
+  await button(page, 'Tabelle').click();
+  await expect(cell).toHaveValue('2027-03-15');
+  // the other rows hold street names: they stay visible as text
+  await expect(page.locator('input[data-row="1"][data-col="1"]')).toHaveAttribute('type', 'text');
+  await expect(cell).toHaveAttribute('type', 'date');
+  await button(page, 'Formular').click();
+  await expect(page.locator('#field-1')).toHaveAttribute('type', 'date');
   expect(errors).toEqual([]);
   await app.close();
 });

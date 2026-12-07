@@ -10,7 +10,7 @@ import { editExplanations } from './view-template.js';
 import { defaultColumns, tableColumns } from '../domain/entry.js';
 import { blockers, stepState } from '../domain/graph.js';
 import { cardList } from './view-cards.js';
-import { bulkPanel, gridBehaviour, gridCell, listEditor } from './view-grid.js';
+import { bulkPanel, entered, gridBehaviour, gridCell, makeEditor } from './view-grid.js';
 import { matchesAll, opsFor, OP_LABELS, shownValue, sortRows, type FilterOp, type RowFilter } from '../domain/filter.js';
 import { flowDiagram, flowStrip } from './view-flow.js';
 import { fieldTip, tip, tipped } from './help.js';
@@ -365,25 +365,14 @@ export function objectsView(root: HTMLElement) {
         detail.append(box);
       }
       const col = item.col, step = data.steps.find((t) => t.col === col), kind = step ? kindOf(step) : 'text', value = r[col]!;
-      let input: HTMLInputElement | HTMLSelectElement;
-      const listed = listEditor(data, r, col);
-      if (listed) input = listed;
-      else if (step && kind === 'status') {
-        input = select([...new Set([...STATUS, value])].map((v) => [v, v]), value);
-        for (const o of (input as HTMLSelectElement).options) o.disabled = o.value !== value && !canChange(data, r, col, o.value);
-      } else if (kind === 'yesno' || kind === 'approval') input = select([...new Set(['', 'Ja', 'Nein', value])].map((v) => [v, v || '– auswählen –']), value);
-      else {
-        input = h('input', { type: step && (kind === 'date' || kind === 'number') ? kind : 'text' });
-        if (kind === 'number') { (input as HTMLInputElement).step = 'any'; input.value = Number.isFinite(numberValue(value)) ? String(numberValue(value)) : ''; }
-        else input.value = step && kind === 'date' ? dateKey(value) || '' : value;
-      }
+      const input = makeEditor(data, r, col, true);
       const id = 'field-' + col, errorId = id + '-error';
       const error = h('div', { id: errorId, className: 'error', role: 'alert' });
       input.id = id;
       input.disabled = col === data.id;
       input.setAttribute('aria-describedby', errorId);
       input.onchange = async () => {
-        const next = step ? canonical(kind, input.value) : input.value;
+        const next = step ? canonical(kind, entered(input)) : entered(input);
         status('Speichern …');
         try {
           const result = await pt['setValue']!(open.uuid, selected, col, next);
@@ -398,7 +387,7 @@ export function objectsView(root: HTMLElement) {
         } catch (e) {
           error.textContent = (e as Error).message;
           input.setAttribute('aria-invalid', 'true');
-          input.value = kind === 'date' ? dateKey(value) || '' : value;
+          input.value = makeEditor(data, r, col, true).value;
           status('⚠ Nicht gespeichert');
         }
       };

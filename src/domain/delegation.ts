@@ -4,6 +4,7 @@ import { checkCell, checkRow, dependencyProblems, recomputeRow, type Definitions
 import { accept as acceptIds, checkReturned, parseId } from './v2/numbering.js';
 import { canChange, gateDescription, violations } from './rules.js';
 import { canonical, kindOf } from './values.js';
+import { sameForm } from './v2/kinds.js';
 
 export const MARKER = 'ProzessTracking-Delegation';
 /** The hidden sheet that remembers what was handed out. */
@@ -98,7 +99,7 @@ export function merge(data: ProjectData, returned: Returned, accept: string[] | 
       const col = data.headers.indexOf(column);
       const step = data.steps.find((t) => t.col === col);
       const kind = step ? kindOf(step) : 'text';
-      const norm = (v: string) => (step ? canonical(kind, v) : v);
+      const norm = (v: string) => sameForm(data, col, step ? canonical(kind, v) : v);
       const origin = handed.get(objectId);
       const row = rowOf.get(objectId);
       const after = norm(line[i + 1] ?? ''), handedOut = norm(origin?.[i + 1] ?? '');

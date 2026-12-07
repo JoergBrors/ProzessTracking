@@ -5,7 +5,8 @@ import { MARKER, META_SHEET } from '../domain/delegation.js';
 import { fieldGuide } from '../domain/guide.js';
 import type { Gate, ProjectData } from '../domain/model.js';
 import { gateDescription, gatePass, satisfied } from '../domain/rules.js';
-import { kindOf, stepStatus } from '../domain/values.js';
+import { columnKind, fieldDef } from '../domain/v2/kinds.js';
+import { dateKey, kindOf, numberValue, stepStatus } from '../domain/values.js';
 import { escape, zip } from './xlsx.js';
 
 /** Per column: not handed over, shown locked, or open for input. */
@@ -18,29 +19,52 @@ const TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
 
 // cell styles
 const PLAIN = 0, HEAD = 1, INPUT = 2, WRAP = 3, TITLE = 4, LOCKED = 5;
+/** Typed cells: [open, locked] style per kind. */
+const TYPED = { date: [6, 7], number: [8, 9], currency: [10, 11], percent: [12, 13] } as const;
+type Typed = keyof typeof TYPED;
+const FORMATS: Record<Typed, number> = { date: 164, number: 0, currency: 165, percent: 166 };
+const typedXfs = Object.keys(TYPED).map((k) => `<xf numFmtId="${FORMATS[k as Typed]}" fillId="3" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyProtection="1"><protection locked="0"/></xf>`
+  + `<xf numFmtId="${FORMATS[k as Typed]}" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1"/>`).join('');
+
+function typedKind(data: ProjectData, col: number): Typed | null {
+  const kind = columnKind(data, col), type = fieldDef(data, col)?.type;
+  return kind === 'date' ? 'date' : kind !== 'number' ? null : type === 'Währung' ? 'currency' : type === 'Prozent' ? 'percent' : 'number';
+}
+/** The number Excel stores, or null if the value cannot be one (it then stays text). */
+function serial(kind: Typed, value: string): string | null {
+  if (kind === 'date') {
+    const key = dateKey(value);
+    const n = key ? Date.parse(key + 'T00:00:00Z') / 86400000 + 25569 : 0;
+    return n >= 61 ? String(n) : null;
+  }
+  const n = numberValue(value);
+  return Number.isFinite(n) ? String(kind === 'percent' ? n / 100 : n) : null;
+}
 const STYLES = `<styleSheet xmlns="${NS}">
+<numFmts count="3"><numFmt numFmtId="164" formatCode="dd\\.mm\\.yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00\\ &quot;€&quot;"/><numFmt numFmtId="166" formatCode="0.0#######%"/></numFmts>
 <fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="16"/><name val="Calibri"/></font></fonts>
 <fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFD9E2EC"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2B3"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFEEEEEE"/></patternFill></fill></fills>
 <borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders>
 <cellStyleXfs count="1"><xf/></cellStyleXfs>
-<cellXfs count="6">
+<cellXfs count="14">
 <xf/>
 <xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>
 <xf numFmtId="49" fillId="3" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyProtection="1"><protection locked="0"/></xf>
 <xf borderId="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>
 <xf fontId="2" applyFont="1"/>
 <xf numFmtId="49" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1"/>
+${typedXfs}
 </cellXfs><dxfs count="1"><dxf><fill><patternFill patternType="solid"><bgColor rgb="FFEEEEEE"/></patternFill></fill></dxf></dxfs></styleSheet>`;
 
-interface Cell { v: string; s: number }
+interface Cell { v: string; s: number; n?: boolean }
 interface Check { ref: string; formula: string; custom?: boolean; title?: string; error?: string }
 const cell = (v: string, s = PLAIN): Cell => ({ v, s });
 
 function sheet(rows: Cell[][], widths: number[], extra: { freeze?: boolean; validations?: Check[]; shade?: { ref: string; formula: string }[] } = {}): string {
   const data = rows.map((r, i) => `<row r="${i + 1}">` + r.map((c, j) =>
-    `<c r="${colName(j)}${i + 1}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${escape(c.v)}</t></is></c>`).join('') + '</row>').join('');
+    c.n ? `<c r="${colName(j)}${i + 1}" s="${c.s}"><v>${c.v}</v></c>` : `<c r="${colName(j)}${i + 1}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${escape(c.v)}</t></is></c>`).join('') + '</row>').join('');
   const views = extra.freeze ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '';
   const cols = '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>';
   const checks = extra.validations?.length ? `<dataValidations count="${extra.validations.length}">` + extra.validations.map((v) =>
@@ -127,7 +151,12 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     const t = data.steps.find((t) => t.col === col);
     return !t || stepStatus(t, row[col]) !== 'Offen' || !requirements(col).some((g) => !live(g) && !holds(row, g));
   };
-  const line = (row: string[]) => guides.map((g) => cell(row[g.col] ?? '', open(row, g.col) ? INPUT : LOCKED));
+  const line = (row: string[]) => guides.map((g) => {
+    const value = row[g.col] ?? '', open_ = open(row, g.col), kind = g.col === data.id ? null : typedKind(data, g.col);
+    const number = kind && value.trim() ? serial(kind, value) : null;
+    if (!kind || (value.trim() && number === null)) return cell(value, open_ ? INPUT : LOCKED);
+    return { v: number ?? '', s: TYPED[kind][open_ ? 0 : 1], n: true };
+  });
   const entry: Cell[][] = [
     guides.map((g) => cell(g.guide.name, HEAD)),
     ...rowIndices.map((r) => line(data.rows[r]!)),
@@ -169,9 +198,16 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     // A required step can never be "not required".
     const choices = t && t.required ? g.guide.choices.filter((c) => c !== 'Nicht erforderlich') : g.guide.choices;
     if (choices.length) {
-      const early = kindOf(t) === 'status' ? (t!.required ? ['Offen'] : ['Offen', 'Nicht erforderlich']) : kindOf(t) === 'approval' ? ['Nein'] : [];
-      validations.push(met ? { ref, formula: `IF(${met},${range(choices)},${range(early)})`, ...hint } : { ref, formula: `"${choices.join(',')}"` });
-    } else if (met) validations.push({ ref, formula: met, custom: true, ...hint });
+      const early = !t ? [] : kindOf(t) === 'status' ? (t.required ? ['Offen'] : ['Offen', 'Nicht erforderlich']) : kindOf(t) === 'approval' ? ['Nein'] : [];
+      validations.push(met ? { ref, formula: `IF(${met},${range(choices)},${range(early)})`, ...hint } : { ref, formula: fieldDef(data, g.col)?.list ? range(choices) : `"${choices.join(',')}"` }); // entries of a project list may hold commas
+    } else {
+      const kind = typedKind(data, g.col), first = `${colName(i)}2`;
+      const value = !kind ? '' : kind === 'date' ? `AND(ISNUMBER(${first}),${first}>=61,${first}<2958466)` : `ISNUMBER(${first})`;
+      const wrong = kind === 'date' ? 'Bitte ein Datum eingeben, zum Beispiel 08.12.2026.' : 'Bitte eine Zahl eingeben.';
+      if (met && value) validations.push({ ref, formula: `AND(${value},${met})`, custom: true, title: 'Ungültiger Wert', error: (wrong + ' ' + hint.error).slice(0, 220) });
+      else if (met) validations.push({ ref, formula: met, custom: true, ...hint });
+      else if (value) validations.push({ ref, formula: value, custom: true, error: wrong });
+    }
   });
 
   // What was handed out, so that the return can be compared against it.
