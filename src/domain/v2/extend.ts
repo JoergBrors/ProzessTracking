@@ -6,7 +6,7 @@ import { validate } from '../validate.js';
 import { recomputeRow, withDefaults } from './definitions.js';
 import { emptyRelations, hasCycle, REL_LIMITS, type Relations } from './relations.js';
 
-export interface ExtensionLine { kind: 'Arbeitspaket' | 'Ressource' | 'Zuordnung' | 'Hinweis'; object: string; text: string }
+export interface ExtensionLine { kind: 'Arbeitspaket' | 'Vorgänger' | 'Ressource' | 'Zuordnung' | 'Hinweis'; object: string; text: string }
 export const EXTEND_LIMITS = { tasks: 200, assignments: 500 };
 const fail = (m: string): never => { throw new Error('Erweiterung: ' + m); };
 const text = (v: unknown, name: string, max: number): string => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : fail(`${name} fehlt oder ist länger als ${max} Zeichen`));
@@ -47,8 +47,8 @@ function numbering(used: Set<string>): () => string {
 }
 
 export function extendProject(source: ProjectData, input: unknown): { data: ProjectData; lines: ExtensionLine[] } {
-  only(input, ['tasks', 'assignments'], 'Angaben');
-  const x = input as { tasks?: unknown; assignments?: unknown };
+  only(input, ['tasks', 'assignments', 'links'], 'Angaben');
+  const x = input as { tasks?: unknown; assignments?: unknown; links?: unknown };
   const tasks = array(x.tasks, 'Arbeitspakete', EXTEND_LIMITS.tasks), assignments = array(x.assignments, 'Zuordnungen', EXTEND_LIMITS.assignments);
   if (tasks.length && source.defs?.fields.some((f) => f.col === source.id && f.counter)) fail('Dieses Projekt vergibt Objekt-IDs aus einem Nummernkreis; neue Objekte bitte unter „Objekte“ anlegen.');
   let data = source;
@@ -97,6 +97,14 @@ export function extendProject(source: ProjectData, input: unknown): { data: Proj
   for (const a of assignments) {
     only(a, ['object', 'resources'], 'Zuordnung');
     assignResources(rel, resolve(a.object), a.resources, lines);
+  }
+  // further predecessors of objects that exist already; links are only added
+  for (const l of array(x.links, 'Vorgänger', EXTEND_LIMITS.assignments)) {
+    only(l, ['object', 'dependsOn'], 'Vorgänger');
+    const to = resolve(l.object);
+    const added = [...new Set(array(l.dependsOn, 'Vorgänger', 200).map(resolve))].filter((from) => !rel.links.some((k) => k.from === from && k.to === to));
+    for (const from of added) { rel.links.push({ from, to, type: 'EA', lag: 0 }); linked = true; }
+    if (added.length) lines.push({ kind: 'Vorgänger', object: to, text: 'zusätzlich nach ' + added.join(', ') });
   }
   if (linked && hasCycle(rel.links)) fail('Die Vorgänger bilden einen Kreis');
   if (!lines.some((l) => l.kind !== 'Hinweis')) fail('Nichts Neues: Es gäbe keine Änderung.');

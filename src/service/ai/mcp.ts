@@ -29,6 +29,7 @@ const strings = { type: 'array', items: { type: 'string' } };
 const object = (properties: object, required: string[]) => ({ type: 'object', properties, required, additionalProperties: false });
 const TASK = object({ key: { type: 'string' }, title: { type: 'string' }, phase: { type: 'string' }, days: { type: 'integer' }, dependsOn: strings, resources: strings }, ['key', 'title', 'phase']);
 const ADDED = object({ key: { type: 'string' }, title: { type: 'string' }, phase: { type: 'string' }, days: { type: 'integer' }, dependsOn: strings, resources: strings }, ['key', 'title']);
+const LINK = object({ object: { type: 'string' }, dependsOn: strings }, ['object', 'dependsOn']);
 const ASSIGN = object({ object: { type: 'string' }, resources: strings }, ['object', 'resources']);
 const RISK = object({ risk: { type: 'string' }, probability: { type: 'string', enum: ['Niedrig', 'Mittel', 'Hoch'] }, impact: { type: 'string', enum: ['Niedrig', 'Mittel', 'Hoch'] }, measure: { type: 'string' } }, ['risk', 'probability', 'impact']);
 const PROJECT = { project: { type: 'string' as const, description: 'UUID des Projekts aus project_list' } };
@@ -47,6 +48,16 @@ function project(service: AppService, args: Args) {
 
 const values = (data: ProjectData, row: string[]) => Object.fromEntries(data.headers.map((h, i) => [h, row[i] ?? '']));
 const status = (data: ProjectData, row: string[]) => { const m = metrics(data, row, todayKey()); return { status: m.status, progress: m.progress }; };
+
+/** Where an object stands in the structure: phase, predecessors and resources. Without this a model would have to guess them. */
+const structure = (data: ProjectData, id: string) => {
+  const rel = data.rel, key = id.trim();
+  return {
+    phase: rel?.blocks.find((b) => b.id === rel.blockOf[key])?.name ?? '',
+    dependsOn: rel?.links.filter((l) => l.to === key).map((l) => (l.type === 'EA' && !l.lag ? l.from : `${l.from} (${l.type}, ${l.lag} AT)`)) ?? [],
+    resources: rel?.mgmt?.assignments?.filter((a) => a.object === key).map((a) => rel.mgmt!.resources?.find((r) => r.id === a.resource)?.name ?? a.resource) ?? [],
+  };
+};
 
 export const TOOLS: Tool[] = [
   {
@@ -81,25 +92,25 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    name: 'object_search', description: 'Objekte eines Projekts mit Status und nächstem Schritt, optional nach Text in einem beliebigen Feld.', inputSchema: schema({ ...PROJECT, query: { type: 'string', description: 'Suchtext' }, ...PAGING }, ['project']),
+    name: 'object_search', description: 'Objekte eines Projekts mit Status, nächstem Schritt, Phase, Vorgängern und Ressourcen, optional nach Text in einem beliebigen Feld.', inputSchema: schema({ ...PROJECT, query: { type: 'string', description: 'Suchtext' }, ...PAGING }, ['project']),
     run: (s, a) => {
       const { info, data } = project(s, a), q = String(a['query'] ?? '').toLocaleLowerCase('de-DE');
       const hits = data.rows.filter((r) => !q || r.some((v) => v.toLocaleLowerCase('de-DE').includes(q)));
       return { revision: info.revision, ...page(hits, a), items: page(hits, a).items.map((r) => {
         const next = nextStep(data, r, todayKey());
-        return { id: r[data.id], label: r[data.label], ...status(data, r), next: next && { field: next.name, state: next.state } };
+        return { id: r[data.id], label: r[data.label], ...status(data, r), next: next && { field: next.name, state: next.state }, ...structure(data, r[data.id]!) };
       }) };
     },
   },
   {
-    name: 'object_get', description: 'Alle Werte eines Objekts mit Status und nächstem Schritt.', inputSchema: schema({ ...PROJECT, object: { type: 'string', description: 'Objekt-ID' } }, ['project', 'object']),
+    name: 'object_get', description: 'Alle Werte eines Objekts mit Status, nächstem Schritt, Phase, Vorgängern und Ressourcen.', inputSchema: schema({ ...PROJECT, object: { type: 'string', description: 'Objekt-ID' } }, ['project', 'object']),
     run: (s, a) => {
       const { info, data } = project(s, a);
       const row = data.rows.find((r) => r[data.id]!.trim() === String(a['object']).trim());
       if (!row) throw new ToolError('NOT_FOUND', 'Dieses Objekt gibt es nicht.');
       const next = nextStep(data, row, todayKey());
       return {
-        revision: info.revision, id: row[data.id], values: values(data, row), ...status(data, row),
+        revision: info.revision, id: row[data.id], values: values(data, row), ...status(data, row), ...structure(data, row[data.id]!),
         next: next && { field: next.name, state: next.state, waitsFor: [...next.blockers.deps.map((d) => data.headers[d]), ...next.blockers.gates.map((g) => g.text)] },
       };
     },
@@ -140,7 +151,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'project_extend', description: 'Ergänzt ein bestehendes Projekt: neue Arbeitspakete (Vorgänger als Objekt-ID oder Kennung eines neuen Pakets) und Ressourcen mit Zuordnung zu Objekten. Entfernt und überschreibt nichts. Ändert noch nichts: Der Benutzer bestätigt die Vorschau.',
-    inputSchema: schema({ ...PROJECT, tasks: { type: 'array', description: 'Neue Arbeitspakete', items: ADDED, free: true }, assignments: { type: 'array', description: 'Ressourcen je bestehendem Objekt', items: ASSIGN, free: true } }, ['project']),
+    inputSchema: schema({ ...PROJECT, tasks: { type: 'array', description: 'Neue Arbeitspakete', items: ADDED, free: true }, assignments: { type: 'array', description: 'Ressourcen je bestehendem Objekt', items: ASSIGN, free: true }, links: { type: 'array', description: 'Zusätzliche Vorgänger für bestehende Objekte (auch Kennungen neuer Pakete)', items: LINK, free: true } }, ['project']),
     run: (s, a, propose) => {
       const { info } = project(s, a), { project: _, ...input } = a;
       let plan: ReturnType<AppService['planExtension']>;

@@ -117,4 +117,10 @@ test('extension: adds work packages and resources, writes only when applied, bou
   assert.deepEqual(data.rows[1], ['AP-002', 'Neu', '2', 'Offen']);
   assert.deepEqual(data.rel.mgmt.resources.map((r) => r.name), ['Martina', 'Jörg']);
   await assert.rejects(service.applyExtension(uuid, plan.revision, input), /inzwischen geändert/);
+  const server = createMcpServer(service, '0');
+  const found = JSON.parse(server({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'object_search', arguments: { project: uuid } } }).result.content[0].text);
+  assert.deepEqual([found.items[1].phase, found.items[1].dependsOn, found.items[1].resources], ['Q', ['AP-001'], ['Martina', 'Jörg']]);
+  const more = service.planExtension(uuid, { tasks: [{ key: 'z', title: 'Z' }], links: [{ object: 'AP-002', dependsOn: ['z', 'AP-001'] }] });
+  assert.ok(more.lines.some((l) => l.kind === 'Vorgänger' && l.text === 'zusätzlich nach AP-003'));
+  assert.throws(() => service.planExtension(uuid, { links: [{ object: 'AP-001', dependsOn: ['AP-002'] }] }), /Kreis/);
 });
