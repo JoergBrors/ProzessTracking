@@ -13,7 +13,7 @@ async function launch(paths = {}) {
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await _electron.launch({ args: [root], env });
   const page = await app.firstWindow();
-  await page.evaluate(() => localStorage.setItem('pt.simple', '0'));
+  await page.evaluate(() => { localStorage.setItem('pt.simple', '0'); localStorage.setItem('pt.projectView', 'large'); });
   await page.reload();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -279,6 +279,27 @@ test('Objektdetails: zum nächsten und vorherigen Objekt blättern', async () =>
   await expect(button(page, 'Nächstes Objekt')).toBeFocused();
   await button(page, 'Vorheriges Objekt').click();
   await expect(details).toContainText('Objekt-ID: NE4-001');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Projektliste: Tabelle als Standard, kleine und große Kacheln', async () => {
+  const { app, page, errors } = await launch();
+  await demo(page, 'NE4-Demo anlegen');
+  await page.evaluate(() => localStorage.removeItem('pt.projectView'));
+  await page.reload();
+  const row = page.locator('[data-project="NE4-Demo"]');
+  await expect(button(page, 'Tabelle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('columnheader', { name: 'Fortschritt' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Duplizieren' })).toBeHidden();
+  await row.getByText('Aktionen', { exact: true }).click();
+  await expect(row.getByRole('button', { name: 'Duplizieren' })).toBeVisible();
+  const result = await new AxeBuilder({ page }).setLegacyMode().analyze();
+  expect(result.violations.map((v) => v.id + ' ' + v.nodes[0].target)).toEqual([]);
+  await button(page, 'Kleine Kacheln').click();
+  await expect(page.locator('.tiles [data-project="NE4-Demo"]')).toBeVisible();
+  await button(page, 'Große Kacheln').click();
+  await expect(row.getByRole('button', { name: 'Duplizieren' })).toBeVisible();
   expect(errors).toEqual([]);
   await app.close();
 });

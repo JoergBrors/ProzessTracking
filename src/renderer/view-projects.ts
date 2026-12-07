@@ -62,6 +62,19 @@ export function mergePanel(root: HTMLElement, uuid: string) {
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString('de-DE') : 'noch nie');
 
+type ProjectView = 'table' | 'small' | 'large';
+const VIEW_CHOICES: [ProjectView, string][] = [['table', 'Tabelle'], ['small', 'Kleine Kacheln'], ['large', 'Große Kacheln']];
+let chosen: ProjectView | undefined;
+/** A display setting of this computer; the table is the default. */
+function loadView(): ProjectView {
+  if (!chosen) try { const v = localStorage.getItem('pt.projectView'); if (v === 'small' || v === 'large') chosen = v; } catch { /* default */ }
+  return chosen ?? 'table';
+}
+function saveView(view: ProjectView) {
+  chosen = view;
+  try { localStorage.setItem('pt.projectView', view); } catch { /* applies until the window closes */ }
+}
+
 export async function switchTo(uuid: string) {
   await run(async () => {
     if (state.open && state.open.uuid !== uuid) {
@@ -91,38 +104,67 @@ export async function projectsView(root: HTMLElement) {
     h('p', { className: 'muted' }, isSimple() ? 'Der Import-Assistent führt Sie Schritt für Schritt zu einem neuen Projekt.' : 'Demos, Übungsdaten und Vorlagen finden Sie unter „Beispiele & Vorlagen“.')), importArea);
 
   const showArchived = h('input', { type: 'checkbox' });
-  const list = h('div');
+  const list = h('div'), shared = h('div'), switcher = h('div', { className: 'toolbar', role: 'group', 'aria-label': 'Ansicht der Projekte' });
+
+  /** Everything about one project, independent of how the list is shown. */
+  const parts = (p: any, mergeArea: HTMLElement) => {
+    const newName = h('input', { type: 'text', value: p.name, maxLength: 120, 'aria-label': 'Neuer Name für ' + p.name });
+    const act = (action: () => Promise<unknown>, done: string) => run(async () => { await action(); await reload(); }, done);
+    const renameIt = () => atField(newName, async () => { await pt['rename']!(p.uuid, newName.value); await reload(); });
+    return {
+      title: p.name + (p.archivedAt ? ' (archiviert)' : ''),
+      backup: () => [h('p', { className: 'muted' }, 'Letzte Sicherung: ' + date(p.lastBackupAt) + (p.backupRevision === p.revision ? '' : ' · Änderungen noch nicht gesichert') + (p.mirrorState ? ' · ' + p.mirrorState : '')),
+        p.backupError ? h('p', { className: 'error' }, p.backupError) : null],
+      master: p.master?.enabled && !isSimple() ? h('p', { className: p.master.error ? 'error' : 'muted', role: p.master.error ? 'alert' : 'status' }, 'Master-Excel: ' + p.master.text + (p.master.lastOkAt ? ' · zuletzt ' + date(p.master.lastOkAt) : '') + (p.master.file ? ' · ' + p.master.file : ''),
+        ' ', button('Excel jetzt aktualisieren', () => act(() => pt['exportMasterNow']!(p.uuid), '✓ Master-Excel geschrieben'), { 'aria-label': 'Master-Excel jetzt aktualisieren: ' + p.name })) : null,
+      open: button('Öffnen', () => switchTo(p.uuid), { className: 'primary', 'aria-label': p.name + ' öffnen' }),
+      actions: [
+        state.open?.uuid === p.uuid && !isSimple() ? button('Externe Änderungen aus Master-Excel prüfen …', () => mergePanel(mergeArea, p.uuid), { 'aria-label': 'Externe Änderungen prüfen: ' + p.name }) : null,
+        newName, button('Umbenennen', renameIt),
+        p.demo && p.name !== TOUR_PROJECT && !isSimple() ? button('Demo zurücksetzen …', () => {
+          if (!confirm(`„${p.name}“ auf den Ausgangszustand zurücksetzen? Der jetzige Stand wird vorher gesichert.`)) return;
+          return act(async () => { await pt['resetExample']!(p.uuid); if (state.open?.uuid === p.uuid) await openProject(p.uuid); }, 'Zurückgesetzt');
+        }) : null,
+        isSimple() ? null : button('Duplizieren', () => act(() => pt['duplicate']!(p.uuid), 'Dupliziert')),
+        button(p.archivedAt ? 'Reaktivieren' : 'Archivieren', () => act(() => pt['archive']!(p.uuid, !p.archivedAt), 'Gespeichert')),
+        button('Löschen …', () => {
+          if (!confirm(`Projekt „${p.name}“ löschen? Vorher wird eine Sicherung erstellt. Vorhandene Sicherungen bleiben erhalten.`)) return;
+          return act(async () => { await pt['remove']!(p.uuid); if (state.open?.uuid === p.uuid) state.open = null; }, 'Gelöscht');
+        }),
+      ].filter(Boolean) as HTMLElement[],
+    };
+  };
+  const more = (name: string, ...content: (Node | null)[]) => h('details', {}, h('summary', { 'aria-label': 'Aktionen für ' + name }, 'Aktionen'), ...content.filter(Boolean) as Node[]);
+
   const draw = () => {
-    list.replaceChildren(...projects.filter((p: any) => showArchived.checked || !p.archivedAt).map((p: any) => {
-      const newName = h('input', { type: 'text', value: p.name, maxLength: 120, 'aria-label': 'Neuer Name für ' + p.name });
-      const act = (action: () => Promise<unknown>, done: string) => run(async () => { await action(); await reload(); }, done);
-      const renameIt = () => atField(newName, async () => { await pt['rename']!(p.uuid, newName.value); await reload(); });
-      const mergeArea = h('div');
-      return h('section', { 'data-project': p.name }, h('h3', {}, p.name + (p.archivedAt ? ' (archiviert)' : '')),
-        h('p', {}, `${p.objects} Objekte · ${p.progress} % Fortschritt · ${p.openSteps} offene, ${p.blockedSteps} blockierte, ${p.overdue} überfällige Schritte`),
-        h('p', { className: 'muted' }, 'Letzte Sicherung: ' + date(p.lastBackupAt) + (p.backupRevision === p.revision ? '' : ' · Änderungen noch nicht gesichert') + (p.mirrorState ? ' · ' + p.mirrorState : '')),
-        p.backupError ? h('p', { className: 'error' }, p.backupError) : null,
-        p.master?.enabled && !isSimple() ? h('p', { className: p.master.error ? 'error' : 'muted', role: p.master.error ? 'alert' : 'status' }, 'Master-Excel: ' + p.master.text + (p.master.lastOkAt ? ' · zuletzt ' + date(p.master.lastOkAt) : '') + (p.master.file ? ' · ' + p.master.file : ''),
-          ' ', button('Excel jetzt aktualisieren', () => act(() => pt['exportMasterNow']!(p.uuid), '✓ Master-Excel geschrieben'), { 'aria-label': 'Master-Excel jetzt aktualisieren: ' + p.name })) : null,
-        mergeArea,
-        h('div', { className: 'toolbar' },
-          button('Öffnen', () => switchTo(p.uuid), { className: 'primary', 'aria-label': p.name + ' öffnen' }),
-          state.open?.uuid === p.uuid && !isSimple() ? button('Externe Änderungen aus Master-Excel prüfen …', () => mergePanel(mergeArea, p.uuid), { 'aria-label': 'Externe Änderungen prüfen: ' + p.name }) : null,
-          newName, button('Umbenennen', renameIt),
-          p.demo && p.name !== TOUR_PROJECT && !isSimple() ? button('Demo zurücksetzen …', () => {
-            if (!confirm(`„${p.name}“ auf den Ausgangszustand zurücksetzen? Der jetzige Stand wird vorher gesichert.`)) return;
-            return act(async () => { await pt['resetExample']!(p.uuid); if (state.open?.uuid === p.uuid) await openProject(p.uuid); }, 'Zurückgesetzt');
-          }) : null,
-          isSimple() ? '' : button('Duplizieren', () => act(() => pt['duplicate']!(p.uuid), 'Dupliziert')),
-          button(p.archivedAt ? 'Reaktivieren' : 'Archivieren', () => act(() => pt['archive']!(p.uuid, !p.archivedAt), 'Gespeichert')),
-          button('Löschen …', () => {
-            if (!confirm(`Projekt „${p.name}“ löschen? Vorher wird eine Sicherung erstellt. Vorhandene Sicherungen bleiben erhalten.`)) return;
-            return act(async () => { await pt['remove']!(p.uuid); if (state.open?.uuid === p.uuid) state.open = null; }, 'Gelöscht');
-          })));
-    }));
-    if (!list.children.length) list.append(h('p', {}, 'Noch keine Projekte.'));
+    const view = loadView();
+    switcher.replaceChildren(...VIEW_CHOICES.map(([id, label]) => button(label, () => { saveView(id); draw(); switcher.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus(); }, { 'aria-pressed': String(id === view) })));
+    shared.replaceChildren();
+    const shown = projects.filter((p: any) => showArchived.checked || !p.archivedAt);
+    if (!shown.length) return list.replaceChildren(h('p', {}, 'Noch keine Projekte.'));
+    if (view === 'table') {
+      const rows = shown.map((p: any) => {
+        const x = parts(p, shared);
+        return [h('strong', {}, x.title), String(p.objects), p.progress + ' %', String(p.openSteps), String(p.blockedSteps), String(p.overdue),
+          h('span', {}, date(p.lastBackupAt), p.backupRevision === p.revision ? '' : h('div', { className: 'muted' }, 'Änderungen noch nicht gesichert'), p.backupError ? h('div', { className: 'error' }, p.backupError) : ''),
+          h('div', { className: 'toolbar' }, x.open, more(p.name, h('div', { className: 'toolbar' }, ...x.actions), x.master))];
+      });
+      list.replaceChildren(table(['Projekt', 'Objekte', 'Fortschritt', 'Offen', 'Blockiert', 'Überfällig', 'Letzte Sicherung', 'Aktionen'], rows, 'Projektliste'));
+      list.querySelectorAll('tbody tr').forEach((tr, n) => tr.setAttribute('data-project', shown[n].name));
+      return;
+    }
+    const cards = shown.map((p: any) => {
+      const small = view === 'small', mergeArea = small ? shared : h('div'), x = parts(p, mergeArea);
+      const body = small
+        ? [h('p', {}, `${p.objects} Objekte · ${p.progress} %`), p.overdue ? h('p', { className: 'error' }, p.overdue + ' überfällig') : null, p.backupError ? h('p', { className: 'error' }, p.backupError) : null,
+          h('div', { className: 'toolbar' }, x.open), more(p.name, ...x.backup(), x.master, h('div', { className: 'toolbar' }, ...x.actions))]
+        : [h('p', {}, `${p.objects} Objekte · ${p.progress} % Fortschritt · ${p.openSteps} offene, ${p.blockedSteps} blockierte, ${p.overdue} überfällige Schritte`), ...x.backup(), x.master, mergeArea,
+          h('div', { className: 'toolbar' }, x.open, ...x.actions)];
+      return h('section', { 'data-project': p.name }, h('h3', {}, x.title), ...body.filter(Boolean) as Node[]);
+    });
+    list.replaceChildren(view === 'small' ? h('div', { className: 'tiles' }, ...cards) : h('div', {}, ...cards));
   };
   showArchived.onchange = draw;
-  root.append(h('label', { className: 'check' }, showArchived, 'Archivierte anzeigen'), list);
+  root.append(h('div', { className: 'toolbar' }, switcher, h('label', { className: 'check' }, showArchived, 'Archivierte anzeigen')), shared, list);
   draw();
 }

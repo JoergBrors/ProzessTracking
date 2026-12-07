@@ -13,7 +13,7 @@ async function launch(dir, paths = {}) {
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await _electron.launch({ args: [root], env });
   const page = await app.firstWindow();
-  await page.evaluate(() => localStorage.setItem('pt.simple', '0'));
+  await page.evaluate(() => { localStorage.setItem('pt.simple', '0'); localStorage.setItem('pt.projectView', 'large'); });
   await page.reload();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

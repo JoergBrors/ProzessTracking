@@ -16,7 +16,7 @@ async function launch() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-e2e-'));
   const app = await _electron.launch({ args: [root], env: environment(dir) });
   const page = await app.firstWindow();
-  await page.evaluate(() => localStorage.setItem('pt.simple', '0'));
+  await page.evaluate(() => { localStorage.setItem('pt.simple', '0'); localStorage.setItem('pt.projectView', 'large'); });
   await page.reload();
   page.on('dialog', (d) => d.accept());
   await expect(page.locator('#title')).toHaveText('Projekte');
@@ -202,7 +202,7 @@ async function storeLaunch(answer) {
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await _electron.launch({ args: [path.join(__dirname, '..', '..')], env });
   const page = await app.firstWindow();
-  await page.evaluate(() => localStorage.setItem('pt.simple', '0'));
+  await page.evaluate(() => { localStorage.setItem('pt.simple', '0'); localStorage.setItem('pt.projectView', 'large'); });
   await page.reload();
   const questions = [];
   page.on('dialog', (d) => { questions.push(d.message()); return answer ? d.accept() : d.dismiss(); });
