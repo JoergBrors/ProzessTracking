@@ -1,0 +1,99 @@
+// Every public operation of AppService and what the AI assistant may do with it (epic #19, section 3).
+// tests/unit/ai-mcp.test.mjs fails when an operation is added without an entry here.
+
+export type Availability =
+  /** Offered as an MCP tool. */
+  | { status: 'supported'; tool: string }
+  /** Wanted, not built. `write` operations additionally need the change plan with user approval. */
+  | { status: 'planned'; kind: 'read' | 'write' | 'artifact' }
+  /** Never offered to a model. */
+  | { status: 'excluded'; reason: string };
+
+const tool = (name: string): Availability => ({ status: 'supported', tool: name });
+const planned = (kind: 'read' | 'write' | 'artifact'): Availability => ({ status: 'planned', kind });
+const excluded = (reason: string): Availability => ({ status: 'excluded', reason });
+
+const FOLDER = 'Wählt oder ändert Ordner auf dem Rechner; nur über den Dialog der Anwendung.';
+const DESTRUCTIVE = 'Löscht oder ersetzt Daten endgültig; bleibt eine Handlung des Benutzers.';
+const INTERNAL = 'Interner Ablauf der Anwendung, keine fachliche Operation.';
+
+export const INVENTORY: Record<string, Availability> = {
+  // read
+  overview: tool('project_list'),
+  open: tool('project_get'),
+  history: tool('history_list'),
+  delegations: tool('delegation_list'),
+  portfolio: tool('portfolio_overview'),
+  catalog: tool('template_catalog'),
+  health: tool('project_health'),
+  masterState: tool('project_health'),
+  selectForDelegation: planned('read'),
+  previewDelegation: planned('read'),
+  previewMasterMerge: planned('read'),
+  restorePoints: planned('read'),
+  excelProfile: planned('read'),
+  preview: excluded('Liest eine Datei von einem beliebigen Pfad; Dateien kommen nur über den Dialog.'),
+  settings: excluded('Enthält Pfade des Rechners.'),
+  formerRoots: excluded('Enthält Pfade des Rechners.'),
+  backupFile: excluded('Liefert einen Pfad des Rechners.'),
+  // writes, only through a change plan with approval
+  createDemo: planned('write'),
+  createExample: planned('write'),
+  createFromImport: planned('write'),
+  createTemplate: planned('write'),
+  importMaster: planned('write'),
+  rename: planned('write'),
+  archive: planned('write'),
+  duplicate: planned('write'),
+  setValue: planned('write'),
+  addObject: planned('write'),
+  addColumn: planned('write'),
+  renameFields: planned('write'),
+  setLayout: planned('write'),
+  setHelp: planned('write'),
+  setEntry: planned('write'),
+  setDefinitions: planned('write'),
+  setRelations: planned('write'),
+  saveRules: planned('write'),
+  issueNumber: planned('write'),
+  closeReservation: planned('write'),
+  moveCard: planned('write'),
+  setDelegationStatus: planned('write'),
+  applyDelegation: planned('write'),
+  applyMasterMerge: planned('write'),
+  // files the user saves through a dialog
+  exportReport: planned('artifact'),
+  exportPortfolio: planned('artifact'),
+  exportDelegation: planned('artifact'),
+  exportProject: planned('artifact'),
+  exportMaster: planned('artifact'),
+  exportMasterNow: planned('artifact'),
+  backup: planned('artifact'),
+  practiceWorkbook: planned('artifact'),
+  savePracticeWorkbook: planned('artifact'),
+  saveDemoFiles: planned('artifact'),
+  // never
+  remove: excluded(DESTRUCTIVE),
+  resetExample: excluded(DESTRUCTIVE),
+  restoreReplace: excluded(DESTRUCTIVE),
+  restoreMissing: excluded(DESTRUCTIVE),
+  restoreSettings: excluded(DESTRUCTIVE),
+  purgeDeleted: excluded(DESTRUCTIVE),
+  applyRetention: excluded(DESTRUCTIVE),
+  resolveMaster: excluded('Entscheidet über eine fremde Datei im Zielordner.'),
+  masterRoot: excluded(FOLDER),
+  backupRoot: excluded(FOLDER),
+  mirrorRoot: excluded(FOLDER),
+  setMasterRoot: excluded(FOLDER),
+  setMirrorRoot: excluded(FOLDER),
+  setBackupRoot: excluded(FOLDER),
+  addBackupRoot: excluded(FOLDER),
+  removeBackupRoot: excluded(FOLDER),
+  importCopy: excluded('Liest eine Datei von einem beliebigen Pfad.'),
+  importJson: excluded('Liest eine Datei von einem beliebigen Pfad.'),
+  setAppearance: excluded('Darstellung der Anwendung.'),
+  setExcelProfile: excluded('Einstellung der Anwendung.'),
+  retryMirror: excluded(INTERNAL),
+  flush: excluded(INTERNAL),
+  close: excluded(INTERNAL),
+};

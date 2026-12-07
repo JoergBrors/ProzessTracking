@@ -1,0 +1,137 @@
+// In-process MCP server (JSON-RPC 2.0, methods initialize, ping, tools/list, tools/call). No port, no process, no SQL, no file paths.
+// Read-only: it reaches the data only through AppService and computes only with the domain engine (ADR 0024).
+import { fieldGuide } from '../../domain/guide.js';
+import { nextStep } from '../../domain/graph.js';
+import type { ProjectData } from '../../domain/model.js';
+import { metrics, violations } from '../../domain/rules.js';
+import { todayKey } from '../../domain/values.js';
+import { definitionImpact } from '../../domain/v2/definitions.js';
+import type { AppService } from '../app-service.js';
+
+export const PROTOCOL_VERSION = '2025-06-18';
+const PAGE = 50, PAGE_MAX = 200;
+
+type Args = Record<string, unknown>;
+type Schema = { type: 'object'; properties: Record<string, { type: 'string' | 'integer'; description: string }>; required: string[]; additionalProperties: false };
+interface Tool { name: string; description: string; inputSchema: Schema; run(service: AppService, args: Args): unknown }
+
+export class ToolError extends Error {
+  constructor(public code: 'INVALID_ARGUMENT' | 'NOT_FOUND' | 'FAILED', message: string) { super(message); }
+}
+
+const schema = (properties: Schema['properties'] = {}, required: string[] = []): Schema => ({ type: 'object', properties, required, additionalProperties: false });
+const PROJECT = { project: { type: 'string' as const, description: 'UUID des Projekts aus project_list' } };
+const PAGING = { offset: { type: 'integer' as const, description: 'Erster Treffer, ab 0' }, limit: { type: 'integer' as const, description: `Höchstens ${PAGE_MAX}, Standard ${PAGE}` } };
+
+function page<T>(items: T[], args: Args) {
+  const offset = Math.max(0, Number(args['offset'] ?? 0)), limit = Math.min(PAGE_MAX, Math.max(1, Number(args['limit'] ?? PAGE)));
+  return { total: items.length, offset, items: items.slice(offset, offset + limit) };
+}
+
+function project(service: AppService, args: Args) {
+  const id = String(args['project']);
+  if (!service.overview().projects.some((p) => p.uuid === id)) throw new ToolError('NOT_FOUND', 'Dieses Projekt gibt es nicht.');
+  return service.open(id);
+}
+
+const values = (data: ProjectData, row: string[]) => Object.fromEntries(data.headers.map((h, i) => [h, row[i] ?? '']));
+const status = (data: ProjectData, row: string[]) => { const m = metrics(data, row, todayKey()); return { status: m.status, progress: m.progress }; };
+
+export const TOOLS: Tool[] = [
+  {
+    name: 'project_list', description: 'Alle Projekte mit Fortschritt und offenen, blockierten und überfälligen Schritten.', inputSchema: schema(),
+    run: (s) => s.overview().projects.map(({ uuid, name, revision, objects, progress, openSteps, blockedSteps, overdue, archivedAt }) =>
+      ({ uuid, name, revision, objects, progress, openSteps, blockedSteps, overdue, archived: !!archivedAt })),
+  },
+  {
+    name: 'project_get', description: 'Aufbau eines Projekts: Felder mit Art, Erklärung, Auswahlwerten und Voraussetzungen.', inputSchema: schema(PROJECT, ['project']),
+    run: (s, a) => {
+      const { info, data } = project(s, a);
+      return {
+        uuid: info.uuid, name: info.name, revision: info.revision, objects: data.rows.length, idField: data.headers[data.id], labelField: data.headers[data.label],
+        fields: data.headers.map((_, col) => { const { name, type, choices, required, requirements, own } = fieldGuide(data, col); return { column: col, name, type, choices, required, requirements, explanation: own }; }),
+      };
+    },
+  },
+  {
+    name: 'project_health', description: 'Stand von Sicherung und automatischer Master-Excel eines Projekts.', inputSchema: schema(PROJECT, ['project']),
+    run: (s, a) => { const { info } = project(s, a); const { backup, backupFailed, master, masterFailed } = s.health(info.uuid); return { backup, backupFailed, master, masterFailed }; },
+  },
+  {
+    name: 'project_validate', description: 'Regelverstöße und Werte, die nicht zu den Felddefinitionen passen.', inputSchema: schema({ ...PROJECT, ...PAGING }, ['project']),
+    run: (s, a) => {
+      const { info, data } = project(s, a);
+      const found = [
+        ...data.rows.flatMap((r) => violations(data, r, todayKey()).map((v) => { const [col, kind] = v.split(':'); return { object: r[data.id], field: data.headers[Number(col)], problem: 'Regelverstoß: ' + kind }; })),
+        ...(data.defs ? definitionImpact(data.defs, data.headers, data.rows, data.id).map((x) => ({ object: x.object, field: '', problem: x.error })) : []),
+      ];
+      return { revision: info.revision, ...page(found, a) };
+    },
+  },
+  {
+    name: 'object_search', description: 'Objekte eines Projekts, optional nach Text in einem beliebigen Feld.', inputSchema: schema({ ...PROJECT, query: { type: 'string', description: 'Suchtext' }, ...PAGING }, ['project']),
+    run: (s, a) => {
+      const { info, data } = project(s, a), q = String(a['query'] ?? '').toLocaleLowerCase('de-DE');
+      const hits = data.rows.filter((r) => !q || r.some((v) => v.toLocaleLowerCase('de-DE').includes(q)));
+      return { revision: info.revision, ...page(hits, a), items: page(hits, a).items.map((r) => ({ id: r[data.id], label: r[data.label], ...status(data, r) })) };
+    },
+  },
+  {
+    name: 'object_get', description: 'Alle Werte eines Objekts mit Status und nächstem Schritt.', inputSchema: schema({ ...PROJECT, object: { type: 'string', description: 'Objekt-ID' } }, ['project', 'object']),
+    run: (s, a) => {
+      const { info, data } = project(s, a);
+      const row = data.rows.find((r) => r[data.id]!.trim() === String(a['object']).trim());
+      if (!row) throw new ToolError('NOT_FOUND', 'Dieses Objekt gibt es nicht.');
+      const next = nextStep(data, row, todayKey());
+      return {
+        revision: info.revision, id: row[data.id], values: values(data, row), ...status(data, row),
+        next: next && { field: next.name, state: next.state, waitsFor: [...next.blockers.deps.map((d) => data.headers[d]), ...next.blockers.gates.map((g) => g.text)] },
+      };
+    },
+  },
+  {
+    name: 'history_list', description: 'Änderungsverlauf eines Projekts, neueste zuerst.', inputSchema: schema({ ...PROJECT, ...PAGING }, ['project']),
+    run: (s, a) => { const { info } = project(s, a); return page(s.history(info.uuid).slice().reverse(), a); },
+  },
+  {
+    name: 'delegation_list', description: 'Ausgegebene Delegationen mit Empfänger, Frist und Stand.', inputSchema: schema(PROJECT, ['project']),
+    run: (s, a) => s.delegations(project(s, a).info.uuid),
+  },
+  { name: 'portfolio_overview', description: 'Eine Zeile je aktivem Projekt.', inputSchema: schema(), run: (s) => s.portfolio() },
+  { name: 'template_catalog', description: 'Verfügbare Beispielprojekte mit Branche und Methode.', inputSchema: schema(), run: (s) => s.catalog() },
+];
+
+function checkArgs(tool: Tool, args: Args) {
+  const { properties, required } = tool.inputSchema;
+  for (const name of required) if (args[name] === undefined) throw new ToolError('INVALID_ARGUMENT', `Angabe fehlt: ${name}`);
+  for (const [name, value] of Object.entries(args)) {
+    const p = Object.hasOwn(properties, name) ? properties[name] : undefined;
+    if (!p) throw new ToolError('INVALID_ARGUMENT', `Unbekannte Angabe: ${name}`);
+    if (p.type === 'string' ? typeof value !== 'string' || value.length > 200 : !Number.isInteger(value)) throw new ToolError('INVALID_ARGUMENT', `Ungültige Angabe: ${name}`);
+  }
+}
+
+export interface Request { jsonrpc: '2.0'; id?: number | string; method: string; params?: { name?: string; arguments?: Args } }
+
+export function createMcpServer(service: AppService, version: string) {
+  return function handle(request: Request): object | null {
+    if (request.id === undefined) return null; // a notification gets no answer
+    const reply = (result: object) => ({ jsonrpc: '2.0', id: request.id, result });
+    const fail = (code: number, message: string) => ({ jsonrpc: '2.0', id: request.id, error: { code, message } });
+    if (request.method === 'initialize') return reply({ protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: { name: 'prozesstracking', version } });
+    if (request.method === 'ping') return reply({});
+    if (request.method === 'tools/list') return reply({ tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema, annotations: { readOnlyHint: true } })) });
+    if (request.method !== 'tools/call') return fail(-32601, 'Unbekannte Methode.');
+    const tool = TOOLS.find((t) => t.name === request.params?.name);
+    if (!tool) return fail(-32602, 'Unbekanntes Werkzeug.');
+    try {
+      const args = request.params?.arguments ?? {};
+      checkArgs(tool, args);
+      return reply({ content: [{ type: 'text', text: JSON.stringify(tool.run(service, args)) }], isError: false });
+    } catch (e) {
+      // no stack and no path reaches a model
+      const code = e instanceof ToolError ? e.code : 'FAILED';
+      return reply({ content: [{ type: 'text', text: JSON.stringify({ code, message: e instanceof ToolError ? e.message : 'Die Abfrage ist fehlgeschlagen.' }) }], isError: true });
+    }
+  };
+}
