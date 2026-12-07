@@ -755,6 +755,12 @@ export class AppService {
     return run;
   }
 
+  private targetHash(uuid: string): string {
+    const root = this.masterRoot, name = this.repo.meta('master_file:' + uuid);
+    const path = root && name && basename(name) === name ? join(root, name) : '';
+    return path && existsSync(path) ? hashOf(readFileSync(path)) : '';
+  }
+
   /** Decision for an externally changed file: it is kept under a second name, then the state of the app is written. */
   async resolveMaster(uuid: unknown) {
     const id = text(uuid, 36), root = this.masterRoot, name = this.repo.meta('master_file:' + id);
@@ -810,17 +816,20 @@ export class AppService {
   }
 
   /** What an externally edited master workbook would change. Nothing is written. */
-  previewMasterMerge(uuid: unknown, sheets: unknown) {
+  previewMasterMerge(uuid: unknown, sheets: unknown, fileHash?: unknown) {
     const id = text(uuid, 36), { data, base, rows, notes } = this.mergeInput(id, sheets);
     const plan = planMerge(data, base, rows, null);
-    return { changes: plan.changes, notes: [...notes, ...plan.notes], baseRevision: base.revision, revision: this.repo.info(id).revision };
+    return { changes: plan.changes, notes: [...notes, ...plan.notes], baseRevision: base.revision, revision: this.repo.info(id).revision,
+      token: { revision: this.repo.info(id).revision, target: this.targetHash(id), file: typeof fileHash === 'string' ? fileHash : '' } };
   }
 
   /** Applies the chosen changes after a backup. The same revision check as every other write; the master file is updated afterwards. */
-  async applyMasterMerge(uuid: unknown, sheets: unknown, accept: unknown) {
+  async applyMasterMerge(uuid: unknown, sheets: unknown, accept: unknown, token?: unknown) {
     const id = text(uuid, 36);
     if (!Array.isArray(accept) || accept.some((k) => typeof k !== 'string')) throw Error('Ungültige Eingabe.');
     const input = this.mergeInput(id, sheets);
+    const seen = token as { revision?: number; target?: string; file?: string } | undefined;
+    if (seen && (seen.revision !== this.repo.info(id).revision || seen.target !== this.targetHash(id))) throw Error('Projekt oder Master-Datei wurden seit der Vorschau geändert. Bitte die Vorschau neu öffnen.');
     await this.backup(id);
     const info = this.repo.info(id), data = this.repo.data(id);
     const plan = planMerge(data, input.base, input.rows, accept as string[]);
@@ -829,6 +838,8 @@ export class AppService {
       this.log(id, plan.changes.filter((c) => (accept as string[]).includes(c.key) && c.state !== 'rejected').map((c) => entry(next.revision, 'Master-Excel übernommen', c.objectId, c.column, c.before, c.after)));
       this.changed(id);
     }
+    // The merged file is the one in the master folder: it is kept under a second name (with the values not taken), then publishing is free again.
+    if (seen?.file && seen.file === this.targetHash(id)) await this.resolveMaster(id).catch(() => {});
     return { applied: plan.applied, rejected: plan.changes.filter((c) => (accept as string[]).includes(c.key) && c.state === 'rejected') };
   }
 
@@ -841,7 +852,7 @@ export class AppService {
       }
     }
     this.repo.setMeta('master_root', path ? resolve(path) : '');
-    for (const p of this.repo.list()) { for (const k of ['master_rev:', 'master_at:', 'master_file:', 'master_hash:', 'master_next:']) this.repo.setMeta(k + p.uuid, ''); this.setError('master:' + p.uuid, null); }
+    for (const p of this.repo.list()) { for (const k of ['master_rev:', 'master_at:', 'master_hash:', 'master_next:']) /* the file name stays */ this.repo.setMeta(k + p.uuid, ''); this.setError('master:' + p.uuid, null); }
     if (path) for (const p of this.repo.list()) await this.exportMaster(p.uuid).catch(() => {});
   }
 

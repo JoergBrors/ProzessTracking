@@ -149,8 +149,8 @@ function registerIpc(service: ReturnType<typeof startService>) {
       return dir ? service('saveDemoFiles', key, dir) : [];
     },
     setExcelProfile: (profile: string) => service('setExcelProfile', profile),
-    previewMasterMerge: (uuid: string, sheets: unknown) => service('previewMasterMerge', uuid, sheets),
-    applyMasterMerge: (uuid: string, sheets: unknown, accept: string[]) => service('applyMasterMerge', uuid, sheets, accept),
+    previewMasterMerge: (uuid: string, sheets: unknown, fileHash?: string) => service('previewMasterMerge', uuid, sheets, fileHash),
+    applyMasterMerge: (uuid: string, sheets: unknown, accept: string[], token?: unknown) => service('applyMasterMerge', uuid, sheets, accept, token),
     addBackupRoot: async () => {
       const path = await pickFolder('addRoot', 'Vorhandenen Sicherungsordner hinzufügen');
       if (path) await service('addBackupRoot', path);

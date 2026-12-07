@@ -33,7 +33,8 @@ export function mergePanel(root: HTMLElement, uuid: string) {
     const book = await openWorkbook(file.files![0]!, { typed: true });
     const sheets: Record<string, string[][]> = {};
     book.sheets.forEach((sheet, i) => { sheets[sheet] = book.read(i).records.map((r) => Array.from(r.values, (v) => String(v ?? ''))); });
-    const plan = await pt['previewMasterMerge']!(uuid, sheets);
+    const digest = await crypto.subtle.digest('SHA-256', await file.files![0]!.arrayBuffer());
+    const plan = await pt['previewMasterMerge']!(uuid, sheets, [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, '0')).join(''));
     const changes: any[] = plan.changes;
     const notes = plan.notes.length ? h('ul', {}, ...plan.notes.map((n: string) => h('li', {}, n))) : null;
     if (!changes.length) { body.replaceChildren(h('p', { role: 'status' }, 'Die Datei enthält keine Änderungen gegenüber dem letzten Export.'), ...(notes ? [notes] : [])); return; }
@@ -48,7 +49,7 @@ export function mergePanel(root: HTMLElement, uuid: string) {
         const accept = changes.filter((_, i) => boxes[i].checked).map((c) => c.key);
         if (!accept.length) throw Error('Keine Änderung angehakt.');
         if (!confirm(accept.length + ' Änderung(en) übernehmen? Der jetzige Stand wird vorher gesichert.')) return;
-        const result = await pt['applyMasterMerge']!(uuid, sheets, accept);
+        const result = await pt['applyMasterMerge']!(uuid, sheets, accept, plan.token);
         root.replaceChildren();
         await reload();
         status('✓ ' + result.applied + ' Änderung(en) übernommen');

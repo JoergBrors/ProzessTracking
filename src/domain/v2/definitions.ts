@@ -118,6 +118,9 @@ export function withDefaults(defs: Definitions | undefined, row: string[]): stri
   return out;
 }
 
+/** Decimal text without an exponent, so that a result can be an operand again. */
+const plain = (v: number) => { const s = String(v); return s.includes('e-') ? v.toFixed(8).replace(/\.?0+$/, '') : s; };
+
 /** Computes the formula fields of one row. A formula that cannot be computed (missing value, division by zero) leaves its field empty. */
 export function recomputeRow(defs: Definitions | undefined, row: string[]): string[] {
   if (!defs?.formulas.length) return row;
@@ -130,7 +133,7 @@ export function recomputeRow(defs: Definitions | undefined, row: string[]): stri
   const r = computeRow(defs.formulas.map((f) => ({ field: '#' + f.col, expr: f.expr })), numbers);
   for (const f of defs.formulas) {
     const v = r.values['#' + f.col];
-    out[f.col] = v === null || v === undefined || r.errors['#' + f.col] ? '' : typeOf(f.col) === 'Formel' ? String(roundAway(v, 2)) : String(v);
+    out[f.col] = v === null || v === undefined || r.errors['#' + f.col] ? '' : typeOf(f.col) === 'Formel' ? plain(roundAway(v, 2)) : plain(v);
   }
   return out;
 }

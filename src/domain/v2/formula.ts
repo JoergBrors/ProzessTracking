@@ -25,8 +25,10 @@ export const references = (expr: string): string[] => [...expr.matchAll(/\[([^\]
 /** The binding rounding rule, as Excel's ROUND: half away from zero, on the decimal representation. */
 export function roundAway(v: number, digits: number): number {
   const a = Math.abs(v);
-  if (!Number.isFinite(v) || a >= 1e15 || (a !== 0 && a < 1e-7)) return a < 1e-7 ? 0 : v;
-  return Math.sign(v) * Number(Math.round(Number(a + 'e' + digits)) + 'e-' + digits) || 0;
+  if (!Number.isFinite(v) || a >= 1e15) return v;
+  // shift the decimal point in the text, also for numbers written with an exponent
+  const shift = (n: number, by: number) => { const [m, e] = String(n).split('e'); return Number(m + 'e' + (Number(e ?? 0) + by)); };
+  return Math.sign(v) * shift(Math.round(shift(a, digits)), -digits) || 0;
 }
 
 export interface FormulaDef { field: string; expr: string }
@@ -51,7 +53,7 @@ export function computeRow(defs: FormulaDef[], values: Record<string, number | n
   const out = { ...values }, errors: Record<string, string> = {};
   for (const d of orderFormulas(defs)) {
     const r = evalFormula(d.expr, (f) => out[f] ?? null);
-    if (typeof r === 'string') { errors[d.field] = r; out[d.field] = null; } else out[d.field] = roundAway(r, 8);
+    if (typeof r !== 'number' || !Number.isFinite(r)) { errors[d.field] = typeof r === 'string' ? r : 'Ergebnis ist keine endliche Zahl'; out[d.field] = null; } else out[d.field] = roundAway(r, 8);
   }
   return { values: out, errors };
 }

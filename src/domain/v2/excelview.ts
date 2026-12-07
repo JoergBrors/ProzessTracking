@@ -37,19 +37,44 @@ export function excelFormulas(data: ProjectData): CellFormula[] {
   const computed = data.rows.map((r) => recomputeRow(defs, r));
   // A reference to another formula is replaced by that formula with its 8 internal decimals, exactly as the app calculates a chain;
   // the rounded value of the other cell is never used as an operand.
-  const leaves = (col: number): number[] => { const f = target.get(col); return f ? [...f.expr.matchAll(/\[#(\d+)\]/g)].flatMap((m) => leaves(Number(m[1]))) : [col]; };
-  const body = (expr: string): string => expr.replace(/\s+/g, '').replace(/\[#(\d+)\]/g, (_, i: string) => {
-    const inner = target.get(Number(i));
-    return inner ? `(ROUND(${body(inner.expr)},8))` : `${colName(Number(i))}{r}`;
-  });
+  // Both walks are memoised and stop at the limit while expanding, so a chain that doubles at every step costs no more than a short one.
+  const MAX = 6500;
+  const seenLeaves = new Map<number, Set<number>>();
+  const leaves = (col: number): Set<number> => {
+    let out = seenLeaves.get(col);
+    if (!out) {
+      const f = target.get(col);
+      out = f ? new Set([...f.expr.matchAll(/\[#(\d+)\]/g)].flatMap((m) => [...leaves(Number(m[1]))])) : new Set([col]);
+      seenLeaves.set(col, out);
+    }
+    return out;
+  };
+  const bodies = new Map<number, string | null>();
+  const body = (col: number, depth: number): string | null => {
+    const known = bodies.get(col);
+    if (known !== undefined) return known;
+    let length = 0, failed = depth > 30; // Excel allows 64 nested functions
+    const text = failed ? '' : target.get(col)!.expr.replace(/\s+/g, '').replace(/\[#(\d+)\]/g, (_, i: string) => {
+      const n = Number(i), inner = failed || !target.has(n) ? null : body(n, depth + 1);
+      const piece = !target.has(n) ? `${colName(n)}{r}` : inner === null ? ((failed = true), '') : `(ROUND(${inner},8))`;
+      length += piece.length;
+      if (length > MAX) failed = true;
+      return failed ? '' : piece;
+    });
+    const out = failed || text.length > MAX ? null : text;
+    bodies.set(col, out);
+    return out;
+  };
   // numbers Excel cannot hold exactly are written as text; the formula of such a row would not see them
   const exact = (v: string) => !/^-?\d+(\.\d+)?$/.test(v) || (v.replace(/^-/, '').replace('.', '').replace(/^0+(?=\d)/, '').length <= 15 && !/^-?0\d/.test(v));
   return defs.formulas.filter((f) => usable(f.col)).flatMap((f) => {
-    const columns = [...new Set(leaves(f.col))], refs = columns.map((c) => `${colName(c)}{r}`);
-    const rounded = `IFERROR(ROUND(${body(f.expr)},${type(f.col) === 'Formel' ? 2 : 8}),"")`;
+    const text = body(f.col, 0);
+    if (text === null) return []; // documented fallback: the values stay fixed, the app calculates on import
+    const columns = [...leaves(f.col)], refs = columns.map((c) => `${colName(c)}{r}`);
+    const rounded = `IFERROR(ROUND(${text},${type(f.col) === 'Formel' ? 2 : 8}),"")`;
     const formula = refs.length ? `IF(COUNT(${refs.join(',')})<${refs.length},"",${rounded})` : rounded;
     if (formula.length > 7000) return [];
-    return [{ col: f.col, formula, rows: data.rows.map((r, i) => (r[f.col] ?? '') === (computed[i]![f.col] ?? '') && columns.every((c) => exact((r[c] ?? '').trim()))) }];
+    return [{ col: f.col, formula, rows: data.rows.map((r, i) => (r[f.col] ?? '') === (computed[i]![f.col] ?? '') && columns.every((c) => exact((r[c] ?? '').trim())) && !(Math.abs(Number(computed[i]![f.col])) >= 1e15)) }];
   });
 }
 

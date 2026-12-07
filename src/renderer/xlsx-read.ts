@@ -15,7 +15,7 @@ function colIndex(ref: string) {
   return n - 1;
 }
 
-async function unzip(buffer: ArrayBuffer): Promise<Map<string, string>> {
+async function unzip(buffer: ArrayBuffer, budget: number): Promise<Map<string, string>> {
   const a = new Uint8Array(buffer), v = new DataView(buffer);
   let end = -1;
   for (let i = a.length - 22; i >= Math.max(0, a.length - 65557); i--) {
@@ -33,7 +33,7 @@ async function unzip(buffer: ArrayBuffer): Promise<Map<string, string>> {
     p += 46 + nl + extra + comment;
     if (!name.endsWith('.xml') && !name.endsWith('.rels')) continue;
     total += expected;
-    if (total > 50000000 || flags & 1) throw Error('ZIP zu groß oder verschlüsselt.');
+    if (total > budget || flags & 1) throw Error('ZIP zu groß oder verschlüsselt.');
     if (v.getUint32(offset, true) !== 0x04034b50) throw Error('ZIP-Header ungültig.');
     const start = offset + 30 + v.getUint16(offset + 26, true) + v.getUint16(offset + 28, true);
     if (start + size > a.length) throw Error('ZIP-Eintrag abgeschnitten.');
@@ -46,7 +46,7 @@ async function unzip(buffer: ArrayBuffer): Promise<Map<string, string>> {
         const { done, value } = await reader.read();
         if (done) break;
         length += value.length;
-        if (length > expected || length > 50000000) { await reader.cancel(); throw Error('ZIP-Größenlimit überschritten.'); }
+        if (length > expected || length > budget) { await reader.cancel(); throw Error('ZIP-Größenlimit überschritten.'); }
         chunks.push(value);
       }
       bytes = new Uint8Array(length);
@@ -79,8 +79,8 @@ const isoOfSerial = (serial: number) => new Date(Date.UTC(1899, 11, 30) + Math.f
 
 /** `typed`: dates become ISO text and numbers canonical decimal text (used for master workbooks; the import wizard keeps the raw values). */
 export async function openWorkbook(file: File, options: { typed?: boolean } = {}): Promise<Workbook> {
-  if (file.size > (options.typed ? importLimits.fileBytes : 20000000)) throw Error(`Maximal ${options.typed ? 100 : 20} MB XLSX.`);
-  const z = await unzip(await file.arrayBuffer());
+  if (file.size > (options.typed ? importLimits.fileBytes : 20000000)) throw Error(`Maximal ${options.typed ? 160 : 20} MB XLSX.`);
+  const z = await unzip(await file.arrayBuffer(), options.typed ? importLimits.xmlBytes : 50000000);
   const get = (p: string) => {
     const text = z.get(p);
     if (text === undefined) throw Error('XLSX-Bestandteil fehlt: ' + p);

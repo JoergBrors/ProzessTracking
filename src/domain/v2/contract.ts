@@ -370,4 +370,8 @@ function checkPlain(sheets: Sheets): Finding[] {
   return out;
 }
 
-export function checkMaster(...args: Parameters<typeof checkPlain>) { return checkPlain(joinLong(args[0] as Record<string, string[][]>), ...(args.slice(1) as [])); }
+export function checkMaster(...args: Parameters<typeof checkPlain>): ReturnType<typeof checkPlain> {
+  let joined: Record<string, string[][]>;
+  try { joined = joinLong(args[0] as Record<string, string[][]>); } catch (e) { return [{ severity: 'error', code: 'text', sheet: TEXT_SHEET, message: (e as Error).message }]; }
+  return checkPlain(joined, ...(args.slice(1) as []));
+}
