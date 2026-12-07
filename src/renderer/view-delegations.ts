@@ -24,6 +24,19 @@ function interimLog(r: DelegationRow) {
       h('ul', {}, ...z.lines.map(line)))));
 }
 
+/** All reserved number blocks with their use; closing is final. */
+function reservationSection(root: HTMLElement) {
+  const open = state.open!;
+  const rows = (open.data.defs?.counters ?? []).flatMap((c) => c.reservations.map((r) => [c.name, r.delegation, `${r.from} bis ${r.to}`, String(r.used.length), String(Math.floor((r.to - r.from) / c.step) + 1 - r.used.length), r.closed ? 'geschlossen' : 'offen',
+    r.closed ? '–' : button('Reservierung schließen', () => run(async () => {
+      if (!confirm('Reservierung schließen? Neue Objekte aus Rückgaben werden dafür nicht mehr angenommen. Die Nummern werden nie neu vergeben.')) return;
+      await pt['closeReservation']!(open.uuid, open.revision, c.id, r.delegation);
+      await reload();
+    }), { 'aria-label': 'Reservierung schließen ' + r.delegation })]));
+  if (rows.length) root.append(h('section', { 'aria-label': 'Nummernreservierungen' }, h('h2', {}, 'Nummernreservierungen'),
+    table(['Nummernkreis', 'Delegation', 'Bereich', 'Verwendet', 'Frei', 'Stand', 'Aktion'], rows, 'Nummernreservierungen, Tabelle')));
+}
+
 export async function delegationsView(root: HTMLElement) {
   const open = state.open!, { data } = open;
   const rows: DelegationRow[] = await pt['delegations']!(open.uuid);
@@ -65,6 +78,7 @@ export async function delegationsView(root: HTMLElement) {
       h('p', { className: 'muted' }, 'Einzelne Objekte wählen Sie wie bisher unter „Objekte“.')),
     panel,
     h('section', { 'aria-label': 'Delegationscockpit' }, h('h2', {}, 'Delegationscockpit'), field('Status', filter), list));
+  reservationSection(root);
   delegationExtras(root);
   draw();
 }

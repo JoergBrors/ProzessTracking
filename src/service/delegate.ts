@@ -56,8 +56,13 @@ export interface Reserved { delegation: string; counter: string; ids: string[] }
 const refsOf = (g: Gate) => [g.source, ...(g.op === 'dateOrder' ? [g.compare!] : []), ...(g.whenDate == null ? [] : [g.whenDate])];
 const excelCan = (g: Gate, inFile: (col: number) => boolean) => refsOf(g).every(inFile);
 /** A cell as Excel date: a number as it is, otherwise the texts JJJJ-MM-TT or TT.MM.JJJJ; "" when it is neither. */
-const dateTerm = (r: string) => `IF(ISNUMBER(${r}),${r},IFERROR(IF(MID(${r},5,1)="-",DATE(LEFT(${r},4),MID(${r},6,2),RIGHT(${r},2)),`
-  + `DATE(RIGHT(${r},4),MID(${r},FIND(".",${r})+1,FIND(".",${r},FIND(".",${r})+1)-FIND(".",${r})-1),LEFT(${r},FIND(".",${r})-1))),""))`;
+const dateTerm = (r: string) => {
+  const t = `TRIM(${r})`;
+  // DATE() rolls 31.02. over into March: the day and month of the result must be the ones written
+  const checked = (y: string, m: string, d: string) => `IF(AND(MONTH(DATE(${y},${m},${d}))=--${m},DAY(DATE(${y},${m},${d}))=--${d}),DATE(${y},${m},${d}),"")`;
+  const month = `MID(${t},FIND(".",${t})+1,FIND(".",${t},FIND(".",${t})+1)-FIND(".",${t})-1)`;
+  return `IF(ISNUMBER(${r}),${r},IFERROR(IF(MID(${t},5,1)="-",${checked(`LEFT(${t},4)`, `MID(${t},6,2)`, `RIGHT(${t},2)`)},${checked(`RIGHT(${t},4)`, month, `LEFT(${t},FIND(".",${t})-1)`)}),""))`;
+};
 
 /** The cover sheet says for every requirement of a field to be filled in whether only the app checks it. */
 function requirementTexts(data: ProjectData, texts: string[], mode: Mode, col: number, inFile: (col: number) => boolean): string[] {
@@ -138,10 +143,10 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
   const check = (g: Gate): string => {
     const t = data.steps.find((t) => t.col === g.source), ref = cellOf(g.source);
     if (g.op === 'dateOrder') { const a = dateTerm(ref), b = dateTerm(cellOf(g.compare!)); return `IFERROR(--(${a})<=--(${b}),FALSE)`; }
-    if (g.op === 'equals') return `${ref}="${String(g.expected ?? '').trim().replace(/"/g, '""')}"`;
+    if (g.op === 'equals') return `TRIM(${ref})="${String(g.expected ?? '').trim().replace(/"/g, '""')}"`;
     if (g.op === 'positive') return `IFERROR(--${ref}>0,FALSE)`;
     const status = !!t && kindOf(t) === 'status';
-    if (g.op === 'filled') return status ? `OR(${ref}="In Bearbeitung",${ref}="Erledigt")` : `${ref}<>""`;
+    if (g.op === 'filled') return status ? `OR(${ref}="In Bearbeitung",${ref}="Erledigt")` : `TRIM(${ref})<>""`;
     if (status) return t!.required ? `${ref}="Erledigt"` : `OR(${ref}="Erledigt",${ref}="Nicht erforderlich")`;
     return t && kindOf(t) === 'approval' ? `${ref}="Ja"` : `${ref}<>""`;
   };

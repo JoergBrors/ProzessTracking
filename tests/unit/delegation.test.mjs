@@ -269,8 +269,8 @@ test('Zwischenstände: dieselbe Datei erneut zurücklesen, auch mit zurückgeset
   const apply = async (file) => service.applyDelegation(a, file, service.previewDelegation(a, file).filter((c) => c.state === 'apply').map((c) => c.key));
   assert.equal((await apply(first)).applied, 1);
   const second = { ...first, entry: [[first.entry[0][0], original]] };
-  assert.deepEqual(service.previewDelegation(a, second).map((c) => [c.after, c.state]), [[original, 'apply']]);
-  assert.equal((await apply(second)).applied, 1);
+  assert.deepEqual(service.previewDelegation(a, second).map((c) => [c.after, c.state]), [[original, 'conflict']], 'a set-back is not preselected (review CR-13)');
+  assert.equal((await service.applyDelegation(a, second, service.previewDelegation(a, second).map((c) => c.key))).applied, 1, 'chosen on purpose it is applied');
   assert.equal(service.open(a).data.rows[1][2], original);
   const row = service.delegations(a)[0];
   assert.deepEqual(row.returns.map((z) => [z.no, z.lines.length, z.lines[0].result]), [[1, 1, 'übernommen'], [2, 1, 'übernommen']]);

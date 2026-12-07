@@ -1,3 +1,4 @@
+import { keepBaselines } from '../domain/v2/tracking.js';
 import { importLimits, joinLong } from '../domain/v2/limits.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename, join, resolve, sep } from 'node:path';
@@ -439,6 +440,7 @@ export class AppService {
     return this.update(uuid, revision, (d) => {
       const next = { ...d };
       if (rel === null) delete next.rel; else next.rel = validateRelations(rel, d.rows.map((r) => r[d.id]!.trim()), d.headers.length);
+      if (d.rel?.tracking && next.rel?.tracking) next.rel = { ...next.rel, tracking: keepBaselines(d.rel.tracking, next.rel.tracking, todayKey()) };
       return next;
     });
   }
@@ -537,6 +539,14 @@ export class AppService {
     this.changed(id);
   }
 
+  /** Closes a reservation: no further returned numbers are accepted. The numbers stay used up and are never issued again. */
+  closeReservation(uuid: unknown, revision: unknown, counter: unknown, delegation: unknown) {
+    return this.update(uuid, revision, (d) => {
+      if (!d.defs?.counters.some((c) => c.id === counter && c.reservations.some((r) => r.delegation === delegation))) throw Error('Reservierung nicht gefunden.');
+      return { ...d, defs: { ...d.defs, counters: d.defs.counters.map((c) => (c.id === counter ? { ...c, reservations: c.reservations.map((r) => (r.delegation === delegation ? { ...r, closed: true } : r)) } : c)) } };
+    });
+  }
+
   /** The file was not published: the baseline is marked failed and the reserved block is closed (its numbers stay burnt). Best effort, never throws. */
   private failIssue(uuid: string, issuedId: string, delegation?: string) {
     try {
@@ -581,6 +591,12 @@ export class AppService {
     const older = olderReturn(handout, hash, modified);
     // An older file is never preselected: every change of it has to be chosen on purpose.
     if (older) for (const c of result.changes) if (c.state !== 'rejected') { c.state = 'conflict'; c.reason = older; }
+    // Content, not the time stamp: a value that goes back to one already replaced by an earlier read-back may come from an older copy.
+    const replaced = new Set(history(handout).flatMap((z) => z.lines.filter((l) => l.result === 'übernommen').map((l) => `${l.object}\u0000${l.field}\u0000${l.before}`)));
+    for (const c of result.changes) if (c.state !== 'rejected' && c.state !== 'conflict' && replaced.has(`${c.objectId}\u0000${c.column}\u0000${c.after}`)) {
+      c.state = 'conflict';
+      c.reason = 'Reihenfolge unklar: Der Wert stand schon vor einer früher eingelesenen Rückgabe. Bitte bewusst auswählen.';
+    }
     return { returned, result, handout, hash, modified };
   }
 

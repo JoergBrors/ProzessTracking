@@ -88,14 +88,6 @@ export function loads(m: Management | undefined): Load[] {
     return { resource: r, hours, capacity: r.capacity, over: hours > r.capacity, cost: Math.round(hours * r.rate * 100) / 100, objects: mine.map((a) => a.object) };
   });
 }
-export interface BudgetSummary { planned: number; actual: number; variance: number; resourceCost: number; forecast: number }
-export function budgetOf(m: Management | undefined): BudgetSummary {
-  const planned = (m?.budget ?? []).reduce((s, b) => s + b.planned, 0), actual = (m?.budget ?? []).reduce((s, b) => s + b.actual, 0);
-  const resourceCost = loads(m).reduce((s, l) => s + l.cost, 0);
-  const r = (n: number) => Math.round(n * 100) / 100;
-  return { planned: r(planned), actual: r(actual), variance: r(planned - actual), resourceCost: r(resourceCost), forecast: r(actual + resourceCost) };
-}
-
 /** 3x3 matrix cell counts: rows = impact (high first), columns = probability (low to high). */
 export const LEVEL_ORDER = ['Niedrig', 'Mittel', 'Hoch'];
 export function riskMatrix(risks: { id: string; probability: string; impact: string }[]): string[][][] {
@@ -111,23 +103,35 @@ export function compareBaseline(b: Baseline, current: { id: string; start: strin
     .sort((x, y) => Math.abs(y.shiftDays) - Math.abs(x.shiftDays) || x.object.localeCompare(y.object));
 }
 
-export interface Costs { scope: string; planned: number; baseline: number; actual: number; committed: number; remaining: number; expected: number; variance: number; resources: number; material: number; external: number; other: number }
+export interface Costs {
+  scope: string;
+  /** budget lines (non-personnel): plan budget, baseline budget, actual */
+  planned: number; baseline: number; actual: number; committed: number;
+  /** personnel costs from the assignments: rate × planned, actual and remaining hours */
+  staffPlan: number; staffActual: number; staffRemaining: number;
+  /** remaining costs of lines and personnel */
+  remaining: number;
+  expected: number; variance: number; material: number; external: number; other: number;
+}
 /**
- * Costs of the project, of every topic block (with its sub-blocks) and of every object that has costs.
- * Expected total = budget lines (actual + committed + remaining) + resource costs (rate × (actual + remaining hours)).
+ * The one cost calculation. Personnel costs come only from assignments, budget lines are non-personnel costs, so nothing is counted twice.
+ * Expected total = actual + committed + remaining of the lines + actual and remaining personnel costs; variance = plan budget − expected.
  */
 export function costsOf(data: ProjectData): Costs[] {
   const m = data.rel?.mgmt, blocks = data.rel?.blocks ?? [], blockOf = data.rel?.blockOf ?? {};
   const lines = m?.budget ?? [], rate = new Map((m?.resources ?? []).map((r) => [r.id, r.rate]));
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const sum = (scope: string, bs: BudgetLine[], as: Assignment[]): Costs => {
-    const c: Costs = { scope, planned: 0, baseline: 0, actual: 0, committed: 0, remaining: 0, expected: 0, variance: 0, resources: 0, material: 0, external: 0, other: 0 };
+    const c: Costs = { scope, planned: 0, baseline: 0, actual: 0, committed: 0, staffPlan: 0, staffActual: 0, staffRemaining: 0, remaining: 0, expected: 0, variance: 0, material: 0, external: 0, other: 0 };
     for (const b of bs) {
       const committed = b.committed ?? 0, remaining = b.remaining ?? Math.max(0, b.planned - b.actual - committed), expected = b.actual + committed + remaining;
       c.planned += b.planned; c.baseline += b.baseline ?? b.planned; c.actual += b.actual; c.committed += committed; c.remaining += remaining; c.expected += expected;
       c[b.kind === 'Material' ? 'material' : b.kind === 'Extern' ? 'external' : 'other'] += expected;
     }
-    for (const a of as) { const cost = (rate.get(a.resource) ?? 0) * ((a.actual ?? 0) + remainingHours(a)); c.resources += cost; c.expected += cost; }
+    for (const a of as) {
+      const price = rate.get(a.resource) ?? 0, done = price * (a.actual ?? 0), open = price * remainingHours(a);
+      c.staffPlan += price * a.hours; c.staffActual += done; c.staffRemaining += open; c.remaining += open; c.expected += done + open;
+    }
     c.variance = c.planned - c.expected;
     for (const k of Object.keys(c) as (keyof Costs)[]) if (k !== 'scope') (c[k] as number) = r2(c[k] as number);
     return c;
@@ -144,6 +148,8 @@ export function costsOf(data: ProjectData): Costs[] {
   for (const o of [...new Set([...lines.flatMap((l) => (l.object ? [l.object] : [])), ...all.map((a) => a.object)])]) out.push(sum('Objekt ' + o, lines.filter((l) => l.object === o), all.filter((a) => a.object === o)));
   return out;
 }
+/** Project totals, the same numbers as the first row of `costsOf`. */
+export const budgetOf = (data: ProjectData): Costs => costsOf(data)[0]!;
 export const remainingHours = (a: Assignment) => a.remaining ?? Math.max(0, a.hours - (a.actual ?? 0));
 
 // ---------- master workbook ----------

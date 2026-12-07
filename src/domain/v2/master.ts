@@ -53,7 +53,7 @@ function agileSheets(data: ProjectData): Sheets {
   out['Sprints'] = [['Sprint-ID', 'Ziel', 'Start', 'Ende'], ...a.sprints.map((s) => [s.id, s.goal, s.start, s.end])];
   out['Sprint-Zuordnung'] = [['Objekt-ID', 'Sprint-ID'], ...Object.entries(a.sprintOf)];
   if (a.board) {
-    out['Kanban'] = [['Spalte', 'WIP-Limit'], ...a.board.columns.map((c) => [c.name, c.wip === undefined ? '' : String(c.wip)])];
+    out['Kanban'] = [['Spalte', 'WIP-Limit', 'Art'], ...a.board.columns.map((c) => [c.name, c.wip === undefined ? '' : String(c.wip), c.kind ?? ''])];
     out['Kanban-Einstellung'] = [['Statusfeld', 'Fertig-Spalten'], [data.headers[a.board.statusCol]!, a.board.columns.filter((c) => c.done).map((c) => c.name).join('; ')]];
   }
   return out;
@@ -137,6 +137,7 @@ function plainSheets(data: ProjectData, meta: MasterMeta, history: HistoryEntry[
     ...managementSheets(data),
     ...(data.rel?.plan ? planSheets(data) : {}),
     ...trackingSheets(data),
+    ...(data.rel?.statusLog?.length ? { 'Statusereignisse': [['Objekt-ID', 'Statusfeld', 'Vorher', 'Nachher', 'Zeitpunkt'], ...data.rel.statusLog.map((e) => [e.object, data.headers[e.col] ?? '', e.before, e.after, e.at])] } : {}),
     ...(data.rel?.audiences?.length ? { 'Adressaten': [['Profil', 'Ansichten', 'Scope', 'ID'], ...data.rel.audiences.map((a) => [a.name, a.sections.join('; '), [a.block ? 'Themenblock=' + a.block : 'Projekt', ...(a.fields.length ? ['Felder=' + a.fields.map((c) => data.headers[c]).join('|')] : [])].join('; '), a.id])] } : {}),
     ...(data.rel?.risks?.length ? { 'Risiken': [['ID', 'Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme', 'Verantwortlicher'], ...data.rel.risks.map((k) => [k.id, k.risk, k.probability, k.impact, k.measure, k.owner])] } : {}),
     ...(data.rel?.blocks.length ? { 'Themenblöcke': [['ID', 'Name', 'Übergeordnete ID', 'Objekte'], ...data.rel.blocks.map((b) => [b.id, b.name, b.parent ?? '', Object.entries(data.rel!.blockOf).filter(([, x]) => x === b.id).map(([o]) => o).join('; ')])] } : {}),
@@ -246,7 +247,7 @@ function fromPlain(sheets: Sheets): { name: string; data: ProjectData; history: 
   const agile: Agile | undefined = sprintRows.length || laneRows.length ? {
     sprints: sprintRows.map(([sid, goal, start, end]) => ({ id: sid!, goal: goal!, start: start!, end: end! })),
     sprintOf: Object.fromEntries(body('Sprint-Zuordnung').map(([o, sid]) => [o!, sid!])),
-    ...(laneRows.length && statusCol >= 0 ? { board: { statusCol, columns: laneRows.map(([name, wip]) => ({ name: name!, ...(wip ? { wip: Number(wip) } : {}), ...(doneNames.has(name!) ? { done: true } : {}) })) } } : {}),
+    ...(laneRows.length && statusCol >= 0 ? { board: { statusCol, columns: laneRows.map(([name, wip, kind]) => ({ name: name!, ...(wip ? { wip: Number(wip) } : {}), ...(kind ? { kind: kind as 'aktiv' } : {}), ...(doneNames.has(name!) ? { done: true } : {}) })) } } : {}),
   } : undefined;
   const settings = Object.fromEntries(body('Planung').map(([k, v]) => [k, v ?? '']));
   const colByName = (n: string | undefined) => (n ? headers.indexOf(n) : -1);
@@ -272,6 +273,7 @@ function fromPlain(sheets: Sheets): { name: string; data: ProjectData; history: 
   const rel: Relations = {
     v: 1,
     ...(tracking ? { tracking } : {}),
+    ...(body('Statusereignisse').length ? { statusLog: body('Statusereignisse').map(([object, field, before, after, at]) => ({ object: object!, col: headers.indexOf(field!), before: before ?? '', after: after ?? '', at: at! })) } : {}),
     ...(audiences.length ? { audiences } : {}), ...(risks.length ? { risks } : {}), ...(isEmptyManagement(mgmt) ? {} : { mgmt }),
     ...(agile ? { agile } : {}), ...(plan ? { plan } : {}),
     blocks: body('Themenblöcke').map(([bid, bname, parent]) => ({ id: bid!, name: bname!, ...(parent ? { parent } : {}) })),
@@ -306,7 +308,7 @@ function fromPlain(sheets: Sheets): { name: string; data: ProjectData; history: 
   const data = validate({
     version: 1, headers, id, label: nameCol >= 0 && nameCol !== id ? nameCol : id, steps: [...steps.values()], rows, ...(layout ? { layout } : {}), defs, ...(help ? { help } : {}), ...(entry ? { entry } : {}), ...(excelColumns ? { excelColumns } : {}),
     ...(issued.length ? { issued } : {}),
-    ...(rel.links.length || rel.blocks.length || rel.agile || rel.plan || rel.audiences || rel.risks || rel.mgmt || rel.tracking ? { rel } : {}),
+    ...(rel.links.length || rel.blocks.length || rel.agile || rel.plan || rel.audiences || rel.risks || rel.mgmt || rel.tracking || rel.statusLog ? { rel } : {}),
   });
   return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data, history: historyFromRows(body('Historie')) };
 }

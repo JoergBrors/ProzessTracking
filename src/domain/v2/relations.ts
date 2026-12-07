@@ -23,7 +23,11 @@ export const defaultPlan = (start: string): PlanConfig => ({ start, durationCol:
 /** Scrum: time-boxed sprints; an object belongs to at most one sprint, objects without one form the backlog. */
 export interface Sprint { id: string; goal: string; start: string; end: string }
 /** Kanban: columns are the values of one status column; a column may have a WIP limit and may count as done. */
-export interface BoardColumn { name: string; wip?: number; done?: boolean }
+export const LANE_KINDS = ['wartend', 'aktiv', 'blockiert'] as const;
+/** `kind` says what the column means for the flow figures; `done` marks the finished columns. Without `kind` the first column waits, the others are active. */
+export interface BoardColumn { name: string; wip?: number; done?: boolean; kind?: (typeof LANE_KINDS)[number] }
+/** One recorded change of a board status; written by the repository, never shortened. */
+export interface StatusEvent { object: string; col: number; before: string; after: string; at: string }
 export interface Board { statusCol: number; columns: BoardColumn[] }
 export interface Agile { sprints: Sprint[]; sprintOf: Record<string, string>; board?: Board }
 export const emptyAgile = (): Agile => ({ sprints: [], sprintOf: {} });
@@ -51,6 +55,7 @@ export interface Relations {
   agile?: Agile;
   /** Actual dates, forecast inputs and project milestones. */
   tracking?: Tracking;
+  statusLog?: StatusEvent[];
   blocks: Block[];
   /** Object id to block id. An object is in at most one block. */
   blockOf: Record<string, string>;
@@ -114,6 +119,7 @@ export function validateRelations(input: unknown, objectIds: Iterable<string>, c
   if (r.agile !== undefined) validateAgile(r.agile, known, columns);
   if (r.audiences !== undefined || r.risks !== undefined) validateReporting(r, columns);
   if (r.mgmt !== undefined) validateManagement(r.mgmt, known, columns, new Set((r.agile?.sprints ?? []).map((s) => s.id)));
+  if (r.statusLog !== undefined && (!Array.isArray(r.statusLog) || r.statusLog.some((e) => !e || !Number.isInteger(e.col) || [e.object, e.before, e.after, e.at].some((x) => typeof x !== 'string')))) fail('Statusereignisse');
   if (r.tracking !== undefined) validateTracking(r.tracking, known, new Set(r.blocks.map((b) => b?.id)));
   const ids = new Set<string>();
   for (const b of r.blocks) {
@@ -128,6 +134,14 @@ export function validateRelations(input: unknown, objectIds: Iterable<string>, c
   for (const [obj, block] of Object.entries(r.blockOf)) {
     if (!known.has(obj)) fail(`Objekt ${obj} gibt es nicht`);
     if (!ids.has(block as string)) fail(`Objekt ${obj}: Themenblock ${block} gibt es nicht`);
+  }
+  for (const line of r.mgmt?.budget ?? []) {
+    if (line.block !== undefined && !ids.has(line.block)) fail(`Budgetposition ${line.id}: Themenblock ${line.block} gibt es nicht`);
+    if (line.block !== undefined && line.object !== undefined) {
+      let at: string | undefined = r.blockOf[line.object];
+      while (at && at !== line.block) at = r.blocks.find((b) => b.id === at)?.parent;
+      if (!at) fail(`Budgetposition ${line.id}: Objekt ${line.object} gehört nicht zum Themenblock ${line.block}`);
+    }
   }
   const seen = new Set<string>();
   const accepted: Link[] = [];
@@ -201,6 +215,7 @@ function validateAgile(a: Agile, objects: Set<string>, columns?: number): void {
     if (!c || typeof c.name !== 'string' || !c.name.trim() || c.name.length > 60) fail('Spaltenname');
     if (names.has(c.name)) fail(`Spalte „${c.name}“ kommt mehrfach vor`);
     names.add(c.name);
+    if (c.kind !== undefined && !LANE_KINDS.includes(c.kind)) fail(`Spalte „${c.name}“: Art unbekannt`);
     if (c.wip !== undefined && (!Number.isInteger(c.wip) || c.wip < 1 || c.wip > AGILE_LIMITS.wip)) fail(`Spalte „${c.name}“: WIP-Limit 1 bis ${AGILE_LIMITS.wip}`);
     if (c.done !== undefined && typeof c.done !== 'boolean') fail('Fertig-Markierung');
   }

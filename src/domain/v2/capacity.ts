@@ -4,7 +4,7 @@ import { remainingHours } from './management.js';
 import { forecastOf } from './tracking.js';
 
 export type Period = 'Tag' | 'Woche' | 'Monat';
-export interface Utilisation { resource: string; period: string; demand: number; capacity: number; over: boolean }
+export interface Utilisation { resource: string; period: string; demand: number; capacity: number; over: boolean; /** days of the period with more demand than the daily hours */ overDays: number }
 export interface Capacity { rows: Utilisation[]; problems: string[] }
 
 const DAY = 86400000;
@@ -27,13 +27,15 @@ export function capacityOf(data: ProjectData, period: Period): Capacity {
     const mine = (m?.assignments ?? []).filter((a) => a.resource === r.id && remainingHours(a) > 0);
     if (!mine.length) continue;
     if (r.perDay === undefined) { problems.push(`${r.name}: Stunden je Arbeitstag fehlen.`); continue; }
-    const days = r.days ? r.days.split(';').map(Number) : cfg.workdays;
+    // a resource works on its own weekdays, but never outside the project calendar
+    const days = r.days ? r.days.split(';').map(Number).filter((d) => cfg.workdays.includes(d)) : cfg.workdays;
     const absent = (m?.absences ?? []).filter((a) => a.resource === r.id);
     const free = (d: string) => days.includes(weekday(d)) && !holidays.has(d) && !absent.some((a) => d >= a.from && d <= a.to);
     const demand = new Map<string, number>();
     for (const a of mine) {
       const o = objects.get(a.object);
-      if (!o || o.state === 'abgeschlossen') continue;
+      if (!o) continue;
+      if (o.state === 'abgeschlossen') { problems.push(`${r.name}: ${a.object} ist abgeschlossen, es stehen aber noch ${remainingHours(a)} Reststunden an.`); continue; }
       const from = o.start > status ? o.start : status, open: string[] = [];
       for (let t = Date.parse(from + 'T00:00:00Z'), end = Date.parse(o.end + 'T00:00:00Z'); t <= end && open.length < 6000; t += DAY) {
         const d = new Date(t).toISOString().slice(0, 10);
@@ -50,11 +52,12 @@ export function capacityOf(data: ProjectData, period: Period): Capacity {
       const d = new Date(t).toISOString().slice(0, 10), p = periodOf(d, period);
       if (wanted.has(p) && free(d)) capacity.set(p, (capacity.get(p) ?? 0) + r.perDay);
     }
-    const total = new Map<string, number>();
+    const total = new Map<string, number>(), crowded = new Map<string, number>();
+    for (const [d, h] of demand) if (h > r.perDay + 0.005) crowded.set(periodOf(d, period), (crowded.get(periodOf(d, period)) ?? 0) + 1);
     for (const [d, h] of demand) total.set(periodOf(d, period), (total.get(periodOf(d, period)) ?? 0) + h);
     for (const p of [...total.keys()].sort()) {
       const h = Math.round(total.get(p)! * 100) / 100, c = capacity.get(p) ?? 0;
-      rows.push({ resource: r.name, period: p, demand: h, capacity: c, over: h > c + 0.005 });
+      rows.push({ resource: r.name, period: p, demand: h, capacity: c, over: h > c + 0.005 || crowded.has(p), overDays: crowded.get(p) ?? 0 });
     }
   }
   return { rows, problems };

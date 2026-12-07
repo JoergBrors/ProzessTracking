@@ -140,6 +140,21 @@ export function readData(db: DatabaseSync, uuid: string): ProjectData {
   return validate(data);
 }
 
+/** The stored events plus one for every board status that differs between the two states. */
+function withStatusLog(former: ProjectData, next: ProjectData, at: string): ProjectData {
+  const col = former.rel?.agile?.board?.statusCol ?? next.rel?.agile?.board?.statusCol;
+  const log = [...(former.rel?.statusLog ?? [])];
+  if (col !== undefined) {
+    const old = new Map(former.rows.map((r) => [r[former.id]!.trim(), r[col] ?? '']));
+    for (const r of next.rows) {
+      const object = r[next.id]!.trim(), before = old.get(object) ?? '', after = r[col] ?? '';
+      if (before !== after) log.push({ object, col, before, after, at });
+    }
+  }
+  if (!log.length) return next;
+  return { ...next, rel: { ...(next.rel ?? { v: 1, blocks: [], blockOf: {}, links: [] }), statusLog: log } };
+}
+
 export class Repository {
   readonly db: DatabaseSync;
 
@@ -195,7 +210,9 @@ export class Repository {
       const old = readInfo(this.db, uuid);
       if (expectedRevision !== undefined && old.revision !== expectedRevision) throw Error('Das Projekt wurde inzwischen geändert. Bitte Ansicht neu laden.');
       const info = { ...old, name: cleanName(name), revision: old.revision + 1, updatedAt: new Date().toISOString() };
-      const valid = validate(data);
+      // status events are recorded here, whatever changed the value; a normal write can neither drop nor rewrite them
+      const former = expectedRevision === undefined ? undefined : readData(this.db, uuid);
+      const valid = validate(former ? withStatusLog(former, data, info.updatedAt) : data);
       const keep = keepIdentities(this.db, uuid, valid);
       this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
       insertProject(this.db, info, valid, keep);
@@ -232,6 +249,12 @@ export class Repository {
 
   setCell(uuid: string, row: number, col: number, value: string) {
     transaction(this.db, () => {
+      const stored = this.meta('rel:' + uuid);
+      const rel = stored ? JSON.parse(stored) as NonNullable<ProjectData['rel']> : undefined;
+      if (rel?.agile?.board?.statusCol === col) {
+        const data = readData(this.db, uuid), old = data.rows[row]?.[col] ?? '';
+        if (old !== value) this.setMeta('rel:' + uuid, JSON.stringify({ ...rel, statusLog: [...(rel.statusLog ?? []), { object: data.rows[row]![data.id]!.trim(), col, before: old, after: value, at: new Date().toISOString() }] }));
+      }
       const result = this.db.prepare(`UPDATE cell SET value = ? WHERE object_uuid = (SELECT uuid FROM object WHERE project_uuid = ? AND position = ?)
         AND field_uuid = (SELECT uuid FROM field WHERE project_uuid = ? AND position = ?)`).run(value, uuid, row, uuid, col);
       if (result.changes !== 1) throw Error('Objekt oder Feld nicht gefunden.');

@@ -53,7 +53,9 @@ export function overlapping(data: ProjectData, objects: string[], fields: string
     .filter((x) => x.objects.length && x.fields.length);
 }
 
-export const isOverdue = (i: Issued, today: string): boolean => !!i.due && i.due < today && derive(i) !== 'Abgeschlossen' && derive(i) !== 'Vollständig zurück' && derive(i) !== 'Widerrufen' && i.state !== 'failed';
+/** Overdue until the delegation is closed or revoked, or everything has come back and is complete. `complete` = finished objects. */
+export const isOverdue = (i: Issued, today: string, complete: number): boolean => !!i.due && i.due < today && i.status !== 'closed' && i.status !== 'revoked' && i.state !== 'failed'
+  && !(derive(i) === 'Vollständig zurück' && complete >= i.objects.length);
 
 export function derive(i: Issued): DerivedStatus {
   if (i.status === 'revoked') return 'Widerrufen';
@@ -85,6 +87,6 @@ function completed(data: ProjectData, objects: string[]): number {
 }
 
 export function overview(data: ProjectData, today: string): DelegationRow[] {
-  return (data.issued ?? []).map((i) => ({ id: i.id, at: i.at, recipient: i.recipient ?? '', description: i.description ?? '', due: i.due ?? '', status: derive(i), overdue: isOverdue(i, today), ...progress(i), profile: i.profile ?? '', complete: completed(data, i.objects), returns: history(i) }))
+  return (data.issued ?? []).map((i) => ({ id: i.id, at: i.at, recipient: i.recipient ?? '', description: i.description ?? '', due: i.due ?? '', status: derive(i), overdue: isOverdue(i, today, completed(data, i.objects)), ...progress(i), profile: i.profile ?? '', complete: completed(data, i.objects), returns: history(i) }))
     .sort((a, b) => b.at.localeCompare(a.at));
 }

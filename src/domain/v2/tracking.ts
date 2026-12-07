@@ -17,6 +17,8 @@ export interface Milestone {
   steps: string[];
   /** free-text approval criterion; it needs the explicit confirmation `approved` */
   criteria?: string; approved?: boolean;
+  /** former baselines, oldest first; written by the app when the baseline is changed */
+  revisions?: { baseline: string; replaced: string }[];
 }
 export interface Tracking {
   statusDate: string;
@@ -61,6 +63,9 @@ export function validateTracking(input: unknown, objects: Set<string>, blocks: S
     date(m.due, `Meilenstein ${m.id}`);
     if (m.baseline !== undefined) date(m.baseline, `Meilenstein ${m.id}`);
     if (m.actual !== undefined) date(m.actual, `Meilenstein ${m.id}`);
+    if (m.actual !== undefined && m.actual > t.statusDate) fail(`Meilenstein ${m.id}: Ist-Datum liegt nach dem Stichtag`);
+    if (m.approved !== undefined && typeof m.approved !== 'boolean') fail(`Meilenstein ${m.id}: Bestätigung muss ja oder nein sein`);
+    if (m.revisions !== undefined && (!Array.isArray(m.revisions) || m.revisions.some((r) => !r || typeof r.baseline !== 'string' || typeof r.replaced !== 'string'))) fail(`Meilenstein ${m.id}: Baseline-Verlauf`);
     if (![m.objects, m.blocks, m.steps].every((l) => Array.isArray(l) && l.every((x) => typeof x === 'string'))) fail(`Meilenstein ${m.id}: Format`);
     for (const o of m.objects) if (!objects.has(o)) fail(`Meilenstein ${m.id}: Objekt ${o} gibt es nicht`);
     for (const b of m.blocks) if (!blocks.has(b)) fail(`Meilenstein ${m.id}: Themenblock ${b} gibt es nicht`);
@@ -93,7 +98,7 @@ export function forecastOf(data: ProjectData): ForecastPlan | null {
   const entries = t?.entries ?? {}, status = t?.statusDate ?? cfg.start;
   const first = Object.values(entries).reduce((m, a) => (a.start && a.start < m ? a.start : m), cfg.start);
   const dates = workingDates(first, { workdays: cfg.workdays, holidays: cfg.holidays });
-  const before = (d: string) => through(dates, d) - (dates.includes(d) ? 1 : 0);
+  const before = (d: string) => { const n = through(dates, d); return dates[n - 1] === d ? n - 1 : n; };
   const links = (data.rel?.links ?? []);
   const incoming = new Map<string, typeof links>(), outgoing = new Map<string, typeof links>();
   for (const l of links) { (incoming.get(l.to) ?? incoming.set(l.to, []).get(l.to)!).push(l); (outgoing.get(l.from) ?? outgoing.set(l.from, []).get(l.from)!).push(l); }
@@ -103,6 +108,10 @@ export function forecastOf(data: ProjectData): ForecastPlan | null {
   const es = new Map<string, number>(), ee = new Map<string, number>(), notes = new Map<string, string[]>();
   const planDays = (id: string) => byId.get(id)!.endIndex - byId.get(id)!.startIndex;
   const statusIndex = t ? before(status) : 0;
+  // the date column: earliest start of a task, fixed date of a milestone - it holds with and without predecessors
+  const rowOf = new Map(data.rows.map((r) => [r[data.id]!.trim(), r]));
+  const dated = (id: string) => { const v = cfg.dateCol === null ? '' : (rowOf.get(id)?.[cfg.dateCol] ?? '').trim(); return validDate(v) ? v : ''; };
+  const targetOf = (id: string) => entries[id]?.target ?? (planDays(id) === 0 ? dated(id) : '');
   for (const p of plan.rows) {
     const a = entries[p.id] ?? {}, days = planDays(p.id), note: string[] = [];
     notes.set(p.id, note);
@@ -116,12 +125,13 @@ export function forecastOf(data: ProjectData): ForecastPlan | null {
     let s: number, e: number;
     if (a.start) {
       s = before(a.start);
-      if (s < minStart) note.push('Begonnen, bevor die Abhängigkeiten es erlauben.');
+      if (s < minStart) note.push('Begonnen, bevor die Abhängigkeit es erlaubt.');
       e = a.end ? Math.max(s, through(dates, a.end)) : Math.max(s, statusIndex, minEnd - (a.remaining ?? days)) + (a.remaining ?? days);
+      if (a.end && through(dates, a.end) < minEnd) note.push('Abgeschlossen, bevor die Abhängigkeit es erlaubt.');
       if (!a.end && a.remaining === undefined) note.push('Keine Restdauer erfasst; es gilt die geplante Dauer ab Stichtag.');
     } else {
       // not started: not before the status date, not before the planned earliest date
-      const own = p.startIndex > 0 && !(incoming.get(p.id)?.length) ? before(p.start) : before(cfg.start);
+      const own = dated(p.id) ? before(dated(p.id)) : before(cfg.start);
       s = Math.max(own, statusIndex, minStart, minEnd - days);
       e = s + days;
     }
@@ -131,11 +141,13 @@ export function forecastOf(data: ProjectData): ForecastPlan | null {
   if (end >= dates.length) return { rows: [], projectEnd: '', problems: [...plan.problems, 'Die Prognose reicht über den Planungszeitraum hinaus.'] };
   const lf = new Map<string, number>();
   for (const p of [...plan.rows].reverse()) {
-    const len = ee.get(p.id)! - es.get(p.id)!, target = entries[p.id]?.target;
+    const len = ee.get(p.id)! - es.get(p.id)!, target = targetOf(p.id);
     let f = target ? Math.min(end, through(dates, target)) : end;
     for (const l of outgoing.get(p.id) ?? []) {
       const jf = lf.get(l.to);
-      if (jf === undefined || entries[l.to]?.start) continue;
+      // a started successor no longer limits through its start, but still through its open end
+      const to = entries[l.to];
+      if (jf === undefined || to?.end || (to?.start && (l.type === 'EA' || l.type === 'AA'))) continue;
       const js = jf - (ee.get(l.to)! - es.get(l.to)!);
       f = Math.min(f, l.type === 'EA' ? js - l.lag : l.type === 'AA' ? js - l.lag + len : l.type === 'EE' ? jf - l.lag : jf - l.lag + len);
     }
@@ -148,7 +160,7 @@ export function forecastOf(data: ProjectData): ForecastPlan | null {
     const start = a.start ?? dateAt(s), finish = a.end ?? dateAt(e > s ? e - 1 : s);
     const original = t?.original[p.id], base = baseline[p.id];
     const reference = base?.[1] ?? original?.[1] ?? p.end;
-    const target = a.target ?? '';
+    const target = targetOf(p.id);
     if (target && finish > target) note.push(`Fester Zieltermin ${target} wird verfehlt.`);
     let free = end - e;
     for (const l of outgoing.get(p.id) ?? []) {
@@ -174,6 +186,21 @@ export function captureOriginal(data: ProjectData, t: Tracking): Tracking {
   const original = { ...t.original };
   for (const r of planOf(data)?.rows ?? []) original[r.id] ??= [r.start, r.end];
   return { ...t, original };
+}
+
+/** The original plan is never rewritten; a changed milestone baseline keeps the former one. */
+export function keepBaselines(before: Tracking, next: Tracking, today: string): Tracking {
+  const former = new Map(before.milestones.map((m) => [m.id, m]));
+  return {
+    ...next,
+    original: { ...next.original, ...before.original },
+    milestones: next.milestones.map((m) => {
+      const old = former.get(m.id);
+      if (!old) return m;
+      const revisions = [...(old.revisions ?? []), ...(old.baseline && old.baseline !== m.baseline ? [{ baseline: old.baseline, replaced: today }] : [])];
+      return revisions.length ? { ...m, revisions } : m;
+    }),
+  };
 }
 
 export type MilestoneState = 'erreicht' | 'Ist gemeldet, Kriterien offen' | 'bereit zur Abnahme' | 'überfällig' | 'gefährdet' | 'offen';
@@ -215,7 +242,7 @@ export function milestonesOf(data: ProjectData): MilestoneResult[] {
 // ---------- master workbook ----------
 export const TRACK_SHEETS: Record<string, string[]> = {
   'Terminverfolgung': ['Objekt-ID', 'Ist-Start', 'Ist-Ende', 'Restdauer', 'Zieltermin', 'Ursprung Start', 'Ursprung Ende'],
-  'Projekt-Meilensteine': ['Meilenstein-ID', 'Name', 'Verantwortlich', 'Fällig', 'Baseline', 'Ist', 'Objekte', 'Themenblöcke', 'Prozessschritte', 'Abnahmekriterium', 'Bestätigt', 'Status (berechnet)', 'Prognose (berechnet)'],
+  'Projekt-Meilensteine': ['Meilenstein-ID', 'Name', 'Verantwortlich', 'Fällig', 'Baseline', 'Ist', 'Objekte', 'Themenblöcke', 'Prozessschritte', 'Abnahmekriterium', 'Bestätigt', 'Status (berechnet)', 'Prognose (berechnet)', 'Baseline-Verlauf'],
   'Terminstand': ['Einstellung', 'Wert'],
 };
 const join = (l: string[]) => l.join('; ');
@@ -229,7 +256,7 @@ export function trackingSheets(data: ProjectData): Record<string, string[][]> {
   return {
     'Terminstand': [TRACK_SHEETS['Terminstand']!, ['Stichtag', t.statusDate]],
     'Terminverfolgung': [TRACK_SHEETS['Terminverfolgung']!, ...ids.map((o) => { const a = t.entries[o] ?? {}; return [o, a.start ?? '', a.end ?? '', a.remaining === undefined ? '' : String(a.remaining), a.target ?? '', t.original[o]?.[0] ?? '', t.original[o]?.[1] ?? '']; })],
-    'Projekt-Meilensteine': [TRACK_SHEETS['Projekt-Meilensteine']!, ...results.map(({ milestone: m, state, forecast }) => [m.id, m.name, m.owner, m.due, m.baseline ?? '', m.actual ?? '', join(m.objects), join(m.blocks), join(m.steps), m.criteria ?? '', m.approved ? 'ja' : 'nein', state, forecast])],
+    'Projekt-Meilensteine': [TRACK_SHEETS['Projekt-Meilensteine']!, ...results.map(({ milestone: m, state, forecast }) => [m.id, m.name, m.owner, m.due, m.baseline ?? '', m.actual ?? '', join(m.objects), join(m.blocks), join(m.steps), m.criteria ?? '', m.approved ? 'ja' : 'nein', state, forecast, (m.revisions ?? []).map((r) => `${r.baseline}@${r.replaced}`).join('; ')])],
   };
 }
 /** The calculated columns are ignored; they are derived again from the inputs. */
@@ -242,7 +269,8 @@ export function trackingFromSheets(body: (sheet: string) => string[][]): Trackin
     if (Object.keys(a).length) t.entries[o!] = a;
     if (os && oe) t.original[o!] = [os, oe];
   }
-  t.milestones = body('Projekt-Meilensteine').map(([id, name, owner, due, baseline, actual, objects, blocks, steps, criteria, approved]) => ({
+  t.milestones = body('Projekt-Meilensteine').map(([id, name, owner, due, baseline, actual, objects, blocks, steps, criteria, approved, , , history]) => ({
+    ...(split(history).length ? { revisions: split(history).map((x) => ({ baseline: x.split('@')[0]!, replaced: x.split('@')[1] ?? '' })) } : {}),
     id: id!, name: name!, owner: owner ?? '', due: due!, ...(baseline ? { baseline } : {}), ...(actual ? { actual } : {}),
     objects: split(objects), blocks: split(blocks), steps: split(steps), ...(criteria ? { criteria } : {}), ...(approved === 'ja' ? { approved: true } : {}),
   }));

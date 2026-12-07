@@ -45,6 +45,8 @@ export function validate(input: unknown): ProjectData {
     throw Error('Ungültige Spaltenzuordnung.');
   }
   const map = new Map(s.steps.map((t) => [t.col, t]));
+  const stepNames = new Set(s.steps.map((t) => s.headers[t.col]));
+  for (const m of s.rel?.tracking?.milestones ?? []) for (const name of m.steps) if (!stepNames.has(name)) throw Error(`Meilenstein ${m.id}: „${name}“ ist kein Prozessschritt.`);
   for (const t of s.steps) {
     if (!KINDS.includes(kindOf(t))) throw Error('Ungültiger Eingabetyp');
     if (t.gates !== undefined && !Array.isArray(t.gates)) throw Error('Ungültige Wertregeln');

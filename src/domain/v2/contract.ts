@@ -15,7 +15,7 @@ export const FORMAT_VERSION = 2;
 import { MGMT_SHEETS, MGMT_TAIL, managementProblems } from './management.js';
 import { TRACK_SHEETS } from './tracking.js';
 export const TAIL: Record<string, string[]> = { 'Adressaten': ['ID'], 'Historie': ['Zeitpunkt', 'Feld', 'Vorher', 'Nachher'], 'Listen': ['Art'], 'Delegation-Baseline': ['Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben', 'Zwischenstände', 'Vergleichsstand'] };
-Object.assign(TAIL, MGMT_TAIL);
+Object.assign(TAIL, MGMT_TAIL, { 'Kanban': ['Art'], 'Projekt-Meilensteine': ['Baseline-Verlauf'] });
 export const SHEETS: Record<string, { required: boolean; columns: string[] }> = {
   'Delegationshistorie': { required: false, columns: ['Delegations-ID', 'Rückgabe', 'Zeitpunkt', 'Datei geändert', 'Prüfsumme', 'Objekt-ID', 'Feld', 'Vorher', 'Nachher', 'Ergebnis', 'Grund'] },
   'Delegation-Daten': { required: false, columns: ['Delegations-ID', 'Spalte', 'Teil', 'Inhalt'] },
@@ -48,8 +48,9 @@ export const SHEETS: Record<string, { required: boolean; columns: string[] }> = 
   'Adressaten': { required: false, columns: ['Profil', 'Ansichten', 'Scope'] },
   'Risiken': { required: false, columns: ['ID', 'Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme', 'Verantwortlicher'] },
 };
+SHEETS['Statusereignisse'] = { required: false, columns: ['Objekt-ID', 'Statusfeld', 'Vorher', 'Nachher', 'Zeitpunkt'] };
 SHEETS[TEXT_SHEET] = { required: false, columns: ['ID', 'Teil', 'Inhalt'] };
-for (const [n, columns] of Object.entries({ ...MGMT_SHEETS, ...TRACK_SHEETS })) SHEETS[n] = { required: false, columns };
+for (const [n, columns] of Object.entries({ ...MGMT_SHEETS, ...TRACK_SHEETS })) SHEETS[n] = { required: false, columns: n === 'Projekt-Meilensteine' ? columns.slice(0, -1) : columns };
 export const FIELD_TYPES = ['Auto-ID', 'Text', 'Langtext', 'Zahl', 'Währung', 'Prozent', 'Datum', 'Ja/Nein', 'Einzelauswahl', 'Mehrfachauswahl', 'Status', 'Referenz', 'Formel', 'URL', 'E-Mail'];
 export const LIST_TYPES = ['Einzelauswahl', 'Status', 'Referenz'];
 export const RULE_TYPES = ['Pflicht', 'Voraussetzung', 'Eindeutigkeit', 'Abhängige Auswahl'];

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { flowOf } from '../../dist/domain/v2/flow.js';
 import { overlapping } from '../../dist/domain/v2/delegations.js';
 
-const data = { headers: ['ID', 'Status'], rel: { agile: { board: { statusCol: 1, columns: [{ name: 'Offen' }, { name: 'Arbeit' }, { name: 'Blockiert' }, { name: 'Fertig', done: true }] } } } };
+const data = { headers: ['ID', 'Status'], rel: { agile: { board: { statusCol: 1, columns: [{ name: 'Offen' }, { name: 'Arbeit' }, { name: 'Blockiert', kind: 'blockiert' }, { name: 'Fertig', done: true }] } } } };
 const move = (object, before, after, day) => ({ revision: 1, event: 'Wert geändert', field: 'Status', object, before, after, at: `2026-03-${day}T00:00:00.000Z` });
 
 test('flow figures come from recorded status changes only', () => {

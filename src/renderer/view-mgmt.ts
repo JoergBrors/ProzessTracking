@@ -180,7 +180,7 @@ function capacitySection(root: HTMLElement) {
   const draw = () => {
     const c = capacityOf(data, period.value as Period);
     body.replaceChildren(...(c.problems.length ? [h('ul', { className: 'errors' }, ...c.problems.slice(0, 20).map((p) => h('li', {}, p)))] : []),
-      c.rows.length ? table(['Ressource', 'Zeitraum', 'Bedarf (Std.)', 'Kapazität (Std.)', 'Überlast'], c.rows.slice(0, 500).map((r) => [r.resource, r.period, String(r.demand), String(r.capacity), r.over ? 'ja' : 'nein']), 'Auslastung über die Zeit, Tabelle') : h('p', { className: 'muted' }, 'Kein offener Bedarf berechnet.'));
+      c.rows.length ? table(['Ressource', 'Zeitraum', 'Bedarf (Std.)', 'Kapazität (Std.)', 'Überlast', 'Überlastete Tage'], c.rows.slice(0, 500).map((r) => [r.resource, r.period, String(r.demand), String(r.capacity), r.over ? 'ja' : 'nein', String(r.overDays)]), 'Auslastung über die Zeit, Tabelle') : h('p', { className: 'muted' }, 'Kein offener Bedarf berechnet.'));
   };
   draw();
   root.append(h('section', { id: 'capacity', 'aria-label': 'Auslastung über die Zeit' }, h('h3', {}, 'Auslastung über die Zeit'), field('Zeitraum', period), body));
@@ -216,12 +216,13 @@ export function resourcesView(root: HTMLElement) {
     { key: 'kind', label: 'Kostenart', type: 'select', options: [['', '–'], ...COST_KINDS.map((k): [string, string] => [k, k])] }, { key: 'object', label: 'Objekt', type: 'select', options: [['', '–'], ...objects.slice(0, 2000)] },
     { key: 'block', label: 'Themenblock', type: 'select', options: [['', '–'], ...(data.rel?.blocks ?? []).map((x): [string, string] => [x.id, x.name])] }],
     () => ({ id: nextId('B', (m?.budget ?? []).map((b) => b.id)), name: '', planned: 0, actual: 0 }), (rows) => saveMgmt({ budget: rows.filter((r) => r.name.trim()).map((r) => optional(r, ['baseline', 'committed', 'remaining'], ['kind', 'object', 'block'])) })));
-  const b = budgetOf(m);
+  const b = budgetOf(data);
   root.append(h('section', { id: 'budget-sum', 'aria-label': 'Budgetübersicht' }, h('h3', {}, 'Budgetübersicht'),
-    table(['Plan', 'Ist', 'Abweichung (Plan − Ist)', 'Ressourcenkosten', 'Prognose (Ist + Ressourcenkosten)'], [[money(b.planned), money(b.actual), money(b.variance) + (b.variance < 0 ? ' – Überschreitung' : ''), money(b.resourceCost), money(b.forecast)]], 'Budgetübersicht, Tabelle')));
-
+    table(['Planbudget', 'Sachkosten Ist', 'Personalkosten Plan', 'Personalkosten Ist', 'Obligo', 'Restkosten', 'Erwartete Gesamtkosten', 'Abweichung (Plan − erwartet)'],
+      [[...[b.planned, b.actual, b.staffPlan, b.staffActual, b.committed, b.remaining, b.expected].map(money), money(b.variance) + (b.variance < 0 ? ' – Überschreitung' : '')]], 'Budgetübersicht, Tabelle')));
   root.append(h('section', { id: 'costs', 'aria-label': 'Kosten je Ebene' }, h('h3', {}, 'Kosten je Ebene'),
-    table(['Ebene', 'Plan', 'Baseline', 'Ist', 'Obligo', 'Rest', 'Ressourcen', 'Material', 'Extern', 'Erwartete Gesamtkosten', 'Abweichung'], costsOf(data).slice(0, 500).map((c) => [c.scope, ...[c.planned, c.baseline, c.actual, c.committed, c.remaining, c.resources, c.material, c.external, c.expected, c.variance].map(money)]), 'Kosten je Ebene, Tabelle')));
+    table(['Ebene', 'Planbudget', 'Baseline', 'Sachkosten Ist', 'Obligo', 'Restkosten', 'Personal Plan', 'Personal Ist', 'Material', 'Extern', 'Erwartete Gesamtkosten', 'Abweichung'],
+      costsOf(data).slice(0, 500).map((c) => [c.scope, ...[c.planned, c.baseline, c.actual, c.committed, c.remaining, c.staffPlan, c.staffActual, c.material, c.external, c.expected, c.variance].map(money)]), 'Kosten je Ebene, Tabelle')));
 
   const risks = data.rel?.risks ?? [];
   const grid = riskMatrix(risks), labels = ['Hoch', 'Mittel', 'Niedrig'], cols = ['Niedrig', 'Mittel', 'Hoch'];

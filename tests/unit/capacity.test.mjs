@@ -16,14 +16,14 @@ const data = () => validate({ version: 1, headers: ['ID', 'Dauer', 'Abnahme'], i
 } });
 
 test('remaining effort is spread over the available forecast days; absences reduce capacity', () => {
-  assert.deepEqual(capacityOf(data(), 'Woche').rows, [{ resource: 'Kim', period: '2026-W10', demand: 24, capacity: 16, over: true }]);
+  assert.deepEqual(capacityOf(data(), 'Woche').rows, [{ resource: 'Kim', period: '2026-W10', demand: 24, capacity: 16, over: true, overDays: 4 }]);
   assert.equal(capacityOf(data(), 'Tag').rows.length, 4);
   assert.equal(isoWeek('2027-01-01'), '2026-W53');
 });
 
 test('costs add up per project, block (with sub-blocks) and object', () => {
   const [project, bau] = costsOf(data());
-  assert.deepEqual([project.planned, project.actual, project.committed, project.remaining, project.resources, project.expected, project.variance], [1100, 450, 200, 500, 1500, 2650, -1550]);
+  assert.deepEqual([project.planned, project.actual, project.committed, project.remaining, project.staffActual + project.staffRemaining, project.expected, project.variance], [1100, 450, 200, 1700, 1500, 2650, -1550]);
   assert.deepEqual([bau.scope, bau.planned, bau.baseline, bau.material, bau.expected], ['Themenblock Bau', 1000, 900, 1000, 2500]);
 });
 

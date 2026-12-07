@@ -22,11 +22,12 @@ test('Auswahl nach Themenblock, Sprint und Objektliste (UND-verknüpft)', () => 
 test('Status, Überfälligkeit und Rückgabe-Sperre', () => {
   const base = { id: 'i', at: '2026-01-01T00:00:00Z', revision: 1, objects: ['A', 'B'], columns: [], values: [], state: 'issued', status: 'open', due: '2026-02-01' };
   assert.equal(derive(base), 'Offen');
-  assert.ok(isOverdue(base, '2026-02-02'));
-  assert.ok(!isOverdue(base, '2026-02-01'));
+  assert.ok(isOverdue(base, '2026-02-02', 0));
+  assert.ok(!isOverdue(base, '2026-02-01', 0));
   assert.equal(derive({ ...base, returned: ['A'] }), 'Teilweise zurück');
   assert.equal(derive({ ...base, returned: ['A', 'B'] }), 'Vollständig zurück');
-  assert.ok(!isOverdue({ ...base, returned: ['A', 'B'] }, '2027-01-01'));
+  assert.ok(isOverdue({ ...base, returned: ['A', 'B'] }, '2027-01-01', 1), 'returned but not finished stays overdue');
+  assert.ok(!isOverdue({ ...base, returned: ['A', 'B'] }, '2027-01-01', 2));
   assert.equal(derive({ ...base, status: 'closed' }), 'Abgeschlossen');
   assert.equal(derive({ ...base, status: 'revoked' }), 'Widerrufen');
   assert.equal(derive({ ...base, state: 'failed' }), 'Fehlgeschlagen');

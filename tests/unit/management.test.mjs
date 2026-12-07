@@ -35,8 +35,8 @@ test('Prüfung der Verwaltungsdaten', () => {
 test('Auslastung, Budget, Risikomatrix, Burndown, Baseline-Vergleich, Punkte', () => {
   const l = loads(MGMT);
   assert.equal(l[0].hours, 30); assert.equal(l[0].over, false); assert.equal(l[1].over, true); assert.equal(l[0].cost, 2400);
-  const b = budgetOf(MGMT);
-  assert.deepEqual(b, { planned: 1000, actual: 400.5, variance: 599.5, resourceCost: 3600, forecast: 4000.5 });
+  const b = budgetOf({ rel: { mgmt: MGMT, blocks: [], blockOf: {} } });
+  assert.deepEqual([b.planned, b.actual, b.staffPlan, b.expected, b.variance], [1000, 400.5, 3600, 4600, -3600]); // one cost model (review CR-09)
   const grid = riskMatrix([{ id: 'R1', probability: 'Hoch', impact: 'Hoch' }, { id: 'R2', probability: 'Niedrig', impact: 'Mittel' }]);
   assert.deepEqual(grid[0][2], ['R1']); assert.deepEqual(grid[1][0], ['R2']);
   const bd = burndown(10, 4, '2026-03-01', '2026-03-05', '2026-03-03');
