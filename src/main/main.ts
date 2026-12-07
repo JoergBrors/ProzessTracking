@@ -142,6 +142,8 @@ function registerIpc(service: ReturnType<typeof startService>) {
     },
     clearMasterRoot: () => service('setMasterRoot', null),
     exportMasterNow: (uuid?: string) => service('exportMasterNow', uuid),
+    previewMasterMerge: (uuid: string, sheets: unknown) => service('previewMasterMerge', uuid, sheets),
+    applyMasterMerge: (uuid: string, sheets: unknown, accept: string[]) => service('applyMasterMerge', uuid, sheets, accept),
     addBackupRoot: async () => {
       const path = await pickFolder('addRoot', 'Vorhandenen Sicherungsordner hinzufügen');
       if (path) await service('addBackupRoot', path);

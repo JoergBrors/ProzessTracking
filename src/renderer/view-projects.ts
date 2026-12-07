@@ -1,6 +1,6 @@
 import { openProject, pt, reload, run, state, status } from './context.js';
 import { viewIndex } from '../domain/views.js';
-import { atField, button, field, h } from './dom.js';
+import { atField, button, field, h, table } from './dom.js';
 import { startTour, tip } from './help.js';
 import { TOUR_PROJECT } from './help-content.js';
 import { importPanel } from './view-import.js';
@@ -19,6 +19,42 @@ function masterPanel(root: HTMLElement, name: () => string, done: (uuid: string)
     return skipped;
   }, '✓ Mastervorlage importiert').then((skipped) => { if (skipped?.length) status(`✓ Mastervorlage importiert – nicht übernommen (Geltungsbereich unbekannt): ${skipped.join(', ')}`); });
   root.replaceChildren(h('section', {}, h('h2', {}, 'Mastervorlage importieren'), field('Mastervorlage (.xlsx)', file), button('Import abbrechen', () => root.replaceChildren())));
+  file.focus();
+}
+
+/** Merge of a master workbook edited outside the app into the open project: preview first, nothing is written before the explicit confirmation. */
+export function mergePanel(root: HTMLElement, uuid: string) {
+  const file = h('input', { type: 'file', accept: '.xlsx' });
+  const body = h('div');
+  file.onchange = () => run(async () => {
+    body.replaceChildren();
+    const book = await openWorkbook(file.files![0]!, { typed: true });
+    const sheets: Record<string, string[][]> = {};
+    book.sheets.forEach((sheet, i) => { sheets[sheet] = book.read(i).records.map((r) => Array.from(r.values, (v) => String(v ?? ''))); });
+    const plan = await pt['previewMasterMerge']!(uuid, sheets);
+    const changes: any[] = plan.changes;
+    const notes = plan.notes.length ? h('ul', {}, ...plan.notes.map((n: string) => h('li', {}, n))) : null;
+    if (!changes.length) { body.replaceChildren(h('p', { role: 'status' }, 'Die Datei enthält keine Änderungen gegenüber dem letzten Export.'), ...(notes ? [notes] : [])); return; }
+    const boxes = changes.map((c) => h('input', { type: 'checkbox', checked: c.state === 'apply', disabled: c.state === 'rejected', 'aria-label': c.objectId + ' ' + c.column + ' übernehmen' }));
+    const count = (s: string) => changes.filter((c) => c.state === s).length;
+    const label: Record<string, string> = { apply: 'übernehmbar', conflict: 'Konflikt', rejected: 'abgewiesen' };
+    body.replaceChildren(
+      h('p', { role: 'status' }, `${count('apply')} übernehmbar, ${count('conflict')} Konflikte, ${count('rejected')} abgewiesen. Konflikte sind nicht angehakt.`),
+      ...(notes ? [notes] : []),
+      table(['Übernehmen', 'Objekt', 'Feld', 'Jetzt im Projekt', 'Aus der Datei', 'Prüfung'], changes.map((c, i) => [boxes[i], c.objectId, c.column, c.before || '–', c.after || '–', label[c.state] + (c.reason ? ': ' + c.reason : '')]), 'Änderungen aus der Master-Datei'),
+      button('Angehakte Änderungen übernehmen …', () => run(async () => {
+        const accept = changes.filter((_, i) => boxes[i].checked).map((c) => c.key);
+        if (!accept.length) throw Error('Keine Änderung angehakt.');
+        if (!confirm(accept.length + ' Änderung(en) übernehmen? Der jetzige Stand wird vorher gesichert.')) return;
+        const result = await pt['applyMasterMerge']!(uuid, sheets, accept);
+        root.replaceChildren();
+        await reload();
+        status('✓ ' + result.applied + ' Änderung(en) übernommen');
+        if (result.rejected.length) throw Error('Nicht übernommen: ' + result.rejected.map((c: any) => c.objectId + ' ' + c.column + ' (' + c.reason + ')').join(', '));
+      }), { className: 'primary' }));
+  });
+  root.replaceChildren(h('section', { 'aria-label': 'Externe Änderungen prüfen' }, h('h2', {}, 'Externe Änderungen aus Master-Excel prüfen'),
+    field('Master-Datei (.xlsx)', file), body, button('Schließen', () => root.replaceChildren())));
   file.focus();
 }
 
@@ -69,14 +105,17 @@ export async function projectsView(root: HTMLElement) {
       const newName = h('input', { type: 'text', value: p.name, maxLength: 120, 'aria-label': 'Neuer Name für ' + p.name });
       const act = (action: () => Promise<unknown>, done: string) => run(async () => { await action(); await reload(); }, done);
       const renameIt = () => atField(newName, async () => { await pt['rename']!(p.uuid, newName.value); await reload(); });
+      const mergeArea = h('div');
       return h('section', { 'data-project': p.name }, h('h3', {}, p.name + (p.archivedAt ? ' (archiviert)' : '')),
         h('p', {}, `${p.objects} Objekte · ${p.progress} % Fortschritt · ${p.openSteps} offene, ${p.blockedSteps} blockierte, ${p.overdue} überfällige Schritte`),
         h('p', { className: 'muted' }, 'Letzte Sicherung: ' + date(p.lastBackupAt) + (p.backupRevision === p.revision ? '' : ' · Änderungen noch nicht gesichert') + (p.mirrorState ? ' · ' + p.mirrorState : '')),
         p.backupError ? h('p', { className: 'error' }, p.backupError) : null,
         p.master?.enabled ? h('p', { className: p.master.error ? 'error' : 'muted', role: p.master.error ? 'alert' : 'status' }, 'Master-Excel: ' + p.master.text + (p.master.lastOkAt ? ' · zuletzt ' + date(p.master.lastOkAt) : '') + (p.master.file ? ' · ' + p.master.file : ''),
           ' ', button('Excel jetzt aktualisieren', () => act(() => pt['exportMasterNow']!(p.uuid), '✓ Master-Excel geschrieben'), { 'aria-label': 'Master-Excel jetzt aktualisieren: ' + p.name })) : null,
+        mergeArea,
         h('div', { className: 'toolbar' },
           button('Öffnen', () => switchTo(p.uuid), { className: 'primary', 'aria-label': p.name + ' öffnen' }),
+          state.open?.uuid === p.uuid ? button('Externe Änderungen aus Master-Excel prüfen …', () => mergePanel(mergeArea, p.uuid), { 'aria-label': 'Externe Änderungen prüfen: ' + p.name }) : null,
           newName, button('Umbenennen', renameIt),
           p.demo && p.name !== TOUR_PROJECT ? button('Demo zurücksetzen …', () => {
             if (!confirm(`„${p.name}“ auf den Ausgangszustand zurücksetzen? Der jetzige Stand wird vorher gesichert.`)) return;

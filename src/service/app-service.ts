@@ -15,12 +15,13 @@ import { delegationWorkbook, type Mode, type Reserved } from './delegate.js';
 import { format as formatNumber, reserve as reserveNumbers } from '../domain/v2/numbering.js';
 import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
 import { masterFileName, publishMaster } from './master-export.js';
+import { planMerge, type MergeBase } from '../domain/v2/merge.js';
 import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
 import { PORTFOLIO_HEAD, portfolioCells, portfolioRow, reportOf } from '../domain/v2/reporting.js';
 import { moveProblem } from '../domain/v2/agile.js';
 import { validateRelations } from '../domain/v2/relations.js';
-import { checkMaster, type Sheets } from '../domain/v2/contract.js';
+import { checkMaster, FORMAT_VERSION, type Sheets } from '../domain/v2/contract.js';
 import { masterSheets, projectFromMaster, workColumnTypes } from '../domain/v2/master.js';
 import { excelRows, workbook, xlsx } from './xlsx.js';
 import { Repository } from './repository.js';
@@ -491,7 +492,10 @@ export class AppService {
     if (problems.length) throw Error(`Die Mastervorlage verletzt den Vertrag (${problems.length} Fehler): ` + problems.slice(0, 5).map((f) => `${f.sheet}: ${f.message}`).join('; '));
     const made = projectFromMaster(sheets as Sheets);
     const given = typeof name === 'string' && name.trim() ? name : made.name;
-    return this.created(this.repo.create(text(given), made.data).uuid);
+    const fresh = this.created(this.repo.create(text(given), made.data).uuid);
+    const origin = (sheets as Sheets)['Projekt']?.[1]?.[0];
+    if (origin) this.repo.setMeta('master_origin:' + fresh, origin);
+    return fresh;
   }
 
   // --- backups -------------------------------------------------------------
@@ -538,13 +542,14 @@ export class AppService {
       const info = this.repo.info(id), data = this.repo.data(id);
       try {
         const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision });
-        const problems = checkMaster(sheets).filter((f) => f.severity === 'error');
+        const problems = checkMaster(sheets).filter((f) => f.severity === 'error' && f.code !== 'counter-behind');
         if (problems.length) throw Error('Die Daten verletzen den Excel-Vertrag: ' + problems.slice(0, 2).map((f) => f.message).join('; '));
         const file = workbook(Object.entries(sheets).map(([name, rows]) => ({ name, rows, ...(name === 'Arbeitspakete' ? { types: workColumnTypes(data) } : {}) })));
         const name = masterFileName(info.name, info.uuid);
         await publishMaster(file, root, name, { delayMs: this.masterRetryMs, ...(this.masterFault ? { fault: this.masterFault } : {}) });
         const former = this.repo.meta('master_file:' + id);
         if (former && former !== name) rmSync(join(root, former), { force: true }); // the project was renamed: one file per project
+        this.storeBase(id, info.revision, data);
         this.repo.setMeta('master_file:' + id, name);
         this.repo.setMeta('master_rev:' + id, String(info.revision));
         this.repo.setMeta('master_at:' + id, new Date().toISOString());
@@ -556,6 +561,67 @@ export class AppService {
     });
     this.masterQueue = run.catch(() => {});
     return run;
+  }
+
+  /** The values as written to the file: the common ancestor for a later merge of external edits. Too large to keep reasonably: none (the merge then refuses). */
+  private storeBase(uuid: string, revision: number, data: ProjectData) {
+    const json = JSON.stringify({ revision, headers: data.headers, rows: data.rows } satisfies MergeBase);
+    this.repo.setMeta('master_base:' + uuid, json.length <= 4_000_000 ? json : '');
+  }
+
+  private checkSheets(sheets: unknown): Sheets {
+    const ok = sheets && typeof sheets === 'object' && !Array.isArray(sheets) && Object.keys(sheets).length <= 40
+      && Object.values(sheets).every((rows) => Array.isArray(rows) && rows.length <= 20001 && rows.every((r) => Array.isArray(r) && r.length <= 250 && r.every((c) => typeof c === 'string' && c.length <= 32000)));
+    if (!ok) throw Error('Ungültige Mastervorlage.');
+    return sheets as Sheets;
+  }
+
+  /** Reads the file's work package rows in the project's column order and checks identity, version and structure. Nothing is changed. */
+  private mergeInput(uuid: string, input: unknown) {
+    const sheets = this.checkSheets(input), data = this.repo.data(uuid);
+    const problems = checkMaster(sheets).filter((f) => f.severity === 'error' && f.code !== 'counter-behind');
+    if (problems.length) throw Error(`Die Datei verletzt den Excel-Vertrag (${problems.length} Fehler): ` + problems.slice(0, 5).map((f) => `${f.sheet}: ${f.message}`).join('; '));
+    const origin = sheets['Projekt']?.[1]?.[0] ?? '';
+    if (origin !== uuid && this.repo.meta('master_origin:' + uuid) !== origin) throw Error('Diese Master-Datei gehört zu einem anderen Projekt.');
+    if (Number(sheets['Projekt']?.[1]?.[4]) > FORMAT_VERSION) throw Error('Die Datei hat eine neuere Formatversion als diese Anwendung.');
+    const raw = this.repo.meta('master_base:' + uuid);
+    if (!raw) throw Error('Für dieses Projekt gibt es keinen gespeicherten Ausgangsstand. Bitte zuerst den automatischen Master-Export einrichten und die Datei von dort bearbeiten.');
+    const base = JSON.parse(raw) as MergeBase;
+    const head = (sheets['Arbeitspakete']?.[0] ?? []).map((x) => x.trim());
+    if (JSON.stringify(head) !== JSON.stringify(data.headers)) throw Error('Die Spalten der Datei weichen vom Projekt ab. Strukturänderungen werden nicht per Merge übernommen; importieren Sie die Datei als neues Projekt.');
+    const rows = (sheets['Arbeitspakete'] ?? []).slice(1).filter((r) => r.some((c) => c.trim() !== '')).map((r) => data.headers.map((_, c) => {
+      const t = data.defs?.fields.find((f) => f.col === c)?.type;
+      const v = r[c] ?? '';
+      if (t && /^-?\d+(\.\d+)?$/.test(v.trim()) && ['Zahl', 'Währung', 'Prozent'].includes(t)) return t === 'Währung' ? Number(v).toFixed(2) : v.trim();
+      return v;
+    }));
+    // configuration sheets that differ are reported, not merged
+    const now = masterSheets(data, { id: uuid, name: this.repo.info(uuid).name, revision: this.repo.info(uuid).revision });
+    const notes = Object.keys({ ...now, ...sheets }).filter((n) => !['Projekt', 'Arbeitspakete', 'Delegation-Baseline'].includes(n) && JSON.stringify(now[n] ?? null) !== JSON.stringify(sheets[n] ?? null))
+      .map((n) => `Blatt „${n}“ weicht vom Projekt ab; Konfigurationsänderungen werden nicht per Merge übernommen.`);
+    return { data, base, rows, notes };
+  }
+
+  /** What an externally edited master workbook would change. Nothing is written. */
+  previewMasterMerge(uuid: unknown, sheets: unknown) {
+    const id = text(uuid, 36), { data, base, rows, notes } = this.mergeInput(id, sheets);
+    const plan = planMerge(data, base, rows, null);
+    return { changes: plan.changes, notes: [...notes, ...plan.notes], baseRevision: base.revision, revision: this.repo.info(id).revision };
+  }
+
+  /** Applies the chosen changes after a backup. The same revision check as every other write; the master file is updated afterwards. */
+  async applyMasterMerge(uuid: unknown, sheets: unknown, accept: unknown) {
+    const id = text(uuid, 36);
+    if (!Array.isArray(accept) || accept.some((k) => typeof k !== 'string')) throw Error('Ungültige Eingabe.');
+    const input = this.mergeInput(id, sheets);
+    await this.backup(id);
+    const info = this.repo.info(id), data = this.repo.data(id);
+    const plan = planMerge(data, input.base, input.rows, accept as string[]);
+    if (plan.applied) {
+      this.repo.replace(id, info.name, { ...data, rows: plan.rows, ...(plan.defs ? { defs: plan.defs } : {}) }, info.revision);
+      this.changed(id);
+    }
+    return { applied: plan.applied, rejected: plan.changes.filter((c) => (accept as string[]).includes(c.key) && c.state === 'rejected') };
   }
 
   /** Chooses (or switches off) the folder. The live database must never be inside it. */
@@ -826,7 +892,7 @@ export class AppService {
       if (format === 'ptdb') writePtdb(tmp, info, data);
       else if (format === 'master') {
         const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision });
-        const problems = checkMaster(sheets).filter((f) => f.severity === 'error');
+        const problems = checkMaster(sheets).filter((f) => f.severity === 'error' && f.code !== 'counter-behind');
         if (problems.length) throw Error('Die Daten verletzen den Excel-Vertrag: ' + problems.slice(0, 3).map((f) => f.message).join('; '));
         writeFileSync(tmp, workbook(Object.entries(sheets).map(([name, rows]) => ({ name, rows, ...(name === 'Arbeitspakete' ? { types: workColumnTypes(data) } : {}) }))));
       } else writeFileSync(tmp, xlsx(excelRows(data)));
