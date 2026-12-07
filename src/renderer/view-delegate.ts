@@ -1,8 +1,11 @@
 // Choose which fields a delegate sees and fills in, then save the workbook.
+import { overlapping } from '../domain/v2/delegations.js';
 import { META_SHEET, parseReturned } from '../domain/delegation.js';
+import { viewIndex } from '../domain/views.js';
 import { fieldGuide } from '../domain/guide.js';
-import { pt, reload, run, state, status } from './context.js';
+import { showError, pt, reload, run, state, status } from './context.js';
 import { button, field, h, select, table } from './dom.js';
+import { saveMgmt } from './view-mgmt.js';
 import { editExplanations } from './view-template.js';
 import { openWorkbook } from './xlsx-read.js';
 
@@ -15,18 +18,48 @@ export function delegationPanel(root: HTMLElement, rows: number[]) {
       : select([['write', 'Ausfüllen'], ['read', 'Nur lesen'], ['omit', 'Nicht mitgeben']], isStep ? 'write' : 'read');
     return { mode, control: field(name + ' (' + fieldGuide(data, col).type + ')', mode) };
   });
+  const counterId = data.defs?.fields.find((f) => f.col === data.id)?.counter;
+  const reserveCount = h('input', { type: 'number', min: '0', max: '500', value: '0' });
+  const reserveName = h('input', { type: 'text', maxLength: 80, value: '' });
+  const reserve = counterId ? h('div', { className: 'grid' },
+    field('Neue Objekte: Nummern reservieren (Anzahl, 0 = keine)', reserveCount), field('Name der Delegation (für die Reservierung)', reserveName)) : null;
+  const mgmt = data.rel?.mgmt;
+  const recipient = h('input', { type: 'text', maxLength: 200 }), description = h('input', { type: 'text', maxLength: 500 }), due = h('input', { type: 'date' });
+  recipient.setAttribute('list', 'team-names');
+  const teams = h('datalist', { id: 'team-names' }, ...(mgmt?.teams ?? []).map((t) => h('option', { value: t.name })));
+  const profile = select([['', '– kein Profil –'], ...(mgmt?.profiles ?? []).map((x): [string, string] => [x.id, x.name])], '', { 'aria-label': 'Delegationsprofil anwenden' });
+  profile.onchange = () => {
+    const chosen = mgmt?.profiles?.find((x) => x.id === profile.value);
+    if (!chosen) return;
+    data.headers.forEach((name, col) => { const mode = chosen.modes[name]; if (mode && col !== data.id) choices[col]!.mode.value = mode; });
+  };
+  const meta = h('div', { className: 'grid' }, teams, field('Profil', profile), field('Empfänger', recipient), field('Auftrag (Kurzbeschreibung)', description), field('Rückgabe bis', due));
   root.replaceChildren(h('section', { 'aria-label': 'Delegation' },
     h('h2', { id: 'delegation-title', tabIndex: -1 }, rows.length + ' Objekt(e) delegieren'),
     h('p', {}, 'Es entsteht eine Excel-Datei mit Deckblatt (Erklärungen und Beispiel) und dem Blatt „Erfassung“. Nur Felder mit „Ausfüllen“ sind darin beschreibbar. Der Blattschutz verhindert Versehen, er ist kein Zugriffsschutz.'),
     h('p', {}, `Deckblatt: ${data.help?.fields.length ?? 0} von ${data.headers.length} Feldern haben einen eigenen Erklärtext${data.help?.intro ? ', eine Projektbeschreibung ist vorhanden' : ''}. `,
       button('Erklärungen für das Deckblatt bearbeiten …', editExplanations)),
+    meta,
     h('div', { className: 'grid' }, ...choices.map((c) => c.control)),
+    ...(reserve ? [reserve] : []),
     h('div', { className: 'toolbar' },
       button('Excel zum Delegieren speichern …', () => run(async () => {
         if (!confirm('Die Datei enthält die ausgewählten Daten unverschlüsselt und kann personenbezogene Angaben enthalten. Speichern?')) return;
-        if (!(await pt['exportDelegation']!(open.uuid, rows, choices.map((c) => c.mode.value)))) throw Error('Export abgebrochen.');
+        const clash = overlapping(data, rows.map((r) => data.rows[r]![data.id]!.trim()), data.headers.filter((_, c) => c !== data.id && choices[c]!.mode.value === 'write'));
+        if (clash.length && !confirm('Diese Schreibbereiche sind bereits delegiert:\n' + clash.slice(0, 5).map((x) => `${x.recipient || x.id}: ${x.objects.slice(0, 5).join(', ')} – ${x.fields.join(', ')}`).join('\n')
+          + '\nAbweichende Rückgaben erscheinen beim Einlesen als Konflikt. Trotzdem delegieren?')) return;
+        if (!(await pt['exportDelegation']!(open.uuid, rows, choices.map((c) => c.mode.value), Number(reserveCount.value) > 0 ? { count: Number(reserveCount.value), delegation: reserveName.value } : undefined, { recipient: recipient.value, description: description.value, due: due.value }))) throw Error('Export abgebrochen.');
+        if (Number(reserveCount.value) > 0) await reload();
         status('✓ Delegationsdatei gespeichert');
+        if (state.view === viewIndex('delegations')) await reload();
       }), { className: 'primary' }),
+      button('Feldauswahl als Profil speichern …', () => run(async () => {
+        const name = prompt('Name des Profils?')?.trim();
+        if (!name) return;
+        const modes = Object.fromEntries(data.headers.map((n, col) => [n, choices[col]!.mode.value]));
+        const used = (mgmt?.profiles ?? []).map((x) => x.id); let n = 1; while (used.includes('P' + n)) n++;
+        await saveMgmt({ profiles: [...(mgmt?.profiles ?? []), { id: 'P' + n, name, modes: modes as Record<string, 'omit' | 'read' | 'write'> }] });
+      }, '✓ Profil gespeichert')),
       button('Abbrechen', () => root.replaceChildren()))));
   document.getElementById('delegation-title')!.focus();
 }
@@ -44,7 +77,7 @@ export function returnPanel(root: HTMLElement) {
       if (index < 0) throw Error('Das ist keine Delegationsdatei von ProzessTracking.');
       return book.read(index).records;
     };
-    const returned = parseReturned(sheet('Erfassung'), sheet(META_SHEET));
+    const returned = { ...parseReturned(sheet('Erfassung'), sheet(META_SHEET)), modified: new Date(file.files![0]!.lastModified).toISOString() };
     const changes = await pt['previewDelegation']!(open.uuid, returned);
     const boxes = changes.map((c: any) => h('input', { type: 'checkbox', checked: c.state === 'apply', disabled: c.state === 'rejected', 'aria-label': c.objectId + ' ' + c.column + ' übernehmen' }));
     const count = (s: string) => changes.filter((c: any) => c.state === s).length;
@@ -65,7 +98,7 @@ export function returnPanel(root: HTMLElement) {
         root.replaceChildren();
         await reload();
         status('✓ ' + result.applied + ' Änderung(en) übernommen');
-        if (result.rejected.length) throw Error('Nicht übernommen: ' + result.rejected.map((c: any) => c.objectId + ' ' + c.column + ' (' + c.reason + ')').join(', '));
+        if (result.rejected.length) showError(Error('Nicht übernommen: ' + result.rejected.map((c: any) => c.objectId + ' ' + c.column + ' (' + c.reason + ')').join(', ')));
       }), { className: 'primary' }));
   });
   root.replaceChildren(h('section', { 'aria-label': 'Delegation zurücklesen' },

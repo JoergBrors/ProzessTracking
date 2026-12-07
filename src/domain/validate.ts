@@ -1,4 +1,6 @@
 import { KINDS, OPS, type ProjectData } from './model.js';
+import { validateDefinitions } from './v2/definitions.js';
+import { validateRelations } from './v2/relations.js';
 import { kindOf } from './values.js';
 
 /** Port of the PoC validate(), with additional type checks because input files are untrusted. */
@@ -24,11 +26,27 @@ export function validate(input: unknown): ProjectData {
   if (s.help !== undefined && (!s.help || typeof s.help.intro !== 'string' || s.help.intro.length > 8000 || !Array.isArray(s.help.fields)
     || s.help.fields.some((f) => !f || !valid(f.col) || typeof f.text !== 'string' || f.text.length > 4000 || typeof f.values !== 'string' || f.values.length > 4000)
     || new Set(s.help.fields.map((f) => f.col)).size !== s.help.fields.length)) throw Error('Ungültige Erklärungen (höchstens 4000 Zeichen je Feld).');
+  if (s.issued !== undefined && (!Array.isArray(s.issued) || s.issued.length > 500 || s.issued.some((i) => !i || typeof i.id !== 'string' || i.id.length > 64 || typeof i.at !== 'string' || (i.project !== undefined && typeof i.project !== 'string') || !Number.isInteger(i.revision)
+    || !Array.isArray(i.objects) || !Array.isArray(i.columns) || !Array.isArray(i.values) || i.values.length !== i.objects.length || i.objects.some((o) => typeof o !== 'string')
+    || i.columns.some((c) => typeof c !== 'string') || i.values.some((v) => !Array.isArray(v) || v.length !== i.columns.length || v.some((x) => typeof x !== 'string'))
+    || (i.state !== undefined && !['prepared', 'issued', 'failed'].includes(i.state))
+    || (i.status !== undefined && !['open', 'closed', 'revoked'].includes(i.status))
+    || [i.recipient, i.description, i.due, i.profile].some((x) => x !== undefined && (typeof x !== 'string' || x.length > 500))
+    || (i.due !== undefined && i.due !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(i.due))
+    || (i.interims !== undefined && (!Array.isArray(i.interims) || i.interims.length > 100 || i.interims.some((z) => !z || typeof z.at !== 'string' || [z.applied, z.open].some((l) => !Array.isArray(l) || l.length > 200 || l.some((x) => typeof x !== 'string' || x.length > 500)))))
+    || (i.base !== undefined && (!Array.isArray(i.base) || i.base.length !== i.objects.length || i.base.some((v) => !Array.isArray(v) || v.length !== i.columns.length || v.some((x) => typeof x !== 'string'))))
+    || (i.returns !== undefined && (!Array.isArray(i.returns) || i.returns.some((z) => !z || !Number.isInteger(z.no) || typeof z.at !== 'string' || typeof z.hash !== 'string' || !Array.isArray(z.lines)
+      || z.lines.some((l) => !l || [l.object, l.field, l.before, l.after, l.result, l.reason].some((x) => typeof x !== 'string')))))
+    || (i.returned !== undefined && (!Array.isArray(i.returned) || i.returned.length > 100000 || i.returned.some((o) => typeof o !== 'string'))) || (i.reservation !== undefined && (typeof i.reservation?.delegation !== 'string' || typeof i.reservation.counter !== 'string'))))) throw Error('Ungültige Delegationsstände.');
+  if (s.defs !== undefined) validateDefinitions(s.defs, s.headers);
+  if (s.rel !== undefined) validateRelations(s.rel, s.rows.map((r) => String(r?.[s.id] ?? '').trim()), s.headers.length);
   if (!valid(s.id) || !valid(s.label) || !s.steps.length || new Set(s.steps.map((t) => t?.col)).size !== s.steps.length
     || s.steps.some((t) => !t || !valid(t.col) || t.col === s.id || t.col === s.label || typeof t.required !== 'boolean' || !Array.isArray(t.deps))) {
     throw Error('Ungültige Spaltenzuordnung.');
   }
   const map = new Map(s.steps.map((t) => [t.col, t]));
+  const stepNames = new Set(s.steps.map((t) => s.headers[t.col]));
+  for (const m of s.rel?.tracking?.milestones ?? []) for (const name of m.steps) if (!stepNames.has(name)) throw Error(`Meilenstein ${m.id}: „${name}“ ist kein Prozessschritt.`);
   for (const t of s.steps) {
     if (!KINDS.includes(kindOf(t))) throw Error('Ungültiger Eingabetyp');
     if (t.gates !== undefined && !Array.isArray(t.gates)) throw Error('Ungültige Wertregeln');

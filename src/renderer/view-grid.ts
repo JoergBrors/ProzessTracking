@@ -6,19 +6,45 @@ import { stepState } from '../domain/graph.js';
 import { canonical, dateKey, kindOf, numberValue } from '../domain/values.js';
 import { pt, showError, state, status, type Open } from './context.js';
 import { button, field, h, select } from './dom.js';
+import { columnKind, fieldDef } from '../domain/v2/kinds.js';
 
-/** The editor for one value: a list for status and yes/no, a date or number field, otherwise text. */
-export function makeEditor(data: ProjectData, row: string[], col: number): HTMLInputElement | HTMLSelectElement {
-  const step = data.steps.find((t) => t.col === col), kind = step ? kindOf(step) : 'text', value = row[col] ?? '';
-  if (step && kind === 'status') {
+/** V2: a list field is chosen from its active entries (restricted by the field it depends on); null for every other field. */
+export function listEditor(data: ProjectData, row: string[], col: number): HTMLSelectElement | null {
+  const defs = data.defs, def = defs?.fields.find((f) => f.col === col);
+  if (!defs || !def?.list || def.type === 'Mehrfachauswahl') return null;
+  const parent = def.parent === undefined ? undefined : defs.entries.find((e) => e.list === defs.fields.find((f) => f.col === def.parent)?.list && e.display === row[def.parent!]);
+  const value = row[col] ?? '';
+  const shown = defs.entries.filter((e) => e.list === def.list && e.active && (def.parent === undefined || !parent || e.parent === parent.id)).map((e) => e.display);
+  return select([...new Set(['', ...shown, ...(value ? [value] : [])])].map((v) => [v, v || '– auswählen –']), value);
+}
+
+/** What was entered. A number box gives "1.234" for 1,234; a typed number field reads German notation, so hand over the comma. */
+export const entered = (control: { value: string; dataset: DOMStringMap }) => (control.dataset['decimal'] ? control.value.replace('.', ',') : control.value);
+
+export type Editor = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+/** The editor for one value, chosen by the kind of the column. A value that a date or number box cannot show stays visible as text. */
+export function makeEditor(data: ProjectData, row: string[], col: number, multiline = false): Editor {
+  const kind = columnKind(data, col), def = fieldDef(data, col), value = row[col] ?? '';
+  if (kind === 'status') {
     const input = select([...new Set([...STATUS, value])].map((v) => [v, v]), value);
     for (const o of input.options) o.disabled = o.value !== value && !canChange(data, row, col, o.value);
     return input;
   }
-  if (step && (kind === 'yesno' || kind === 'approval')) return select([...new Set(['', 'Ja', 'Nein', value])].map((v) => [v, v || '– auswählen –']), value);
-  const input = h('input', { type: step && (kind === 'date' || kind === 'number') ? kind : 'text' });
-  if (kind === 'number') { input.step = 'any'; input.value = Number.isFinite(numberValue(value)) ? String(numberValue(value)) : ''; }
-  else input.value = step && kind === 'date' ? dateKey(value) || '' : value;
+  if (kind === 'yesno' || kind === 'approval') return select([...new Set(['', 'Ja', 'Nein', value])].map((v) => [v, v || '– auswählen –']), value);
+  const listed = listEditor(data, row, col);
+  if (listed) return listed;
+  const computed = def?.type === 'Formel' || def?.type === 'Auto-ID';
+  if (def?.type === 'Langtext' || value.includes('\n')) {
+    // a single line box would drop the line breaks
+    if (multiline) { const area = h('textarea', { rows: 4, readOnly: computed }); area.value = value; return area; }
+    if (value.includes('\n')) { const shown = h('input', { type: 'text', readOnly: true, title: 'Mehrzeiliger Text: im Formular bearbeiten' }); shown.value = value.replace(/\n/g, ' ⏎ '); return shown; }
+  }
+  const shown = kind === 'date' ? dateKey(value) : kind === 'number' ? (Number.isFinite(numberValue(value)) ? String(numberValue(value)) : null) : value;
+  const typed = (kind === 'date' || kind === 'number') && (shown !== null || !value.trim());
+  const input = h('input', { type: typed ? kind : 'text', readOnly: computed });
+  if (typed && kind === 'number') { input.step = 'any'; if (def) input.dataset['decimal'] = '1'; }
+  input.value = typed ? shown ?? '' : value;
   return input;
 }
 
@@ -30,6 +56,8 @@ export async function saveCell(open: Open, row: number, col: number, raw: string
     const result = await pt['setValue']!(open.uuid, row, col, next);
     open.revision = result.revision;
     data.rows[row]![col] = next;
+    // V2: the service may normalize the value and recompute formula fields of the object.
+    if (result.row) result.row.forEach((v: string, i: number) => { data.rows[row]![i] = v; });
     return { ok: true };
   } catch (e) {
     return { ok: false, message: (e as Error).message };
@@ -52,7 +80,7 @@ export function gridCell(open: Open, row: number, col: number, saved: () => void
   input.onchange = async () => {
     status('Speichern …');
     showError(null);
-    const result = await saveCell(open, row, col, input.value);
+    const result = await saveCell(open, row, col, entered(input));
     if (result.ok) {
       status('✓ Gespeichert (Revision ' + open.revision + ')');
       saved();
@@ -132,7 +160,7 @@ export function bulkPanel(root: HTMLElement, rows: number[], saved: () => void) 
   const fields = data.headers.map((name, col) => [col, name] as [number, string]).filter(([col]) => col !== data.id);
   const which = select(fields, data.steps[0]?.col ?? fields[0]![0], { 'aria-label': 'Feld für alle ausgewählten Objekte' });
   const editorBox = h('span');
-  const editor = (): HTMLInputElement | HTMLSelectElement => {
+  const editor = (): Editor => {
     const col = Number(which.value), blank = data.rows[0]!.map(() => '');
     // Status choices are not limited by one object's rules here: each object is checked when it is set.
     const control = makeEditor({ ...data, steps: data.steps.map((t) => ({ ...t, deps: [], gates: [] })) }, blank, col);
@@ -148,7 +176,7 @@ export function bulkPanel(root: HTMLElement, rows: number[], saved: () => void) 
     h('p', { className: 'muted' }, 'Jedes Objekt wird einzeln gegen die Regeln geprüft. Was nicht zulässig ist, bleibt unverändert und wird genannt.'),
     h('div', { className: 'toolbar' }, field('Feld', which), field('Neuer Wert', editorBox),
       button('Für alle setzen', async () => {
-        const col = Number(which.value), value = control.value;
+        const col = Number(which.value), value = entered(control);
         if (!confirm(`„${data.headers[col]}“ bei ${rows.length} Objekt(en) auf „${value || 'leer'}“ setzen?`)) return;
         status('Setzen …');
         showError(null);

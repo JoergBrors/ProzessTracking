@@ -8,7 +8,8 @@ body{margin:0;background:var(--bg);color:var(--text);font:0.95rem/1.45 system-ui
 nav{background:var(--nav);color:var(--on-nav);padding:1rem .6rem}
 .brand{font-weight:700;margin:0 .5rem 1rem}
 nav ul{list-style:none;margin:0;padding:0;display:grid;gap:.2rem}
-nav button{width:100%;text-align:left;background:transparent;color:var(--on-nav);border-color:transparent}
+nav .nav-group{margin-top:.4rem}nav .nav-title{display:block;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;padding:.2rem .5rem}nav button{width:100%;text-align:left;background:transparent;color:var(--on-nav);border-color:transparent}
+@media(min-width:761px){#shell>nav{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto}}
 nav button[aria-current=page]{background:var(--surface);color:var(--text)}
 #content{padding:1rem 1.2rem;min-width:0}
 header{display:flex;gap:1rem;align-items:baseline;flex-wrap:wrap}
@@ -106,3 +107,7 @@ button[aria-pressed=true][data-mode]{background:var(--accent);color:var(--on-acc
 /* Store build: warning without a backup outside the package */
 .notice{border:2px solid var(--warn);background:var(--warn-bg);border-radius:.5rem;padding:.6rem 1rem;margin:0 0 1rem}.notice p{margin:.3rem 0 .6rem}
 @media(forced-colors:active){.notice{border:3px solid Highlight}}
+#mode{margin:0 0 .6rem;padding:0 0 .6rem;border-bottom:1px solid var(--line)}.mode-switch{width:100%;text-align:left}.mode-switch[aria-checked=true]{font-weight:700}.mode-hint{font-size:.75rem;margin:.25rem 0 0;color:var(--on-nav)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.8rem;align-items:start}.tiles>section{margin:0;overflow-wrap:anywhere}
+[aria-label="Ansicht der Projekte"] button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:700}
+#health{margin:.2rem 0;min-height:1.45em;font-size:.85rem}

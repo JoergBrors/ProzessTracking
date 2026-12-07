@@ -32,7 +32,7 @@ export async function backupsView(root: HTMLElement) {
   if (open) {
     root.append(h('section', {}, h('h2', {}, 'Projekt sichern und teilen: ' + open.name), h('div', { className: 'toolbar' },
       button('Jetzt sichern', () => run(async () => { await pt['backupNow']!(open.uuid); await state.render(); }, '✓ Sicherung erstellt'), { className: 'primary' }),
-      button('Teilen als .ptdb …', () => exportAs('ptdb')), tip('ptdb'), button('Excel exportieren …', () => exportAs('xlsx')))));
+      button('Teilen als .ptdb …', () => exportAs('ptdb')), tip('ptdb'), button('Excel exportieren …', () => exportAs('xlsx')), button('Mastervorlage exportieren …', () => exportAs('master')))));
   }
 
   root.append(h('section', { id: 'roots' }, h('h2', {}, 'Sicherungsordner'),
@@ -85,6 +85,13 @@ export async function backupsView(root: HTMLElement) {
         await state.render();
         if (skipped.length) throw Error(skipped.join('\n'));
       }, '✓ Einstellungen übernommen'), { disabled: !f.valid }))]), 'Vollbackups') : h('p', {}, 'Noch kein Vollbackup.')));
+  if (open) {
+    const list: any[] = (await pt['history']!(open.uuid)).slice().reverse();
+    root.append(h('section', { id: 'history' }, h('h2', {}, 'Änderungshistorie ', tip('history')),
+      list.length ? table(['Revision', 'Zeitpunkt', 'Ereignis', 'Objekt', 'Feld', 'Vorher', 'Nachher'], list.slice(0, 100).map((e) => [String(e.revision), date(e.at), e.event, e.object, e.field, e.before || '–', e.after || '–']), 'Änderungshistorie')
+        : h('p', { className: 'muted' }, 'Noch keine Änderungen aufgezeichnet.'),
+      list.length > 100 ? h('p', { className: 'muted' }, `Angezeigt werden die letzten 100 von ${list.length} Einträgen; die ganze Historie steht im Blatt „Historie“ der Master-Excel-Datei.`) : ''));
+  }
 }
 
 export async function settingsView(root: HTMLElement) {
@@ -100,6 +107,11 @@ export async function settingsView(root: HTMLElement) {
     h('section', {}, h('h2', {}, 'Lokaler Sicherungsordner ', tip('backuproot')), h('p', {}, s.backupRoot),
       button('Ordner wählen …', () => act(() => pt['chooseBackupRoot']!())),
       h('p', { className: 'muted' }, 'Sicherungen entstehen nur bei laufender App: spätestens 60 Sekunden nach Änderungen, beim Projektwechsel, beim Beenden und als Tagesstand (heute und vier Tage davor). Frühere Ordner bleiben unter „Sicherungen“ sichtbar.')),
+    h('section', { id: 'master-export' }, h('h2', {}, 'Automatische Master-Excel-Datei ', tip('masterexcel')), h('p', {}, s.masterRoot ?? 'Nicht eingerichtet'),
+      h('div', { className: 'toolbar' }, button('Master-Ordner wählen …', () => act(() => pt['chooseMasterRoot']!())), button('Master-Export beenden', () => act(() => pt['clearMasterRoot']!()), { disabled: !s.masterRoot }),
+        button('Alle Master-Dateien jetzt aktualisieren', () => act(() => pt['exportMasterNow']!()), { disabled: !s.masterRoot })),
+      field('Excel-Version der erzeugten Dateien', select([['kompatibel', 'Alle Excel-Versionen (Regex nur als Hinweis)'], ['excel365', 'Microsoft 365 / Excel 2024 (Regex-Prüfung in der Zelle)']], s.excelProfile, { 'aria-label': 'Excel-Version der erzeugten Dateien', onchange: (e: Event) => void act(() => pt['setExcelProfile']!((e.target as HTMLSelectElement).value)) })),
+      h('p', { className: 'muted' }, 'Je Projekt entsteht eine vollständige Excel-Datei mit gleichbleibendem Namen, die ohne ProzessTracking lesbar und wiederherstellbar ist. Sie wird kurz nach bestätigten Änderungen geschrieben, vorher geprüft und erst dann an die Stelle der alten gesetzt. Ist die Datei in Excel geöffnet, wird mehrfach versucht; gelingt es nicht, steht beim Projekt „Excel-Stand nicht aktuell“. Der Ordner darf nicht das Datenverzeichnis der App sein. Ob ein Cloud-Dienst synchronisiert hat, kann die App nicht prüfen. Dateien sind unverschlüsselt.')),
     h('section', {}, h('h2', {}, 'Zusätzlicher Zielordner (z. B. OneDrive) ', tip('mirror')), h('p', {}, s.mirrorRoot ?? 'Nicht eingerichtet'),
       h('div', { className: 'toolbar' }, button('Ordner wählen …', () => act(() => pt['chooseMirrorRoot']!())), button('Nicht mehr verwenden', () => act(() => pt['clearMirrorRoot']!()), { disabled: !s.mirrorRoot })),
       h('p', { className: 'muted' }, 'Je Projekt gleichbleibende Dateinamen. Ob OneDrive synchronisiert hat, kann die App nicht prüfen. Dateien sind unverschlüsselt; die Versionsaufbewahrung bestimmt Ihre Organisation.')));

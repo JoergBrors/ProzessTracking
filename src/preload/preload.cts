@@ -2,10 +2,10 @@
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
 
 const names = [
-  'settings', 'setAppearance', 'overview', 'open', 'createDemo', 'createFromImport', 'importJson', 'rename', 'duplicate', 'archive', 'remove',
+  'settings', 'setAppearance', 'overview', 'health', 'open', 'createDemo', 'createFromImport', 'importJson', 'rename', 'duplicate', 'archive', 'remove',
   'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'backupNow', 'flush', 'restorePoints', 'previewBackup',
-  'previewFile', 'importPreviewed', 'replacePreviewed', 'restoreMissing', 'restoreSettings', 'exportProject', 'chooseBackupRoot', 'chooseMirrorRoot', 'clearMirrorRoot',
-  'createExample', 'resetExample', 'practiceWorkbook', 'savePracticeWorkbook', 'addBackupRoot', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'exportDelegation', 'previewDelegation', 'applyDelegation',
+  'chooseMasterRoot', 'clearMasterRoot', 'exportMasterNow', 'previewMasterMerge', 'setExcelProfile', 'catalog', 'saveDemoFiles', 'history', 'applyMasterMerge', 'previewFile', 'importPreviewed', 'replacePreviewed', 'restoreMissing', 'restoreSettings', 'exportProject', 'exportReport', 'exportPortfolio', 'chooseBackupRoot', 'chooseMirrorRoot', 'clearMirrorRoot',
+  'createExample', 'resetExample', 'practiceWorkbook', 'savePracticeWorkbook', 'addBackupRoot', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'createTemplate', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'moveCard', 'portfolio', 'importMaster', 'resolveMaster', 'closeReservation', 'exportDelegation', 'previewDelegation', 'applyDelegation',
 ] as const;
 
 contextBridge.exposeInMainWorld('pt', {

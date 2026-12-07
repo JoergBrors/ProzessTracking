@@ -1,3 +1,6 @@
+import type { Definitions } from './v2/definitions.js';
+import type { Relations } from './v2/relations.js';
+
 export type Kind = 'status' | 'text' | 'number' | 'date' | 'yesno' | 'approval';
 export type Op = 'filled' | 'equals' | 'done' | 'positive' | 'dateOrder';
 export interface Gate { source: number; op: Op; expected?: string; compare?: number | null; whenDate?: number | null; days?: number | null }
@@ -29,7 +32,41 @@ export interface ProjectData {
   layout?: LayoutItem[];
   help?: ProjectHelp;
   entry?: EntryLayout;
+  /** V2: field types, lists, formulas, number ranges (optional; projects without it behave as in v1). */
+  defs?: Definitions;
+  /** V2: hierarchy of topic blocks and dependencies between objects (optional). */
+  rel?: Relations;
+  /** V2: what each delegation workbook contained when it was handed out. The return is checked against this, never against the returned file. */
+  issued?: Issued[];
 }
+export interface Issued {
+  id: string; at: string; revision: number;
+  /** Id of the project that handed it out. After a restore from the master workbook the project has a new id; the file still carries the old one. */
+  project?: string;
+  /** Object ids and the names of the editable columns, with the values as handed out. */
+  objects: string[]; columns: string[]; values: string[][];
+  reservation?: { delegation: string; counter: string };
+  /** prepared: stored before the file was published (a crash may leave it so; the file might exist). issued: file published. failed: file was not published, numbers stay burnt. */
+  state?: 'prepared' | 'issued' | 'failed';
+  /** Phase L – management data of the delegation (all optional, older projects have none). */
+  recipient?: string; description?: string; due?: string; profile?: string;
+  /** Manual life-cycle: closed by hand or revoked; "partial" is derived from returns. */
+  status?: DelegationStatus;
+  /** Objects already returned (applied) at least once. */
+  returned?: string[];
+  /** Comparison state after read-backs; without it the handed-out `values` apply. `values` never changes. */
+  base?: string[][];
+  /** Every read-back, oldest first, never shortened. */
+  returns?: ReturnRound[];
+  /** Log of an earlier test build; converted into `returns` with the next read-back. */
+  interims?: Interim[];
+}
+export interface Interim { at: string; applied: string[]; open: string[] }
+export interface ReturnLine { object: string; field: string; before: string; after: string; result: 'übernommen' | 'nicht übernommen'; reason: string }
+/** `hash`: fingerprint of the returned values; `modified`: time stamp of the returned file. Both serve to recognise older returns. */
+export interface ReturnRound { no: number; at: string; hash: string; modified?: string; lines: ReturnLine[] }
+export type DelegationStatus = 'open' | 'closed' | 'revoked';
+export const DELEGATION_STATUS: DelegationStatus[] = ['open', 'closed', 'revoked'];
 export const STATUS = ['Offen', 'In Bearbeitung', 'Erledigt', 'Nicht erforderlich'];
 export const KINDS: Kind[] = ['status', 'text', 'number', 'date', 'yesno', 'approval'];
 export const OPS: Op[] = ['filled', 'equals', 'done', 'positive', 'dateOrder'];

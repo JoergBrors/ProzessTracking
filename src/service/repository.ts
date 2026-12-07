@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import type { Gate, ProjectData, Step } from '../domain/model.js';
+import type { Gate, Issued, ProjectData, Step } from '../domain/model.js';
 import { validate } from '../domain/validate.js';
+import type { StatusEvent } from '../domain/v2/relations.js';
 import { APPLICATION_ID, checkDatabase, createSchema, migrate, transaction } from './schema.js';
 
 export interface ProjectInfo {
@@ -22,7 +23,41 @@ export function cleanName(name: unknown): string {
 }
 
 /** Writes a complete project. Must run inside a transaction. */
-export function insertProject(db: DatabaseSync, info: ProjectInfo, input: ProjectData): void {
+/** Identities to keep when a project is rewritten: field uuids by new position, object uuids by new row position (undefined = new). */
+export interface Keep { fields: (string | undefined)[]; objects: (string | undefined)[] }
+
+/**
+ * Matches the rewritten project with the stored one so that uuids survive structural edits (ADR 0018).
+ * Same name (object id) first; otherwise only an unambiguous single rename at the same position keeps the uuid. Everything else is new.
+ */
+export function keepIdentities(db: DatabaseSync, uuid: string, next: ProjectData): Keep {
+  const match = <T extends { key: string; at: number; uuid: string }>(old: T[], keys: string[]) => {
+    const byKey = new Map(old.map((o) => [o.key, o]));
+    const out: (string | undefined)[] = keys.map((k) => byKey.get(k)?.uuid);
+    // A rename is only recognised when it is unambiguous: exactly one old key vanished and exactly one new key appeared, at the same position.
+    const vanished = old.filter((o) => !keys.includes(o.key)), fresh = keys.map((k, i) => ({ k, i })).filter(({ k }) => !byKey.has(k));
+    if (vanished.length === 1 && fresh.length === 1 && vanished[0]!.at === fresh[0]!.i) out[fresh[0]!.i] = vanished[0]!.uuid;
+    return out;
+  };
+  const fields = db.prepare('SELECT uuid, position AS at, name AS key FROM field WHERE project_uuid = ?').all(uuid) as { uuid: string; at: number; key: string }[];
+  const objects = db.prepare('SELECT uuid, position AS at, external_id AS key FROM object WHERE project_uuid = ?').all(uuid) as { uuid: string; at: number; key: string }[];
+  return { fields: match(fields, next.headers), objects: match(objects, next.rows.map((r) => r[next.id]!.trim())) };
+}
+
+/** Stores events; object and field uuid are looked up, so the rows of the project must already exist. */
+function addEvents(db: DatabaseSync, p: string, events: StatusEvent[]): void {
+  const put = db.prepare('INSERT INTO status_event VALUES (?,?,(SELECT uuid FROM object WHERE project_uuid = ? AND external_id = ?),(SELECT uuid FROM field WHERE project_uuid = ? AND position = ?),?,?,?,?,?,?,?)');
+  for (const e of events) put.run(p, e.id ?? randomUUID(), p, e.object, p, e.col, e.object, e.col, e.before, e.after, e.at, e.revision ?? null, e.source ?? 'Import');
+}
+/** The events of a project; a renamed object or a moved field is resolved through its uuid. */
+function readEvents(db: DatabaseSync, uuid: string): StatusEvent[] {
+  return db.prepare(`SELECT e.event_uuid AS id, COALESCE(o.external_id, e.object) AS object, COALESCE(f.position, e.col) AS col, e.before, e.after, e.at, e.revision, e.source
+    FROM status_event e LEFT JOIN object o ON o.uuid = e.object_uuid AND o.project_uuid = e.project_uuid LEFT JOIN field f ON f.uuid = e.field_uuid AND f.project_uuid = e.project_uuid
+    WHERE e.project_uuid = ? ORDER BY e.at, e.rowid`).all(uuid).map((r: any) => ({ id: r.id, object: String(r.object).trim(), col: r.col, before: r.before, after: r.after, at: r.at, ...(r.revision === null ? {} : { revision: r.revision }), source: r.source }));
+}
+
+/** `events`: false when the stored events are kept (a normal content change). */
+export function insertProject(db: DatabaseSync, info: ProjectInfo, input: ProjectData, keep?: Keep, events = true): void {
   const data = validate(input);
   const statements = new Map<string, ReturnType<DatabaseSync['prepare']>>();
   const run = (sql: string, ...args: SQLInputValue[]) => {
@@ -33,7 +68,7 @@ export function insertProject(db: DatabaseSync, info: ProjectInfo, input: Projec
   const p = info.uuid;
   run('INSERT INTO project VALUES (?,?,?,?,?,?,?,?,?,?,?)', p, info.name, info.archivedAt, info.revision, info.createdAt,
     info.updatedAt, info.originUuid, data.id, data.label, info.lastBackupAt, info.backupRevision);
-  const fields = data.headers.map(() => randomUUID());
+  const fields = data.headers.map((_, i) => keep?.fields[i] ?? randomUUID());
   data.headers.forEach((name, i) => {
     const excel = data.excelColumns?.[i];
     const at = data.layout?.findIndex((l) => l.col === i) ?? -1;
@@ -52,13 +87,24 @@ export function insertProject(db: DatabaseSync, info: ProjectInfo, input: Projec
   else run('DELETE FROM meta WHERE key = ?', 'help:' + p);
   if (data.entry) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'entry:' + p, JSON.stringify(data.entry));
   else run('DELETE FROM meta WHERE key = ?', 'entry:' + p);
+  if (data.defs) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'defs:' + p, JSON.stringify(data.defs));
+  else run('DELETE FROM meta WHERE key = ?', 'defs:' + p);
+  const { statusLog, ...rel } = data.rel ?? ({} as NonNullable<ProjectData['rel']>);
+  if (data.rel) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'rel:' + p, JSON.stringify(rel));
+  else run('DELETE FROM meta WHERE key = ?', 'rel:' + p);
+  if (data.issued?.length) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'iss:' + p, JSON.stringify(data.issued));
+  // an absent list never deletes what is stored: the baseline of an open delegation must not get lost by a code path that did not carry it
   const object = db.prepare('INSERT INTO object VALUES (?,?,?,?)');
   const cell = db.prepare('INSERT INTO cell VALUES (?,?,?,?)');
   data.rows.forEach((row, i) => {
-    const uuid = randomUUID();
+    const uuid = keep?.objects[i] ?? randomUUID();
     object.run(uuid, p, i, row[data.id]!.trim());
     row.forEach((value, c) => cell.run(p, uuid, fields[c]!, value));
   });
+  if (events) {
+    db.prepare('DELETE FROM status_event WHERE project_uuid = ?').run(p);
+    addEvents(db, p, statusLog ?? []);
+  }
 }
 
 export function readInfo(db: DatabaseSync, uuid: string): ProjectInfo {
@@ -104,7 +150,29 @@ export function readData(db: DatabaseSync, uuid: string): ProjectData {
   if (typeof help === 'string') data.help = JSON.parse(help);
   const entry = db.prepare('SELECT value FROM meta WHERE key = ?').get('entry:' + uuid)?.['value'];
   if (typeof entry === 'string') data.entry = JSON.parse(entry);
+  const defs = db.prepare('SELECT value FROM meta WHERE key = ?').get('defs:' + uuid)?.['value'];
+  if (typeof defs === 'string') data.defs = JSON.parse(defs);
+  const rel = db.prepare('SELECT value FROM meta WHERE key = ?').get('rel:' + uuid)?.['value'];
+  if (typeof rel === 'string') data.rel = JSON.parse(rel);
+  // schema 1 files keep the events inside the relations
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'status_event'").get()) {
+    const statusLog = readEvents(db, uuid);
+    if (statusLog.length) data.rel = { ...(data.rel ?? { v: 1, blocks: [], blockOf: {}, links: [] }), statusLog };
+  }
+  const issued = db.prepare('SELECT value FROM meta WHERE key = ?').get('iss:' + uuid)?.['value'];
+  if (typeof issued === 'string') data.issued = JSON.parse(issued);
   return validate(data);
+}
+
+/** One event for every board status that differs between the two states. */
+function changedStatus(former: ProjectData, next: ProjectData, at: string, revision: number, source: string): StatusEvent[] {
+  const col = former.rel?.agile?.board?.statusCol ?? next.rel?.agile?.board?.statusCol;
+  if (col === undefined) return [];
+  const old = new Map(former.rows.map((r) => [r[former.id]!.trim(), r[col] ?? '']));
+  return next.rows.flatMap((r) => {
+    const object = r[next.id]!.trim(), before = old.get(object) ?? '', after = r[col] ?? '';
+    return before === after ? [] : [{ object, col, before, after, at, revision, source }];
+  });
 }
 
 export class Repository {
@@ -136,12 +204,29 @@ export class Repository {
     return this.db.prepare('SELECT * FROM project ORDER BY name COLLATE NOCASE, created_at').all().map(toInfo);
   }
   info(uuid: string) { return readInfo(this.db, uuid); }
+
+  /** Stores the baselines of handed-out delegations. Does not change the project revision: it is bookkeeping, not content. */
+  saveIssued(uuid: string, issued: Issued[]) {
+    if (!this.db.prepare('SELECT 1 FROM project WHERE uuid = ?').get(uuid)) throw Error('Projekt nicht gefunden.');
+    this.db.prepare('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('iss:' + uuid, JSON.stringify(issued));
+  }
   data(uuid: string) { return readData(this.db, uuid); }
 
-  create(name: string, data: ProjectData, originUuid: string | null = null): ProjectInfo {
+  identities(uuid: string): { fields: [string, string][]; objects: [string, string][] } {
+    const read = (sql: string) => this.db.prepare(sql).all(uuid).map((r): [string, string] => [String(r['name']), String(r['uuid'])]);
+    return { fields: read('SELECT name, uuid FROM field WHERE project_uuid = ? ORDER BY position'), objects: read('SELECT external_id AS name, uuid FROM object WHERE project_uuid = ? ORDER BY position') };
+  }
+
+  /** Keeps given ids only where no other project uses them: a second copy of a project gets new ones. */
+  private free(table: 'field' | 'object', ids: (string | undefined)[]): (string | undefined)[] {
+    const used = this.db.prepare(`SELECT 1 FROM ${table} WHERE uuid = ?`), seen = new Set<string>();
+    return ids.map((id) => (id && /^[0-9a-f-]{36}$/.test(id) && !seen.has(id) && !used.get(id) && seen.add(id) ? id : undefined));
+  }
+
+  create(name: string, data: ProjectData, originUuid: string | null = null, keep?: Keep): ProjectInfo {
     const now = new Date().toISOString();
     const info: ProjectInfo = { uuid: randomUUID(), name: cleanName(name), revision: 1, createdAt: now, updatedAt: now, archivedAt: null, originUuid, lastBackupAt: null, backupRevision: null };
-    transaction(this.db, () => insertProject(this.db, info, data));
+    transaction(this.db, () => insertProject(this.db, info, data, keep && { fields: this.free('field', keep.fields), objects: this.free('object', keep.objects) }));
     return info;
   }
 
@@ -151,13 +236,20 @@ export class Repository {
   }
 
   /** Replaces content but keeps identity; the revision keeps increasing. */
-  replace(uuid: string, name: string, data: ProjectData, expectedRevision?: number): ProjectInfo {
+  replace(uuid: string, name: string, data: ProjectData, expectedRevision?: number, also?: (info: ProjectInfo) => void, source = 'Änderung'): ProjectInfo {
     return transaction(this.db, () => {
       const old = readInfo(this.db, uuid);
       if (expectedRevision !== undefined && old.revision !== expectedRevision) throw Error('Das Projekt wurde inzwischen geändert. Bitte Ansicht neu laden.');
       const info = { ...old, name: cleanName(name), revision: old.revision + 1, updatedAt: new Date().toISOString() };
+      // status events are recorded here, whatever changed the value; a normal write can neither drop nor rewrite them
+      const former = expectedRevision === undefined ? undefined : readData(this.db, uuid);
+      const valid = validate(data);
+      const keep = keepIdentities(this.db, uuid, valid);
       this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
-      insertProject(this.db, info, data);
+      // with an expected revision the events stay and grow; otherwise (restore, reset) the content brings its own
+      insertProject(this.db, info, valid, keep, !former);
+      if (former) addEvents(this.db, uuid, changedStatus(former, valid, info.updatedAt, info.revision, source));
+      also?.(info); // further writes of the same transaction
       return info;
     });
   }
@@ -184,16 +276,29 @@ export class Repository {
   remove(uuid: string) {
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
-      this.db.prepare('DELETE FROM meta WHERE key IN (?, ?)').run('help:' + uuid, 'entry:' + uuid);
+      this.db.prepare('DELETE FROM status_event WHERE project_uuid = ?').run(uuid);
+      this.db.prepare('DELETE FROM meta WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?)').run('help:' + uuid, 'entry:' + uuid, 'defs:' + uuid, 'rel:' + uuid, 'iss:' + uuid, 'hist:' + uuid, 'master_base:' + uuid, 'master_origin:' + uuid);
     });
   }
 
-  setCell(uuid: string, row: number, col: number, value: string) {
+  setCell(uuid: string, row: number, col: number, value: string) { this.setCells(uuid, row, [[col, value]]); }
+
+  /** Several values of one object in one transaction and one revision; `also` writes what belongs to it. */
+  setCells(uuid: string, row: number, values: [number, string][], also?: (revision: number) => void) {
     transaction(this.db, () => {
-      const result = this.db.prepare(`UPDATE cell SET value = ? WHERE object_uuid = (SELECT uuid FROM object WHERE project_uuid = ? AND position = ?)
-        AND field_uuid = (SELECT uuid FROM field WHERE project_uuid = ? AND position = ?)`).run(value, uuid, row, uuid, col);
-      if (result.changes !== 1) throw Error('Objekt oder Feld nicht gefunden.');
+      const stored = this.meta('rel:' + uuid);
+      const status = stored ? (JSON.parse(stored) as NonNullable<ProjectData['rel']>).agile?.board?.statusCol : undefined;
+      for (const [col, value] of values) {
+        if (col === status) {
+          const data = readData(this.db, uuid), old = data.rows[row]?.[col] ?? '';
+          if (old !== value) addEvents(this.db, uuid, [{ object: data.rows[row]![data.id]!.trim(), col, before: old, after: value, at: new Date().toISOString(), revision: this.info(uuid).revision + 1, source: 'Eingabe' }]);
+        }
+        const result = this.db.prepare(`UPDATE cell SET value = ? WHERE object_uuid = (SELECT uuid FROM object WHERE project_uuid = ? AND position = ?)
+          AND field_uuid = (SELECT uuid FROM field WHERE project_uuid = ? AND position = ?)`).run(value, uuid, row, uuid, col);
+        if (result.changes !== 1) throw Error('Objekt oder Feld nicht gefunden.');
+      }
       this.touch(uuid);
+      also?.(this.info(uuid).revision);
     });
   }
 

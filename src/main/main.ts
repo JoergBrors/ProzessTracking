@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, utilityProcess, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
+import { VIEW_DEFS, viewIndex } from '../domain/views.js';
 import { mkdirSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -82,9 +83,9 @@ function registerIpc(service: ReturnType<typeof startService>) {
     if (!previewed) throw new Error('Bitte zuerst eine Sicherung auswählen.');
     return previewed;
   };
-  const forward = ['settings', 'setAppearance', 'overview', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
+  const forward = ['settings', 'setAppearance', 'overview', 'health', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
     'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing', 'restoreSettings',
-    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'previewDelegation', 'applyDelegation'];
+    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'moveCard', 'portfolio', 'importMaster', 'resolveMaster', 'closeReservation', 'createTemplate', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'previewDelegation', 'applyDelegation'];
   const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));
   Object.assign(handlers, {
     backupNow: (key: string) => service('backup', key),
@@ -100,10 +101,22 @@ function registerIpc(service: ReturnType<typeof startService>) {
     importPreviewed: () => service('importCopy', chosen()),
     replacePreviewed: () => service('restoreReplace', chosen()),
     exportProject: async (uuid: string, format: string) => {
-      if (format !== 'xlsx' && format !== 'ptdb') throw new Error('Ungültiges Format.');
-      const path = await pickSave('save_' + format, 'ProzessTracking-Export.' + format);
+      if (format !== 'xlsx' && format !== 'ptdb' && format !== 'master') throw new Error('Ungültiges Format.');
+      const path = await pickSave('save_' + format, format === 'master' ? 'ProzessTracking-Master.xlsx' : 'ProzessTracking-Export.' + format);
       if (!path) return false;
       await service('exportProject', uuid, path, format);
+      return true;
+    },
+    exportReport: async (uuid: string, audienceId: string) => {
+      const path = await pickSave('save_report', 'ProzessTracking-Bericht.xlsx');
+      if (!path) return false;
+      await service('exportReport', uuid, audienceId, path);
+      return true;
+    },
+    exportPortfolio: async () => {
+      const path = await pickSave('save_portfolio', 'ProzessTracking-Portfolio.xlsx');
+      if (!path) return false;
+      await service('exportPortfolio', path);
       return true;
     },
     chooseBackupRoot: async () => {
@@ -121,15 +134,32 @@ function registerIpc(service: ReturnType<typeof startService>) {
       return path;
     },
     clearMirrorRoot: () => service('setMirrorRoot', null),
+    chooseMasterRoot: async () => {
+      const path = await pickFolder('masterRoot', 'Ordner für die automatische Master-Excel-Datei wählen');
+      if (!path) return null;
+      await service('setMasterRoot', path); // the service refuses the data folder of the app
+      return path;
+    },
+    clearMasterRoot: () => service('setMasterRoot', null),
+    exportMasterNow: (uuid?: string) => service('exportMasterNow', uuid),
+    history: (uuid: string) => service('history', uuid),
+    catalog: () => service('catalog'),
+    saveDemoFiles: async (key: string) => {
+      const dir = await pickFolder('demoFiles', 'Ordner für die Beispieldateien wählen');
+      return dir ? service('saveDemoFiles', key, dir) : [];
+    },
+    setExcelProfile: (profile: string) => service('setExcelProfile', profile),
+    previewMasterMerge: (uuid: string, sheets: unknown, fileHash?: string) => service('previewMasterMerge', uuid, sheets, fileHash),
+    applyMasterMerge: (uuid: string, sheets: unknown, accept: string[], token?: unknown) => service('applyMasterMerge', uuid, sheets, accept, token),
     addBackupRoot: async () => {
       const path = await pickFolder('addRoot', 'Vorhandenen Sicherungsordner hinzufügen');
       if (path) await service('addBackupRoot', path);
       return path;
     },
-    exportDelegation: async (uuid: string, rows: number[], modes: string[]) => {
+    exportDelegation: async (uuid: string, rows: number[], modes: string[], reserve?: { count: number; delegation: string }, meta?: unknown) => {
       const path = await pickSave('save_delegation', 'ProzessTracking-Erfassung.xlsx');
       if (!path) return false;
-      await service('exportDelegation', uuid, path, rows, modes);
+      await service('exportDelegation', uuid, path, rows, modes, reserve, meta);
       return true;
     },
     savePracticeWorkbook: async () => {
@@ -161,7 +191,7 @@ if (process.platform === 'win32') app.setAppUserModelId('app.prozesstracking.Pro
 
 function buildMenu() {
   const send = (command: string) => () => window?.webContents.send('pt:command', command);
-  const views = ['Projekte', 'Dashboard', 'Objekte', 'Prozessvorlage', 'Eingabelayout', 'Sicherungen', 'Einstellungen'];
+  const views = VIEW_DEFS.filter((v) => v.id !== 'help').map((v) => v.label);
   const about: MenuItemConstructorOptions = process.platform === 'darwin'
     ? { label: 'Über ProzessTracking', role: 'about' }
     : { label: 'Über ProzessTracking', click: () => { void dialog.showMessageBox(window!, { type: 'info', title: 'Über ProzessTracking', message: 'ProzessTracking', detail: aboutText(), buttons: ['OK'], noLink: true }); } };
@@ -179,7 +209,7 @@ function buildMenu() {
     ] },
     { label: 'Hilfe', role: 'help', submenu: [
       { label: 'Hilfe zu dieser Ansicht', accelerator: 'F1', click: send('help') },
-      { label: 'Hilfe & Anleitung', click: send('view:7') },
+      { label: 'Hilfe & Anleitung', click: send('view:' + viewIndex('help')) },
       { label: 'Einführung starten', click: send('tour') },
       ...(process.platform === 'darwin' ? [] : [{ type: 'separator' as const }, about]),
     ] },

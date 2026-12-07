@@ -1,21 +1,49 @@
 import { pt, run, showError, state } from './context.js';
 import { button, h } from './dom.js';
+import { NAV_GROUPS, VIEW_DEFS, viewIndex, type ViewId } from '../domain/views.js';
 import { closeTip, HELP_VIEW, helpView, openHelp, startTour } from './help.js';
 import { VIEW_CHAPTER } from './help-content.js';
 import { dashboardView, objectsView } from './view-objects.js';
 import { projectsView } from './view-projects.js';
 import { applyAppearance, backupsView, settingsView } from './view-system.js';
+import { portfolioView } from './view-portfolio.js';
+import { reportsView } from './view-reports.js';
+import { isSimple, setSimple, viewVisible } from './simple.js';
+import { samplesView } from './view-samples.js';
+import { delegationsView } from './view-delegations.js';
+import { resourcesView } from './view-mgmt.js';
+import { agileView } from './view-agile.js';
+import { scheduleView } from './view-schedule.js';
+import { structureView } from './view-structure.js';
+import { fieldsView } from './view-fields.js';
 import { layoutView, templateView } from './view-template.js';
 
-const VIEWS: [string, (root: HTMLElement) => unknown, boolean][] = [
-  ['Projekte', projectsView, false], ['Dashboard', dashboardView, true], ['Objekte', objectsView, true], ['Prozessvorlage', templateView, true],
-  ['Eingabelayout', layoutView, true], ['Sicherungen', backupsView, false], ['Einstellungen', settingsView, false],
-  ['Hilfe & Anleitung', helpView, false],
-];
+const RENDER: Record<ViewId, (root: HTMLElement) => unknown> = {
+  projects: projectsView, samples: samplesView, dashboard: dashboardView, objects: objectsView, template: templateView, layout: layoutView, fields: fieldsView, structure: structureView,
+  schedule: scheduleView, agile: agileView, reports: reportsView, delegations: delegationsView, resources: resourcesView, portfolio: portfolioView, backups: backupsView, settings: settingsView, help: helpView,
+};
+const VIEWS: [string, (root: HTMLElement) => unknown, boolean][] = VIEW_DEFS.map((v) => [v.label, RENDER[v.id], v.needsProject]);
 
 // 24x24 stroke icons, identical on both systems.
-const ICONS = ['M3 6h6l2 2h10v11H3z', 'M4 20V10m8 10V4m8 16v-7', 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', 'M6 4v6m0 0h12v6m0 0v4M6 10v10',
-  'M4 4h7v16H4zm9 0h7v7h-7zm0 9h7v7h-7z', 'M12 3v11m-5-5 5 5 5-5M4 20h16', 'M4 7h10m4 0h2M4 17h2m4 0h10M16 5v4M8 15v4', 'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 4h.01M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20'];
+const ICONS: Record<ViewId, string> = {
+  projects: 'M3 6h6l2 2h10v11H3z',
+  samples: 'M5 3h10l4 4v14H5zM14 3v5h5M9 13h6M9 17h6',
+  dashboard: 'M4 20V10m8 10V4m8 16v-7',
+  objects: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  template: 'M6 4v6m0 0h12v6m0 0v4M6 10v10',
+  layout: 'M4 4h7v16H4zm9 0h7v7h-7zm0 9h7v7h-7z',
+  fields: 'M4 5h16M4 12h16M4 19h10M17 17l2 2 3-4',
+  structure: 'M12 3v5m0 0H6v4m6-4h6v4M6 12v3m12-3v3M3 15h6v5H3zm12 0h6v5h-6z',
+  schedule: 'M4 5h16v15H4zM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2',
+  agile: 'M4 4h5v16H4zm7 0h5v10h-5zm7 0h2v6h-2z',
+  reports: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7',
+  resources: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-4 4-6 8-6s8 2 8 6',
+  delegations: 'M4 12h12m-4-4 4 4-4 4M20 5v14',
+  portfolio: 'M3 21h18M5 21V10m5 11V4m5 17v-7m5 7V8',
+  backups: 'M12 3v11m-5-5 5 5 5-5M4 20h16',
+  settings: 'M4 7h10m4 0h2M4 17h2m4 0h10M16 5v4M8 15v4',
+  help: 'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 4h.01M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20',
+};
 function icon(path: string) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'path');
@@ -25,20 +53,42 @@ function icon(path: string) {
   return svg;
 }
 
+async function showHealth() {
+  const line = document.getElementById('health')!, uuid = state.open?.uuid;
+  if (!uuid) return line.replaceChildren();
+  try {
+    const x = await pt['health']!(uuid);
+    if (state.open?.uuid !== uuid) return;
+    const key = JSON.stringify(x);
+    if (line.dataset['shown'] === key && line.childElementCount) return;
+    line.dataset['shown'] = key;
+    line.replaceChildren(h('span', { className: x.backupFailed ? 'error' : 'muted' }, x.backup), x.master ? h('span', { className: x.masterFailed ? 'error' : 'muted' }, ' · ' + x.master) : '');
+  } catch { line.replaceChildren(); /* the project was just removed */ }
+}
+setInterval(() => void showHealth(), 3000);
+
 let generation = 0;
 state.render = async () => {
   const mine = ++generation;
   closeTip();
   const [title, view, needsProject] = VIEWS[state.view]!;
   const nav = document.getElementById('nav')!;
-  nav.replaceChildren(...VIEWS.map(([label, , needs], i) => {
-    const item = button(label, () => go(i), { disabled: needs && !state.open, 'aria-current': i === state.view ? 'page' : 'false' });
-    item.prepend(icon(ICONS[i]!));
-    return h('li', {}, item);
-  }));
+  if (!viewVisible(VIEW_DEFS[state.view]!.id)) { state.view = viewIndex('projects'); return state.render(); }
+  nav.replaceChildren(...NAV_GROUPS.filter((group) => VIEW_DEFS.some((v) => v.group === group && viewVisible(v.id))).map((group) => h('li', { className: 'nav-group' }, h('span', { id: 'nav-' + group, className: 'nav-title' }, group),
+    h('ul', { 'aria-labelledby': 'nav-' + group }, ...VIEW_DEFS.flatMap((v, i) => {
+      if (v.group !== group || !viewVisible(v.id)) return [];
+      const [label, , needs] = VIEWS[i]!;
+      const item = button(label, () => go(i), { disabled: needs && !state.open, 'aria-current': i === state.view ? 'page' : 'false' });
+      item.prepend(icon(ICONS[v.id]));
+      return [h('li', {}, item)];
+    })))));
+  const simple = isSimple();
+  document.getElementById('mode')!.replaceChildren(h('button', { type: 'button', id: 'simple-toggle', role: 'switch', 'aria-checked': String(simple), className: 'mode-switch',
+    onclick: () => { setSimple(!simple); void state.render(); } }, 'Einfache Ansicht: ' + (simple ? 'an' : 'aus')), h('p', { className: 'mode-hint' }, simple ? 'Zeigt nur Projekte, Objekte, Dashboard, Delegationen, Sicherungen und Hilfe.' : 'Schaltet auf das Nötigste um.'));
   document.getElementById('title')!.textContent = title;
   document.getElementById('current')!.textContent = state.open ? 'Projekt: ' + state.open.name : 'Kein Projekt geöffnet';
   const root = h('div');
+  void showHealth();
   try {
     // Store build: a backup folder outside the app package is needed, otherwise uninstalling deletes the data.
     const settings = await pt['settings']!();
@@ -57,7 +107,7 @@ state.render = async () => {
 
 let navigation = 0;
 async function go(view: number) {
-  if (VIEWS[view]![2] && !state.open) return;
+  if ((VIEWS[view]![2] && !state.open) || !viewVisible(VIEW_DEFS[view]!.id)) return;
   const mine = ++navigation;
   showError(null);
   state.view = view;
@@ -70,7 +120,7 @@ pt.onCommand((command) => {
   if (command.startsWith('view:')) void go(Number(command.slice(5)));
   else if (command === 'help') void openHelp(VIEW_CHAPTER[state.view]!);
   else if (command === 'tour') void startTour();
-  else if (command === 'search') void go(2).then(() => document.getElementById('search')?.focus());
+  else if (command === 'search') void go(viewIndex('objects')).then(() => document.getElementById('search')?.focus());
   else if (command === 'backup' && state.open) void run(() => pt['backupNow']!(state.open!.uuid), '✓ Sicherung erstellt');
 });
 
@@ -84,10 +134,11 @@ await run(async () => applyAppearance(await pt['settings']!()));
 await state.render();
 // Store build, first start: ask where the backups should go, because uninstalling deletes the program data.
 // The window is shown first; the question follows a moment later.
-setTimeout(() => void run(async () => {
+// Not through run(): it clears the message area, which may already hold the error of a user action.
+setTimeout(() => void (async () => {
   const first = await pt['settings']!();
   let asked = false;
   try { asked = localStorage.getItem('pt.storeAsked') === '1'; localStorage.setItem('pt.storeAsked', '1'); } catch { /* ask again next time */ }
   if (first.dataLoss && !asked && confirm('Willkommen bei ProzessTracking! Bei der Installation aus dem Microsoft Store werden die Programmdaten beim Deinstallieren gelöscht. Wählen Sie jetzt einen Ordner für Ihre Sicherungen, zum Beispiel in Ihren Dokumenten oder in OneDrive.\n\nJetzt einen Ordner wählen?')) await pt['chooseBackupRoot']!();
-}), 400);
+})().catch(showError), 400);
 

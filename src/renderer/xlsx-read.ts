@@ -1,4 +1,6 @@
 // XLSX reader ported from the PoC. Runs in the sandboxed renderer: no Node access, no formulas executed.
+import { importLimits } from '../domain/v2/limits.js';
+import { formatKind, numericCell, type CellKind } from '../domain/v2/cells.js';
 import type { SheetData } from '../domain/import.js';
 
 const decoder = new TextDecoder('utf-8');
@@ -14,7 +16,7 @@ function colIndex(ref: string) {
   return n - 1;
 }
 
-async function unzip(buffer: ArrayBuffer): Promise<Map<string, string>> {
+async function unzip(buffer: ArrayBuffer, budget: number): Promise<Map<string, string>> {
   const a = new Uint8Array(buffer), v = new DataView(buffer);
   let end = -1;
   for (let i = a.length - 22; i >= Math.max(0, a.length - 65557); i--) {
@@ -32,7 +34,7 @@ async function unzip(buffer: ArrayBuffer): Promise<Map<string, string>> {
     p += 46 + nl + extra + comment;
     if (!name.endsWith('.xml') && !name.endsWith('.rels')) continue;
     total += expected;
-    if (total > 50000000 || flags & 1) throw Error('ZIP zu groß oder verschlüsselt.');
+    if (total > budget || flags & 1) throw Error('ZIP zu groß oder verschlüsselt.');
     if (v.getUint32(offset, true) !== 0x04034b50) throw Error('ZIP-Header ungültig.');
     const start = offset + 30 + v.getUint16(offset + 26, true) + v.getUint16(offset + 28, true);
     if (start + size > a.length) throw Error('ZIP-Eintrag abgeschnitten.');
@@ -45,7 +47,7 @@ async function unzip(buffer: ArrayBuffer): Promise<Map<string, string>> {
         const { done, value } = await reader.read();
         if (done) break;
         length += value.length;
-        if (length > expected || length > 50000000) { await reader.cancel(); throw Error('ZIP-Größenlimit überschritten.'); }
+        if (length > expected || length > budget) { await reader.cancel(); throw Error('ZIP-Größenlimit überschritten.'); }
         chunks.push(value);
       }
       bytes = new Uint8Array(length);
@@ -58,11 +60,23 @@ async function unzip(buffer: ArrayBuffer): Promise<Map<string, string>> {
   return out;
 }
 
-export interface Workbook { sheets: string[]; read(index: number): SheetData & { formulas: number } }
+export interface Workbook { /** the file has data validations (drop-downs) */ validations: boolean; sheets: string[]; read(index: number, emptyAllowed?: boolean): SheetData & { formulas: number } }
 
-export async function openWorkbook(file: File): Promise<Workbook> {
-  if (file.size > 20000000) throw Error('Maximal 20 MB XLSX.');
-  const z = await unzip(await file.arrayBuffer());
+/** Per cell style (xf index): what its number format means, and the format code. */
+function cellStyles(styles: Document | null): { kind: CellKind; code: string }[] {
+  if (!styles) return [];
+  const custom = new Map(nodes(styles, 'numFmt').map((n) => [Number(n.getAttribute('numFmtId')), n.getAttribute('formatCode') ?? '']));
+  const cellXfs = nodes(styles, 'cellXfs')[0];
+  return nodes(cellXfs ?? styles, 'xf').map((xf) => {
+    const id = Number(xf.getAttribute('numFmtId') ?? 0), code = custom.get(id);
+    return { kind: formatKind(id, code), code: code ?? '' };
+  });
+}
+
+/** `typed`: dates become ISO text and numbers canonical decimal text (used for master workbooks; the import wizard keeps the raw values). */
+export async function openWorkbook(file: File, options: { typed?: boolean } = {}): Promise<Workbook> {
+  if (file.size > (options.typed ? importLimits.fileBytes : 20000000)) throw Error(`Maximal ${options.typed ? 160 : 20} MB XLSX.`);
+  const z = await unzip(await file.arrayBuffer(), options.typed ? importLimits.xmlBytes : 50000000);
   const get = (p: string) => {
     const text = z.get(p);
     if (text === undefined) throw Error('XLSX-Bestandteil fehlt: ' + p);
@@ -71,10 +85,13 @@ export async function openWorkbook(file: File): Promise<Workbook> {
   const sheets = nodes(get('xl/workbook.xml'), 'sheet');
   if (!sheets.length) throw Error('Kein Tabellenblatt.');
   const rels = nodes(get('xl/_rels/workbook.xml.rels'), 'Relationship');
+  const styles = z.has('xl/styles.xml') ? cellStyles(get('xl/styles.xml')) : [];
+  const date1904 = ['1', 'true'].includes(nodes(get('xl/workbook.xml'), 'workbookPr')[0]?.getAttribute('date1904') ?? '');
   const shared = z.has('xl/sharedStrings.xml') ? nodes(get('xl/sharedStrings.xml'), 'si').map((si) => nodes(si, 't').map((t) => t.textContent).join('')) : [];
   return {
     sheets: sheets.map((s) => s.getAttribute('name') ?? ''),
-    read(index) {
+    validations: [...z].some(([n, t]) => n.startsWith('xl/worksheets/') && t.includes('<dataValidation')),
+    read(index, emptyAllowed = false) {
       const sheet = sheets[index];
       if (!sheet) throw Error('Tabellenblatt nicht verfügbar.');
       const rid = sheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') || sheet.getAttribute('r:id');
@@ -100,16 +117,25 @@ export async function openWorkbook(file: File): Promise<Workbook> {
           column = ref ? colIndex(ref) : column + 1;
           if (column < 0) continue;
           const type = cell.getAttribute('t'), value = nodes(cell, 'v')[0]?.textContent ?? '';
-          if (nodes(cell, 'f').length) formulas++;
-          const v = type === 's' ? shared[Number(value)] ?? '' : type === 'inlineStr' ? nodes(cell, 't').map((t) => t.textContent).join('') : type === 'b' ? (value === '1' ? 'true' : 'false') : value;
+          if (nodes(cell, 'f').length) {
+            formulas++;
+            if (options.typed && !nodes(cell, 'v').length) throw Error(`Formel ohne gespeichertes Ergebnis in Zelle ${ref ?? ''}. Bitte die Datei in Excel öffnen und speichern.`);
+          }
+          if (type === 's' && shared[Number(value)] === undefined) throw Error('Beschädigte Textreferenz in Zelle ' + (ref ?? ''));
+          const v = type === 's' ? shared[Number(value)]! : type === 'inlineStr' ? nodes(cell, 't').map((t) => t.textContent).join('') : type === 'b' ? (value === '1' ? 'true' : 'false') : value;
           if (!String(v).trim()) continue;
           if (column >= 250) throw Error('Maximal 250 befüllte Excel-Spalten.');
+          if (type === null || type === 'n') {
+            const style = styles[Number(cell.getAttribute('s') ?? 0)];
+            values[column] = numericCell(String(v), style?.kind ?? 'number', { date1904, typed: !!options.typed, code: style?.code ?? '' });
+            continue;
+          }
           values[column] = String(v);
         }
         if (values.some((v) => String(v ?? '').trim())) records.push({ number, values });
-        if (records.length > 10050) throw Error('Zu viele befüllte Zeilen (max. 10.050 einschließlich Kopfbereich).');
+        if (records.length > (options.typed ? importLimits.rows : 10050)) throw Error(`Zu viele befüllte Zeilen (max. ${options.typed ? '500.001' : '10.050'} einschließlich Kopfbereich).`);
       }
-      if (!records.length) throw Error('Leeres Arbeitsblatt.');
+      if (!records.length && !emptyAllowed) throw Error('Leeres Arbeitsblatt.');
       return { name: sheet.getAttribute('name') ?? '', records, formulas };
     },
   };

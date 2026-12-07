@@ -1,5 +1,6 @@
 // Fictitious NE4 example projects. Dates are relative to today so that blocked and overdue objects stay visible.
 import type { Gate, Kind, ProjectData, Step } from './model.js';
+import type { Definitions } from './v2/definitions.js';
 
 const shift = (today: string, days: number) => new Date(Date.parse(today + 'T00:00:00Z') + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -66,6 +67,26 @@ function ne4(today: string): ProjectData {
       ],
     },
     layout: NE4_HEADERS.map((name, col) => ({ col, group: group(col), width: name === 'Bemerkungen' ? 'wide' as const : 'half' as const })),
+    defs: ne4Definitions(c, rows.length),
+  };
+}
+
+/** V2 field definitions of Demo B: automatic object numbers, typed numbers and dates, and lists with stable entry ids. */
+function ne4Definitions(c: (name: string) => number, objects: number): Definitions {
+  const entries = (list: string, values: string[]) => values.map((display, i) => ({ id: list + (i + 1), list, display, active: true }));
+  return {
+    v: 1,
+    fields: [
+      { col: c('Objekt-ID'), type: 'Auto-ID', mandatory: true, counter: 'objekt' },
+      { col: c('Wohneinheiten'), type: 'Zahl', mandatory: true },
+      { col: c('Bauabschnitt'), type: 'Einzelauswahl', list: 'ba' },
+      { col: c('GEE'), type: 'Einzelauswahl', list: 'janein' },
+      { col: c('Montagetermin'), type: 'Datum' },
+    ],
+    lists: [{ id: 'ba', name: 'Bauabschnitt' }, { id: 'janein', name: 'Ja/Nein' }],
+    entries: [...entries('ba', ['BA 1', 'BA 2', 'BA 3']), ...entries('janein', ['Ja', 'Nein'])],
+    regexes: [], formulas: [],
+    counters: [{ id: 'objekt', name: 'Objektnummer', schema: 'NE4-{SEQ:3}', start: 1, step: 1, last: objects, reset: 'Nie', reservations: [] }],
   };
 }
 

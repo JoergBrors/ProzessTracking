@@ -216,7 +216,7 @@ test('fremde oder manipulierte Dateien werden abgewiesen', async (t) => {
     db.close();
     return path;
   };
-  assert.throws(() => readPtdb(make('neu.ptdb', 'PRAGMA user_version = 2')), /neueren/);
+  assert.throws(() => readPtdb(make('neu.ptdb', 'PRAGMA user_version = 3')), /neueren/);
   assert.throws(() => readPtdb(make('trigger.ptdb', 'CREATE TRIGGER x AFTER INSERT ON meta BEGIN SELECT 1; END')), /weicht ab/);
   assert.throws(() => readPtdb(make('view.ptdb', 'CREATE VIEW v AS SELECT 1')), /weicht ab/);
   assert.throws(() => readPtdb(make('id.ptdb', 'PRAGMA application_id = 1')), /Keine ProzessTracking/);

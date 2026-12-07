@@ -16,6 +16,8 @@ async function main() {
   fs.mkdirSync(path.join(dir, 'OneDrive'));
   const app = await _electron.launch({ args: ['--force-device-scale-factor=1', root], env });
   const page = await app.firstWindow();
+  await page.evaluate(() => localStorage.setItem('pt.simple', '0'));
+  await page.reload();
   page.on('dialog', (d) => d.accept());
   await page.locator('#title', { hasText: 'Projekte' }).waitFor();
   await page.setViewportSize({ width: 1200, height: 820 });
@@ -31,7 +33,7 @@ async function main() {
   };
 
   /** Numbers the given elements, hides personal paths and takes the picture. */
-  async function shot(file, targets, { height = 820, clip } = {}) {
+  async function shot(file, targets, { height = 820, clip, fromTop = false } = {}) {
     if (targets.length !== marksOf[file]) throw Error(`${file}: ${targets.length} marks, text describes ${marksOf[file]}`);
     await page.setViewportSize({ width: 1200, height });
     await page.evaluate(([dataDir, tmp]) => {
@@ -42,7 +44,7 @@ async function main() {
       document.getElementById('status').textContent = 'Bereit';
       document.activeElement?.blur();
     }, [data, dir]);
-    await targets[0].evaluate((e) => e.scrollIntoView({ block: 'start' }));
+    await (fromTop && clip ? clip : targets[0]).evaluate((e) => e.scrollIntoView({ block: 'start' }));
     if (file === 'projects.png' || file === 'help.png') await page.evaluate(() => window.scrollTo(0, 0));
     const boxes = [];
     for (const t of targets) {
@@ -82,14 +84,17 @@ async function main() {
   const button = (name) => page.getByRole('button', { name, exact: true });
 
   // projects
+  await nav('Beispiele & Vorlagen');
   await button('Demo A anlegen').click();
   await page.locator('#title', { hasText: 'Objekte' }).waitFor();
-  await nav('Projekte');
+  await nav('Beispiele & Vorlagen');
   await button('Demo B anlegen').click();
   await page.locator('#title', { hasText: 'Objekte' }).waitFor();
   await nav('Projekte');
-  await shot('projects.png', [page.getByRole('navigation', { name: 'Hauptnavigation' }), page.locator('#main section').first().locator('.toolbar').first(), page.locator('#demos'), page.locator('[data-project="Demo A – Einstieg"]')], { height: 900 });
+  await shot('projects.png', [page.getByRole('navigation', { name: 'Hauptnavigation' }), page.locator('#main section').first().locator('.toolbar').first(), button('Import-Assistent …'), page.locator('[data-project="Demo A – Einstieg"]')], { height: 900 });
 
+  await nav('Beispiele & Vorlagen');
+  await shot('samples.png', [page.locator('#demos'), page.locator('#catalog h2')], { height: 1500 });
   // import
   await button('Übungsimport (Demo C)').click();
   await page.getByLabel('Tabellenblatt').selectOption({ label: 'Ausbauliste' });
@@ -105,9 +110,10 @@ async function main() {
   await page.getByLabel('Ausbau / Montage als Prozessschritt', { exact: true }).check();
   const table = page.getByRole('region', { name: 'Spaltenzuordnung' });
   await table.evaluate((e) => (e.style.maxHeight = 'none'));
-  await shot('mapping.png', [page.getByLabel('Vorbereitung / GEE liegt vor als Prozessschritt'), page.getByLabel('Rolle der Spalte A'), page.getByLabel('Eingabetyp Vorbereitung / GEE liegt vor'), button('Importieren …')], { height: 1500, clip: panel });
+  await shot('mapping.png', [page.getByLabel('Vorbereitung / GEE liegt vor als Prozessschritt'), page.getByLabel('Rolle der Spalte A'), page.getByLabel('Eingabetyp Vorbereitung / GEE liegt vor'), button('Importieren …')], { height: 1500, clip: panel, fromTop: true }); // the page below the panel is long now (demo catalog): show the panel from its top
   await button('Import abbrechen').click();
 
+  await nav('Projekte');
   // template and rules
   await page.getByRole('button', { name: 'Demo B – NE4-Ausbau öffnen' }).click();
   await page.locator('#title', { hasText: 'Objekte' }).waitFor();
@@ -133,7 +139,7 @@ async function main() {
   await page.getByLabel('NE4-004 zum Delegieren auswählen').check();
   await page.getByRole('button', { name: /Ausgewählte delegieren/ }).click();
   const panel2 = page.getByRole('region', { name: 'Delegation' });
-  await shot('delegate.png', [panel2.locator('.grid'), page.getByRole('button', { name: 'Excel zum Delegieren speichern …' }), page.getByRole('button', { name: /Ausgewählte delegieren/ }), page.getByRole('button', { name: 'Delegation zurücklesen …' })], { height: 1500 });
+  await shot('delegate.png', [panel2.locator('.grid').nth(1), page.getByRole('button', { name: 'Excel zum Delegieren speichern …' }), page.getByRole('button', { name: /Ausgewählte delegieren/ }), page.getByRole('button', { name: 'Delegation zurücklesen …' })], { height: 1500 });
   await panel2.getByRole('button', { name: 'Abbrechen' }).click();
 
   await nav('Eingabelayout');
@@ -154,6 +160,60 @@ async function main() {
   await button('Formular').click();
   await nav('Eingabelayout');
   await shot('layout.png', [page.getByLabel('Gruppe für Straße'), page.getByLabel('Breite für Straße'), page.getByRole('button', { name: 'Straße nach unten' })]);
+
+  // V2: field definitions (nothing is saved, the project stays as it is)
+  await nav('Felddefinitionen');
+  await button('+ Muster').click();
+  await page.getByLabel('Typ für Straße').selectOption('Einzelauswahl');
+  await page.getByLabel('Liste für Straße').selectOption({ index: 1 });
+  await page.getByLabel('Muster für Straße').selectOption({ index: 1 });
+  await shot('fields.png', [page.getByLabel('Typ für Straße'), page.getByLabel('Liste für Straße'), page.getByLabel('Muster für Straße')]);
+
+  // V2: structure (nothing is saved)
+  await nav('Struktur');
+  for (const name of ['Straße 1', 'Montage']) {
+    await page.getByLabel('Name des neuen Themenblocks').fill(name);
+    await button('+ Themenblock').click();
+  }
+  await page.getByLabel('Obergruppe von Themenblock 2').selectOption({ index: 1 });
+  await shot('structure.png', [page.getByLabel('Name von Themenblock 1', { exact: true }), page.getByLabel('Obergruppe von Themenblock 1.1', { exact: true }), button('+ Themenblock')]);
+
+  // V2: schedule (nothing is saved)
+  await nav('Termine');
+  await page.getByLabel('Projektstart').fill('2027-01-04');
+  await page.getByLabel('Spalte mit der Dauer (Arbeitstage, 0 = Meilenstein)').selectOption({ index: 4 });
+  await shot('schedule.png', [page.getByLabel('Projektstart'), page.getByLabel('Spalte mit der Dauer (Arbeitstage, 0 = Meilenstein)'), button('Terminplan speichern')]);
+
+  // V2: agile view (nothing is saved)
+  await nav('Agil');
+  await page.getByLabel('Statusspalte des Boards').selectOption({ label: 'Begehung' });
+  await page.getByLabel('WIP-Limit der Spalte 2').fill('3');
+  await button('+ Sprint').click();
+  await page.getByLabel('Start von Sprint S1').fill('2027-01-04');
+  await page.getByLabel('Ende von Sprint S1').fill('2027-01-15');
+  await shot('agile.png', [page.getByLabel('Statusspalte des Boards'), page.getByLabel('WIP-Limit der Spalte 2'), button('+ Sprint')]);
+
+  // import wizard (nothing is saved)
+  await nav('Projekte');
+  await button('Import-Assistent …').click();
+  const sample = await page.evaluate(async () => Array.from(await window.pt.practiceWorkbook()));
+  await page.locator('input[type=file]').last().setInputFiles({ name: 'Ausbauliste.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(sample) });
+  await page.getByLabel('Zeile mit den Spaltenüberschriften').waitFor();
+  await button('Weiter').click();
+  await page.getByRole('region', { name: 'Spalten der Datei' }).waitFor();
+  await shot('wizard.png', [page.getByRole('list', { name: 'Schritte des Assistenten' }), button('Weiter')], { height: 1500 });
+  await button('Assistent beenden').click();
+
+  // V2: reports and portfolio (nothing is saved)
+  await nav('Berichte');
+  await button('+ Profil').click();
+  await shot('reports.png', [page.getByLabel('Name von Profil 1'), page.getByLabel('Umfang von Profil 1'), button('+ Profil')]);
+  await nav('Ressourcen');
+  await shot('resources.png', [page.getByRole('region', { name: 'Ressourcen', exact: true }), page.getByRole('region', { name: 'Risikomatrix', exact: true })], { height: 1500 });
+  await nav('Delegationen');
+  await shot('delegations.png', [page.getByRole('button', { name: 'Themenblock delegieren …' }), page.getByRole('region', { name: 'Delegationscockpit' })]);
+  await nav('Portfolio');
+  await shot('portfolio.png', [page.getByRole('region', { name: 'Portfolio der Projekte' }), button('Portfolio als Excel speichern …')]);
 
   await nav('Objekte');
   await page.getByRole('region', { name: 'Objektliste' }).locator('tbody').getByRole('button').nth(3).click();

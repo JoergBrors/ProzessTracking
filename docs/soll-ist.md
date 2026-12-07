@@ -116,3 +116,21 @@ Stand 06.12.2026, Version 0.9.0-rc.6. Nachweise: [Testbericht](test-report.md).
 | Tastatur, Kontrast, Zoom, Screenreader, visuell | Screenreader F, sonst T |
 | Installations-, Start-, Upgrade-Tests, Signaturstatus | T (unsigniert) |
 | Dokumentation | T |
+
+## V2 (Epic #5), Phase A
+| Punkt | Stand |
+|---|---|
+| Ist-Analyse, Review des Konzeptbranches | geschrieben: `docs/v2/00-ist-analyse-und-review.md` |
+| Datenmodell und Migration | Entwurf: `docs/v2/01-datenmodell-und-migration.md`, ADR 0018 und 0020; **nicht umgesetzt** |
+| Excel-Vertrag | Entwurf mit ausführbarer Prüfung (`checkMaster`), T auf der Strukturfixture; keine XLSX-Datei geprüft (F) |
+| Phase B, Teil 1: Regelkern (Feldtypen, Listen, Formeln, Nummernkreise) | T, nur Domäne: `docs/v2/03-phase-b-regelkern.md`; nicht an die App angeschlossen |
+| Phase B, Teil 2: Speicherung der Definitionen (ohne Schemaänderung, ADR 0021) | T: `docs/v2/04-phase-b-speicherung.md`; nicht an Oberfläche angeschlossen |
+| Phase B, Teil 3: Designer-Oberfläche, Eingabeprüfung, Hilfe | T: Unit- und e2e-Tests lokal grün (`docs/v2/05-phase-b-designer.md`); Oberfläche nur per Test und Screenshot geprüft, keine visuelle Referenz (nur CI-Runner) |
+| Phase C: Excel-Mastervorlage (Ausgabe und Import, Demo B mit Felddefinitionen) | T: `docs/v2/06-phase-c-mastervorlage.md`; echtes Excel nicht geprüft, Round-Trip verlustbehaftet (siehe Doku) |
+| Phase D, Teil 1: stabile UUIDs bei Strukturänderungen (Voraussetzung für reservierte IDs) | T: `docs/v2/07-phase-d1-stabile-ids.md`; Rest von Phase D (reservierte IDs in der Delegation, neue Objekte in der Rückgabe) offen |
+| Phase D, Teil 2: reservierte Nummern in der Delegation, neue Objekte aus der Rückgabe | T: `docs/v2/08-phase-d2-reservierte-nummern.md`; Schrittregeln für neue Objekte, Historie und Oberfläche zum Schließen offen |
+| Phase E: Themenblöcke (PSP) und Abhängigkeiten zwischen Objekten | T: `docs/v2/09-phase-e-struktur.md`; keine Terminberechnung (Phase F), keine Grafik |
+| Phase F: Terminplanung (Arbeitskalender, EA/AA/EE/AE, Puffer, kritischer Pfad, feste Meilensteine) | T: `docs/v2/10-phase-f-termine.md`; keine Grafik; Kalender in der Mastervorlage (Blätter Planung, Feiertage) |
+| Phase G: Kanban (WIP-Limit im Dienst), Scrum-Sprints, Backlog, Methode Hybrid | T: `docs/v2/11-phase-g-agil.md`; keine Story Points, kein Burndown, kein Ziehen und Ablegen |
+| Phase H: Adressatenprofile, Excel-Berichte, Risikoliste, Portfolio | T: `docs/v2/12-phase-h-berichte-portfolio.md`; keine Berechtigungen, keine Diagramme, keine Ressourcen/Budgets |
+| Phasen C bis H | offen (nicht begonnen) |

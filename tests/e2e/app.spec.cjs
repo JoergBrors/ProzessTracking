@@ -13,6 +13,8 @@ async function launch(dir, paths = {}) {
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await _electron.launch({ args: [root], env });
   const page = await app.firstWindow();
+  await page.evaluate(() => { localStorage.setItem('pt.simple', '0'); localStorage.setItem('pt.projectView', 'large'); });
+  await page.reload();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -91,8 +93,10 @@ test('zwei Projekte, Excel- und JSON-Import, Bearbeiten, Wechsel, Neustart, Sich
 });
 
 test('alle Ansichten: Regelverstoß am Feld, axe ohne Verstöße, Dark Mode, 200 % Zoom, Tastatur', async () => {
+  test.setTimeout(90_000); // axe scans of several views in both themes; the Projects view got longer with the demo catalog, and the full run is parallel
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-e2e-'));
   const { app, page, errors } = await launch(dir);
+  await nav(page, 'Beispiele & Vorlagen');
   await page.getByRole('button', { name: 'NE4-Demo anlegen' }).click();
   await expect(page.locator('#title')).toHaveText('Objekte');
   expect(await page.getByLabel('Montage', { exact: true }).locator('option[value="Erledigt"]').getAttribute('disabled')).not.toBeNull();

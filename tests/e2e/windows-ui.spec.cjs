@@ -12,6 +12,9 @@ async function launch(args = []) {
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await _electron.launch({ args: [...args, root], env });
   const page = await app.firstWindow();
+  await page.evaluate(() => { localStorage.setItem('pt.simple', '0'); localStorage.setItem('pt.projectView', 'large'); });
+  await page.reload();
+  await nav(page, 'Beispiele & Vorlagen');
   await page.getByRole('button', { name: 'NE4-Demo anlegen' }).click();
   await expect(page.locator('#title')).toHaveText('Objekte');
   return { app, page };
@@ -24,6 +27,9 @@ test('Tastatur: jedes Bedienelement ist mit Tab erreichbar und zeigt den Fokus',
     await nav(page, view);
     await expect(page.locator('#title')).toHaveText(view);
     await expect(page.locator('#main section, #main .card').first()).toBeVisible();
+    // Some views fill in content after their first paint; measure only when the number of controls has stopped changing.
+    const count = () => page.evaluate(() => [...document.querySelectorAll('button, input, select, summary, a[href], [tabindex="0"]')].filter((e) => !e.disabled && e.checkVisibility()).length);
+    for (let before = -1, now = await count(), tries = 0; before !== now && tries < 20; tries++) { before = now; await page.waitForTimeout(150); now = await count(); }
     const expected = await page.evaluate(() => {
       const all = [...document.querySelectorAll('button, input, select, summary, a[href], [tabindex="0"]')]
         .filter((e) => !e.disabled && e.checkVisibility());

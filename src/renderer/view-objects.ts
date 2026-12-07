@@ -1,4 +1,5 @@
 import { STATUS, type ProjectData } from '../domain/model.js';
+import { viewIndex } from '../domain/views.js';
 import { metrics, missingReasons, overdueSteps, canChange, satisfied, violations } from '../domain/rules.js';
 import { excelPosition, layoutFields } from '../domain/schema-ops.js';
 import { canonical, dateKey, kindOf, numberValue, stepStatus, validValue } from '../domain/values.js';
@@ -9,10 +10,11 @@ import { editExplanations } from './view-template.js';
 import { defaultColumns, tableColumns } from '../domain/entry.js';
 import { blockers, stepState } from '../domain/graph.js';
 import { cardList } from './view-cards.js';
-import { bulkPanel, gridBehaviour, gridCell } from './view-grid.js';
+import { bulkPanel, entered, gridBehaviour, gridCell, makeEditor } from './view-grid.js';
 import { matchesAll, opsFor, OP_LABELS, shownValue, sortRows, type FilterOp, type RowFilter } from '../domain/filter.js';
 import { flowDiagram, flowStrip } from './view-flow.js';
 import { fieldTip, tip, tipped } from './help.js';
+import { isSimple } from './simple.js';
 
 let selected = 0;
 let query = '';
@@ -51,7 +53,7 @@ function loadMode(uuid: string, data: ProjectData): 'form' | 'table' | 'cards' {
   return ownMode(uuid) ?? (narrow() && data.entry?.narrowCards !== false ? 'cards' : data.entry?.mode ?? 'form');
 }
 // Resizing the window may change the view, but never against the user's own choice.
-window.matchMedia('(max-width: 760px)').addEventListener('change', () => { if (state.open && state.view === 2 && !ownMode(state.open.uuid)) void state.render(); });
+window.matchMedia('(max-width: 760px)').addEventListener('change', () => { if (state.open && state.view === viewIndex('objects') && !ownMode(state.open.uuid)) void state.render(); });
 function loadColumns(uuid: string, data: ProjectData, current: 'form' | 'table' | 'cards'): Set<string> {
   try { const v = JSON.parse(localStorage.getItem(columnsKey(uuid)) ?? 'null'); if (Array.isArray(v)) return new Set(v.filter((x) => typeof x === 'string')); } catch { /* default */ }
   return new Set(['id', 'name', 'progress', 'status', ...defaultColumns(data, current).map((c) => 'c' + c)]);
@@ -195,7 +197,7 @@ export function objectsView(root: HTMLElement) {
         button('Auswahl aufheben', () => { marked.clear(); draw(); }),
         button('Ausgewählte delegieren (' + marked.size + ') …', () => delegationPanel(delegation, [...marked].sort((a, b) => a - b)), { disabled: !marked.size, id: 'delegate' }),
         button('Delegation zurücklesen …', () => returnPanel(delegation)),
-        button('Wert für Auswahl setzen (' + marked.size + ') …', () => bulkPanel(bulk, [...marked].sort((a, b) => a - b), () => afterSave(-1)), { disabled: !marked.size, id: 'bulk-open' }),
+        isSimple() ? null : button('Wert für Auswahl setzen (' + marked.size + ') …', () => bulkPanel(bulk, [...marked].sort((a, b) => a - b), () => afterSave(-1)), { disabled: !marked.size, id: 'bulk-open' }),
         tip('delegate'),
         cards ? field('Sortieren nach', select([['', 'Reihenfolge im Projekt'], ['id', 'Objekt-ID'], ['progress', 'Fortschritt'], ['status', 'Status'], ...data.headers.map((n, c) => ['c' + c, n] as [string, string]).filter(([, n]) => n !== data.headers[data.id])], sortKey, {
           onchange: (e: Event) => { sortKey = (e.target as HTMLSelectElement).value; shown = STEP; draw(); },
@@ -238,7 +240,8 @@ export function objectsView(root: HTMLElement) {
             const go = document.getElementById('delegate') as HTMLButtonElement;
             go.disabled = !marked.size;
             go.textContent = 'Ausgewählte delegieren (' + marked.size + ') …';
-          const set = document.getElementById('bulk-open') as HTMLButtonElement;
+          const set = document.getElementById('bulk-open') as HTMLButtonElement | null;
+          if (!set) return; // hidden in the simple view
           set.disabled = !marked.size;
           set.textContent = 'Wert für Auswahl setzen (' + marked.size + ') …';
           } }),
@@ -289,6 +292,19 @@ export function objectsView(root: HTMLElement) {
     try { localStorage.setItem(detailKey(open.uuid), next); } catch { /* not remembered */ }
     drawDetail();
   };
+  /** Previous or next object in the order of the list (search, filter and sorting apply), without leaving the details. */
+  const step = (by: -1 | 1) => {
+    const order = lastOrder ?? [], at = order.indexOf(selected);
+    const next = order[at < 0 ? 0 : at + by];
+    if (next === undefined) return;
+    selected = next;
+    shown = Math.max(shown, order.indexOf(next) + 1);
+    draw(true);
+    drawDetail();
+    const same = document.getElementById(by < 0 ? 'object-prev' : 'object-next') as HTMLButtonElement | null;
+    (same?.disabled ? document.getElementById(by < 0 ? 'object-next' : 'object-prev') : same)?.focus();
+    detail.scrollIntoView({ block: 'start' });
+  };
   const drawDetail = () => {
     const r = data.rows[selected];
     if (!r) return detail.replaceChildren(h('p', {}, 'Objekt auswählen oder anlegen.'));
@@ -318,6 +334,9 @@ export function objectsView(root: HTMLElement) {
     // The process stays in view while the fields are scrolled; folded, a strip of all steps remains.
     const strip = flowStrip(data, r, (col) => goToField(col));
     detail.append(h('div', { className: 'detailbar toolbar', role: 'group', 'aria-label': 'Ansicht der Details' }, h('strong', {}, 'Details'),
+      button('Vorheriges Objekt', () => step(-1), { id: 'object-prev', disabled: (lastOrder?.indexOf(selected) ?? -1) <= 0 }),
+      button('Nächstes Objekt', () => step(1), { id: 'object-next', disabled: !lastOrder?.length || lastOrder.indexOf(selected) === lastOrder.length - 1 }),
+      h('span', { className: 'muted' }, lastOrder?.includes(selected) ? `${lastOrder.indexOf(selected) + 1} von ${lastOrder.length}` : ''),
       button('Gruppen', () => setDetail('groups'), { 'aria-pressed': String(detailMode === 'groups') }),
       button('Feldliste', () => setDetail('list'), { 'aria-pressed': String(detailMode === 'list') })), h('div', { className: 'flowpin' }, flowBox, strip));
     if (detailMode === 'list') {
@@ -346,28 +365,21 @@ export function objectsView(root: HTMLElement) {
         detail.append(box);
       }
       const col = item.col, step = data.steps.find((t) => t.col === col), kind = step ? kindOf(step) : 'text', value = r[col]!;
-      let input: HTMLInputElement | HTMLSelectElement;
-      if (step && kind === 'status') {
-        input = select([...new Set([...STATUS, value])].map((v) => [v, v]), value);
-        for (const o of (input as HTMLSelectElement).options) o.disabled = o.value !== value && !canChange(data, r, col, o.value);
-      } else if (kind === 'yesno' || kind === 'approval') input = select([...new Set(['', 'Ja', 'Nein', value])].map((v) => [v, v || '– auswählen –']), value);
-      else {
-        input = h('input', { type: step && (kind === 'date' || kind === 'number') ? kind : 'text' });
-        if (kind === 'number') { (input as HTMLInputElement).step = 'any'; input.value = Number.isFinite(numberValue(value)) ? String(numberValue(value)) : ''; }
-        else input.value = step && kind === 'date' ? dateKey(value) || '' : value;
-      }
+      const input = makeEditor(data, r, col, true);
       const id = 'field-' + col, errorId = id + '-error';
       const error = h('div', { id: errorId, className: 'error', role: 'alert' });
       input.id = id;
       input.disabled = col === data.id;
       input.setAttribute('aria-describedby', errorId);
       input.onchange = async () => {
-        const next = step ? canonical(kind, input.value) : input.value;
+        const next = step ? canonical(kind, entered(input)) : entered(input);
         status('Speichern …');
         try {
           const result = await pt['setValue']!(open.uuid, selected, col, next);
           open.revision = result.revision;
           r[col] = next;
+          // V2: the service may normalize the value and recompute formula fields.
+          if (result.row) result.row.forEach((v: string, i: number) => { r[i] = v; });
           status('✓ Gespeichert (Revision ' + result.revision + ')');
           draw();
           drawDetail();
@@ -375,7 +387,7 @@ export function objectsView(root: HTMLElement) {
         } catch (e) {
           error.textContent = (e as Error).message;
           input.setAttribute('aria-invalid', 'true');
-          input.value = kind === 'date' ? dateKey(value) || '' : value;
+          input.value = makeEditor(data, r, col, true).value;
           status('⚠ Nicht gespeichert');
         }
       };
@@ -403,7 +415,8 @@ export function objectsView(root: HTMLElement) {
     const first = data.rows.findIndex((r) => r.join(' ').toLowerCase().includes(search.value.toLowerCase()));
     if (first >= 0) { selected = first; draw(); drawDetail(); document.getElementById('field-' + data.id)?.scrollIntoView({ block: 'nearest' }); }
   };
-  const newId = h('input', { type: 'text' }), newLabel = h('input', { type: 'text' });
+  const autoId = !!data.defs?.fields.find((f) => f.col === data.id)?.counter;
+  const newId = h('input', { type: 'text', ...(autoId ? { placeholder: 'leer lassen: nächste Nummer' } : {}) }), newLabel = h('input', { type: 'text' });
   const add = async () => {
     if (await atField(newId, async () => {
       await pt['addObject']!(open.uuid, open.revision, newId.value, newLabel.value);
@@ -430,7 +443,7 @@ export function objectsView(root: HTMLElement) {
   root.append(h('section', {}, h('div', { className: 'toolbar' }, field('Objekt suchen', search), field('Statusfilter', states),
     tipped('Neue Objekt-ID', newId, 'objectid'), tipped('Anzeigename', newLabel, 'label'), button('+ Objekt', add))),
     data.help?.intro ? h('details', {}, h('summary', {}, 'Über dieses Projekt'), h('p', { className: 'pre' }, data.help.intro)) : '',
-    h('div', { className: 'toolbar' }, button('Hilfetexte zu den Feldern bearbeiten …', editExplanations), tip('projecthelp')), modeBar, options, delegation, bulk, listBox, detail);
+    isSimple() ? '' : h('div', { className: 'toolbar' }, button('Hilfetexte zu den Feldern bearbeiten …', editExplanations), tip('projecthelp')), modeBar, options, delegation, bulk, listBox, detail);
   drawFilters();
   drawColumns();
   draw();

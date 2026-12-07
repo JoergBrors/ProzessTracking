@@ -6,7 +6,7 @@ const { test, expect, _electron } = require('@playwright/test');
 const { workbook } = require('../regression/helpers.cjs');
 
 const root = path.resolve(__dirname, '../..');
-const VIEWS = ['Projekte', 'Dashboard', 'Objekte', 'Prozessvorlage', 'Eingabelayout', 'Sicherungen', 'Einstellungen'];
+const VIEWS = ['Projekte', 'Beispiele & Vorlagen', 'Dashboard', 'Portfolio', 'Objekte', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Ressourcen', 'Delegationen', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Sicherungen', 'Einstellungen'];
 const environment = (dir) => {
   const env = { ...process.env, PT_DATA_DIR: path.join(dir, 'data'), PT_TEST_PATHS: '{}' };
   delete env.ELECTRON_RUN_AS_NODE;
@@ -16,12 +16,15 @@ async function launch() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-e2e-'));
   const app = await _electron.launch({ args: [root], env: environment(dir) });
   const page = await app.firstWindow();
+  await page.evaluate(() => { localStorage.setItem('pt.simple', '0'); localStorage.setItem('pt.projectView', 'large'); });
+  await page.reload();
   page.on('dialog', (d) => d.accept());
   await expect(page.locator('#title')).toHaveText('Projekte');
   return { dir, app, page };
 }
 const nav = (page, name) => page.getByRole('navigation').getByRole('button', { name }).click();
 const demo = async (page) => {
+  await nav(page, 'Beispiele & Vorlagen');
   await page.getByRole('button', { name: 'NE4-Demo anlegen' }).click();
   await expect(page.locator('#title')).toHaveText('Objekte');
 };
@@ -199,6 +202,8 @@ async function storeLaunch(answer) {
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await _electron.launch({ args: [path.join(__dirname, '..', '..')], env });
   const page = await app.firstWindow();
+  await page.evaluate(() => { localStorage.setItem('pt.simple', '0'); localStorage.setItem('pt.projectView', 'large'); });
+  await page.reload();
   const questions = [];
   page.on('dialog', (d) => { questions.push(d.message()); return answer ? d.accept() : d.dismiss(); });
   await expect(page.locator('#title')).toHaveText('Projekte');
