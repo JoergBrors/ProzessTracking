@@ -58,6 +58,9 @@ function asideName(root: string, name: string): string {
   const stem = name.replace(/\.master\.xlsx$/i, ''), stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
   for (let n = 1; ; n++) { const path = join(root, `${stem} (extern ${stamp}${n > 1 ? ' ' + n : ''}).xlsx`); if (!existsSync(path)) return path; }
 }
+export interface Chat { id: string; title: string; updatedAt: string; about: string; usage: { input: number; output: number; requests: number }; messages: unknown[] }
+const CHAT_LIMIT = 30;
+
 export class AppService {
   readonly repo: Repository;
   private readonly defaultRoot: string;
@@ -1246,6 +1249,27 @@ export class AppService {
     }
   }
 
+  // --- conversations with the assistant: kept in the database, so they are part of the full backup ---
+
+  private storedChats(raw = this.repo.meta('ai:chats')): Chat[] {
+    try {
+      const list = JSON.parse(raw || '[]');
+      return Array.isArray(list) ? list.filter((c): c is Chat => !!c && typeof c.id === 'string' && typeof c.title === 'string' && typeof c.updatedAt === 'string' && Array.isArray(c.messages)) : [];
+    } catch { return []; }
+  }
+  chats() { return this.storedChats().map(({ id, title, updatedAt }) => ({ id, title, updatedAt })); }
+  chat(id: unknown) { return this.storedChats().find((c) => c.id === id) ?? null; }
+  /** Newest first; the oldest conversations drop out above the limit. */
+  saveChat(chat: Chat) {
+    if (JSON.stringify(chat).length > 600_000) return;
+    this.repo.setMeta('ai:chats', JSON.stringify([chat, ...this.storedChats().filter((c) => c.id !== chat.id)].slice(0, CHAT_LIMIT)));
+    this.changed();
+  }
+  deleteChat(id: unknown) {
+    this.repo.setMeta('ai:chats', JSON.stringify(this.storedChats().filter((c) => c.id !== id)));
+    this.changed();
+  }
+
   /** Restores settings only. Folders are taken over only if they exist on this computer. */
   restoreSettings(createdAt: unknown, root?: unknown): string[] {
     const meta = readMeta(this.setFile(join(this.knownRoot(root), 'full'), createdAt, '.db'));
@@ -1261,6 +1285,10 @@ export class AppService {
       }
       else skipped.push(label + ' nicht vorhanden: ' + path);
     }
+    // conversations that are missing here come back; existing ones are not overwritten
+    const here = this.storedChats(), known = new Set(here.map((c) => c.id));
+    const back = this.storedChats(meta.get('ai:chats') ?? null).filter((c) => !known.has(c.id));
+    if (back.length) this.repo.setMeta('ai:chats', JSON.stringify([...here, ...back].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, CHAT_LIMIT)));
     this.changed();
     return skipped;
   }

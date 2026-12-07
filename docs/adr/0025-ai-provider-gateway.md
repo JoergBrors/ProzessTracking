@@ -9,4 +9,7 @@ Status: angenommen (Epic #19, Etappe 2). Gegen simulierte Anbieter getestet, **n
 - Die Assistentenschleife bietet nur die lesenden MCP-Werkzeuge an und begrenzt Runden, Aufrufe, Tokens und Ergebnisgröße. Kein Anbieterwechsel ohne Zutun des Benutzers.
 
 ## Noch offen
-Anmeldung mit Entra ID, Streaming, eigenes Chatfenster, gespeicherte Verläufe. Schlüsselspeicherung, Einwilligung und Ansicht „Assistent“ sind umgesetzt (`src/main/ai.ts`).
+Streaming, eigenes Chatfenster. Schlüsselspeicherung, Einwilligung und Ansicht „Assistent“ sind umgesetzt (`src/main/ai.ts`).
+
+## Nachtrag (Vorgaben des Eigentümers)
+Gespräche werden gespeichert und dürfen in der Sicherung liegen. Eine Anmeldung über eine Entra-ID-App-Registrierung wird nicht gebaut; es bleiben API-Schlüssel oder ein von Hand eingefügtes Token.

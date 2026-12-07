@@ -47,7 +47,7 @@ export function createAssistant(service: AppService, version: string, simulated:
   return {
     models: (c: Connection) => listModels(fetcher, c.profile, c.secret, AbortSignal.timeout(30_000)),
     test: (c: Connection) => testModel(fetcher, c.profile, c.secret, c.model),
-    async ask(c: Connection, history: Message[], question: string, about?: unknown) {
+    async ask(c: Connection, history: Message[], question: string, about?: unknown, chat?: unknown) {
       if (running) throw Error('Es läuft bereits eine Anfrage.');
       if (!c.model) throw Error('Bitte zuerst ein Modell eintragen.');
       if (!question.trim() || question.length > 4000 || !Array.isArray(history) || JSON.stringify(history).length > 500_000) throw Error('Die Frage ist leer oder der Verlauf zu lang. Bitte neu beginnen.');
@@ -59,12 +59,28 @@ export function createAssistant(service: AppService, version: string, simulated:
       const timer = setTimeout(() => running?.abort(), 180_000);
       try {
         const turn = await ask({ fetcher, ...c, mcp, signal: running.signal, ...(focus ? { focus: { uuid: focus.uuid, name: focus.name } } : {}) }, history, question.trim());
-        return { ...turn, plan: plan as (Change & { id: string }) | null, file: offer as (FileOffer & { id: string }) | null };
+        const former = service.chat(chat);
+        const id = former?.id ?? randomUUID();
+        service.saveChat({
+          id, title: former?.title ?? question.trim().slice(0, 80), updatedAt: new Date().toISOString(), about: focus?.uuid ?? '', messages: turn.messages,
+          usage: { input: (former?.usage.input ?? 0) + turn.usage.input, output: (former?.usage.output ?? 0) + turn.usage.output, requests: (former?.usage.requests ?? 0) + turn.usage.requests },
+        });
+        return { ...turn, chat: id, plan: plan as (Change & { id: string }) | null, file: offer as (FileOffer & { id: string }) | null };
       } finally {
         clearTimeout(timer);
         running = null;
       }
     },
+    chats: () => service.chats(),
+    /** Opens a stored conversation; open proposals of the former one are dropped. */
+    chat(id: unknown) {
+      plan = null; offer = null;
+      const found = service.chat(id);
+      if (!found) throw Error('Dieses Gespräch gibt es nicht mehr.');
+      const project = service.overview().projects.find((p) => p.uuid === found.about);
+      return { ...found, about: project ? { uuid: project.uuid, name: project.name } : null };
+    },
+    chatDelete(id: unknown) { service.deleteChat(id); },
     cancel() { running?.abort(); },
     /** The user confirms the proposal that was shown. The plan is taken from here, not from the window, and can be used once. */
     async apply(id: unknown) {

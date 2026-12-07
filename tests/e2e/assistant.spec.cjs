@@ -72,6 +72,7 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await page.getByLabel('Ihre Frage').fill('paket');
   await button(page, 'Fragen').click();
   await expect(button(page, 'Datei speichern …')).toBeVisible();
+  await expect(page.getByLabel('Gespeicherte Gespräche')).toContainText('entwirf Gartenhausboden');
   await button(page, 'Datei speichern …').click();
   await expect(page.locator('#status')).toContainText('Datei gespeichert');
   expect(fs.existsSync(path.join(dir, 'paket.zip'))).toBe(true);

@@ -79,6 +79,10 @@ export const INVENTORY: Record<string, Availability> = {
   practiceWorkbook: planned('artifact'),
   savePracticeWorkbook: planned('artifact'),
   saveDemoFiles: planned('artifact'),
+  chats: excluded('Gespräche des Benutzers; ein Modell sieht nur das laufende.'),
+  chat: excluded('Gespräche des Benutzers; ein Modell sieht nur das laufende.'),
+  saveChat: excluded(INTERNAL),
+  deleteChat: excluded(DESTRUCTIVE),
   // never
   remove: excluded(DESTRUCTIVE),
   resetExample: excluded(DESTRUCTIVE),

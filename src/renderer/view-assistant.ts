@@ -1,4 +1,4 @@
-// Assistant: set up one provider, then ask questions about the projects. Read-only; the conversation is kept until the app closes.
+// Assistant: set up one provider, then ask about projects. Writing needs the user's confirmation; conversations are stored by the service.
 import { openProject, pt, run, state, status } from './context.js';
 import { button, field, h, select, table } from './dom.js';
 import { markdown } from './markdown.js';
@@ -12,11 +12,12 @@ type Plan = { id: string } & (
   | { kind: 'extend'; project: string; name: string; lines: { kind: string; object: string; text: string }[] }
   | { kind: 'draft'; preview: { name: string; goal: string; tasks: { id: string; title: string; phase: string; days: string; after: string[]; resources: string[] }[]; risks: { risk: string; probability: string; impact: string; measure: string }[]; questions: string[]; assumptions: string[]; planning: { kind: string; object: string; text: string }[] } });
 let plan: Plan | null = null;
+let chatId = '';
 let offered: { id: string; name: string; label: string } | null = null;
 /** The project taken over in this conversation; follow-up questions are about it. */
 let about: { uuid: string; name: string } | null = null;
 const used = { input: 0, output: 0, requests: 0 };
-const reset = () => { messages = []; tools.length = 0; plan = null; about = null; offered = null; Object.assign(used, { input: 0, output: 0, requests: 0 }); };
+const reset = () => { messages = []; tools.length = 0; plan = null; about = null; offered = null; chatId = ''; Object.assign(used, { input: 0, output: 0, requests: 0 }); };
 
 export async function assistantView(root: HTMLElement) {
   const s = await pt['aiStatus']!();
@@ -151,6 +152,30 @@ export async function assistantView(root: HTMLElement) {
       button('Datei speichern …', () => run(async () => { if (await pt['aiSaveFile']!(f.id)) status('✓ Datei gespeichert'); }), { className: 'primary' })));
   };
   drawFile();
+  const chats = h('select', { 'aria-label': 'Gespeicherte Gespräche' });
+  const drawChats = async () => {
+    const list: { id: string; title: string; updatedAt: string }[] = await pt['aiChats']!();
+    chats.replaceChildren(h('option', { value: '' }, 'Neues Gespräch'),
+      ...list.map((c) => h('option', { value: c.id }, new Date(c.updatedAt).toLocaleDateString('de-DE') + ' · ' + c.title)));
+    chats.value = list.some((c) => c.id === chatId) ? chatId : '';
+    remove.disabled = !chats.value;
+  };
+  chats.onchange = () => run(async () => {
+    const id = chats.value;
+    reset();
+    if (id) {
+      const found = await pt['aiChat']!(id);
+      chatId = id; messages = found.messages; about = found.about; Object.assign(used, found.usage);
+    } else await pt['aiDiscard']!();
+    await state.render();
+  });
+  const remove = button('Gespräch löschen', () => run(async () => {
+    await pt['aiChatDelete']!(chatId);
+    await pt['aiDiscard']!();
+    reset();
+    await state.render();
+  }, '✓ Gespräch gelöscht'), { disabled: true });
+  await drawChats();
   const question = h('textarea', { rows: 3, maxLength: 4000 });
   const send = button('Fragen', () => run(async () => {
     if (busy || !question.value.trim()) return;
@@ -158,7 +183,8 @@ export async function assistantView(root: HTMLElement) {
     send.disabled = true;
     status('Der Assistent arbeitet …');
     try {
-      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid);
+      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId);
+      chatId = turn.chat;
       used.input += turn.usage.input; used.output += turn.usage.output; used.requests += turn.usage.requests;
       drawUsage();
       messages = turn.messages;
@@ -169,12 +195,13 @@ export async function assistantView(root: HTMLElement) {
       tools.push(...turn.used.map((u: { tool: string; ok: boolean }) => u.tool + (u.ok ? '' : ' (fehlgeschlagen)')));
       question.value = '';
       draw();
+      await drawChats();
       status('✓ Antwort erhalten');
     } finally { busy = false; send.disabled = false; }
   }), { className: 'primary', disabled: !s.configured || busy });
   draw();
   root.append(h('section', {}, setup), h('section', {}, h('h2', {}, 'Fragen zu Ihren Projekten'),
-    h('p', { className: 'muted' }, 'Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Das Gespräch endet mit dem Schließen der App.'),
-    context, log, proposal, download, field('Ihre Frage', question),
-    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => { reset(); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); }), infoButton), info));
+    h('p', { className: 'muted' }, 'Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'),
+    h('div', { className: 'toolbar' }, chats, remove), context, log, proposal, download, field('Ihre Frage', question),
+    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), infoButton), info));
 }

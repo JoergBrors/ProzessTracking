@@ -186,3 +186,17 @@ test('extension: new data field and process step for all objects', async (t) => 
   assert.deepEqual(data.rows[2].slice(-2), ['', 'Offen']);
   assert.throws(() => service.planExtension(uuid, input), /bereits vorhanden/);
 });
+
+test('conversations are stored, part of the full backup, restorable and deletable', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-chat-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const chat = { id: 'a', title: 'Frage', updatedAt: '2026-01-02T00:00:00.000Z', about: '', usage: { input: 1, output: 1, requests: 1 }, messages: [{ role: 'user', content: 'Hallo' }] };
+  service.saveChat(chat);
+  await service.backup('full');
+  const point = service.restorePoints();
+  service.deleteChat('a');
+  assert.equal(service.chats().length, 0);
+  service.restoreSettings(point.full[0].createdAt);
+  assert.deepEqual(service.chat('a').messages, chat.messages);
+});

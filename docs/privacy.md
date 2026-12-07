@@ -11,3 +11,6 @@
   Blattschutz ist kein Zugriffsschutz.
 - Gelöschte Projekte behalten ihre letzte gültige Sicherung, bis sie endgültig gelöscht wird.
 - Kein Mehrbenutzerbetrieb.
+
+## Gespräche mit dem Assistenten
+Die 30 neuesten Gespräche, einschließlich der dafür gelesenen Projektdaten, werden unverschlüsselt in der Datenbank gespeichert und sind Teil der Gesamtsicherung. Sie lassen sich einzeln löschen; ältere Sicherungen behalten sie. Das Löschen eines Projekts entfernt keine Gespräche.
