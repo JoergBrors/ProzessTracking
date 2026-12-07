@@ -1,4 +1,5 @@
 // Choose which fields a delegate sees and fills in, then save the workbook.
+import { overlapping } from '../domain/v2/delegations.js';
 import { META_SHEET, parseReturned } from '../domain/delegation.js';
 import { viewIndex } from '../domain/views.js';
 import { fieldGuide } from '../domain/guide.js';
@@ -44,6 +45,9 @@ export function delegationPanel(root: HTMLElement, rows: number[]) {
     h('div', { className: 'toolbar' },
       button('Excel zum Delegieren speichern …', () => run(async () => {
         if (!confirm('Die Datei enthält die ausgewählten Daten unverschlüsselt und kann personenbezogene Angaben enthalten. Speichern?')) return;
+        const clash = overlapping(data, rows.map((r) => data.rows[r]![data.id]!.trim()), data.headers.filter((_, c) => c !== data.id && choices[c]!.mode.value === 'write'));
+        if (clash.length && !confirm('Diese Schreibbereiche sind bereits delegiert:\n' + clash.slice(0, 5).map((x) => `${x.recipient || x.id}: ${x.objects.slice(0, 5).join(', ')} – ${x.fields.join(', ')}`).join('\n')
+          + '\nAbweichende Rückgaben erscheinen beim Einlesen als Konflikt. Trotzdem delegieren?')) return;
         if (!(await pt['exportDelegation']!(open.uuid, rows, choices.map((c) => c.mode.value), Number(reserveCount.value) > 0 ? { count: Number(reserveCount.value), delegation: reserveName.value } : undefined, { recipient: recipient.value, description: description.value, due: due.value }))) throw Error('Export abgebrochen.');
         if (Number(reserveCount.value) > 0) await reload();
         status('✓ Delegationsdatei gespeichert');

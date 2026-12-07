@@ -63,14 +63,14 @@ Die Abschnitte 1 bis 6 beschreiben den Stand nach Phase H; maßgeblich für den 
 - **Neu bekannt:** Stammdaten und Historie gelten je Projekt; Excel-Tabellen (ListObject) und Zellformeln fehlen; Import fremder Dropdowns fehlt; Rückläufer- und Konfliktbeispiele der Demos fehlen.
 
 ## 8. Auftrag „Funktionale Fertigstellung“ – Stand 07.12.2026
-Umgesetzt: Terminverfolgung und Projekt-Meilensteine; native Excel-Tabellen und Zellformeln für Formelfelder auf Zahlenfeldern; Datums- und Fristregeln in der Delegationsdatei; Auslastung über die Zeit; Kosten je Ebene.
+Umgesetzt: Terminverfolgung und Projekt-Meilensteine; native Excel-Tabellen und Zellformeln für Formelfelder auf Zahlenfeldern; Datums- und Fristregeln in der Delegationsdatei; Auslastung über die Zeit; Kosten je Ebene; Kanban-Durchflusskennzahlen aus der Historie; Hinweis auf überschneidende Delegationen.
 
 Offen (nicht begonnen, sofern nicht anders genannt):
 - Excel: Übernahme vorhandener Excel-Konfiguration (Dropdowns, benannte Bereiche, Prüfungen, Tabellen, Formeln); Konfigurations-Merge aus der Master-Excel; Schutz noch nicht eingelesener externer Änderungen und stabiler Dateiname über das Vorhandene hinaus; weitere Formelarten.
 - Projektübergreifende Stammdaten mit Gültigkeitsbereichen.
-- Delegation: mehrere Empfänger je Objekt mit Überschneidungsprüfung; nicht eindeutig einordenbare Rückläufer als Konflikt; Verwaltung der Reservierungen; feinere Rückgabezustände.
+- Delegation: Überschneidungen werden nur beim Ausgeben gemeldet (keine eigene Übersicht); nicht eindeutig einordenbare Rückläufer als Konflikt; Verwaltung der Reservierungen; feinere Rückgabezustände.
 - Terminregeln in Arbeitstagen als Prozessregel; Meilensteine als Voraussetzung.
-- Agil: historisches Burndown/Burnup, Kanban-Kennzahlen aus der Historie, mehrere Boards, Hybrid-Verknüpfungen.
+- Agil: historisches Burndown/Burnup, mehrere Boards; die Durchflusskennzahlen reichen nur so weit wie die Historie (höchstens 2000 Einträge) und stehen nicht in der Excel, Hybrid-Verknüpfungen.
 - Programme und Portfolio mit gemeinsamen Meilensteinen, Ressourcen, Budgets.
 - Vorlagenverwaltung (Versionen, Archiv, Im-/Export).
 - Erweiterte Demos mit Delegations-, Konflikt- und Planungsbeispielen.

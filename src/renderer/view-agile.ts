@@ -1,4 +1,5 @@
 // "Agil": Kanban board with WIP limits, Scrum sprints and the backlog of the open project (V2).
+import { flowOf } from '../domain/v2/flow.js';
 import { backlogOf, boardOf, sprintsOf, velocity } from '../domain/v2/agile.js';
 import { AGILE_LIMITS, emptyAgile, emptyRelations, type Agile, type Relations } from '../domain/v2/relations.js';
 import { pt, reload, run, state } from './context.js';
@@ -20,6 +21,7 @@ export function agileView(root: HTMLElement) {
   root.append(h('p', { className: 'muted' }, 'Kanban: Karten wandern durch die Werte einer Statusspalte, ein WIP-Limit begrenzt die Arbeit je Spalte. Scrum: Objekte werden Sprints zugeordnet, der Rest bildet den Backlog. ', tip('agile')));
 
   // ---- the board as saved
+  const flowHost = h('div');
   const board = boardOf(data);
   const lane = (name: string, ids: string[], wip: number | undefined, over: boolean, canMove: boolean) => h('section', { className: 'card', 'aria-label': 'Spalte ' + name },
     h('h3', {}, name, h('span', { className: over ? 'pill bad' : 'pill' }, wip === undefined ? String(ids.length) : `${ids.length} von ${wip}`)),
@@ -30,7 +32,17 @@ export function agileView(root: HTMLElement) {
         onchange: (e: Event) => { const to = (e.target as HTMLSelectElement).value; if (to) void run(async () => { await pt['moveCard']!(open.uuid, id, to); await reload(); }, '✓ Karte verschoben'); } })] : []))));
   root.append(h('section', { id: 'kanban' }, h('h2', {}, 'Kanban-Board'),
     board ? h('div', { className: 'grid' }, ...board.lanes.map((l) => lane(l.name, l.ids, l.wip, l.over, true)), ...(board.other.length ? [lane('Ohne Spalte', board.other, undefined, false, true)] : []))
-      : h('p', { className: 'muted' }, 'Noch kein Board. Wählen Sie unten eine Statusspalte und legen Sie Spalten an.')));
+      : h('p', { className: 'muted' }, 'Noch kein Board. Wählen Sie unten eine Statusspalte und legen Sie Spalten an.')), flowHost);
+  if (board) void run(async () => {
+    const f = flowOf(data, await pt['history']!(open.uuid), new Date().toISOString());
+    if (!f) return;
+    const day = (s: string) => (s ? s.slice(0, 10).split('-').reverse().join('.') : '–'), n = (v: number | null) => (v === null ? '–' : String(v));
+    flowHost.replaceChildren(h('section', { id: 'flow', 'aria-label': 'Durchfluss' }, h('h2', {}, 'Durchfluss'),
+      h('p', { className: 'muted' }, `Nur aus aufgezeichneten Statuswechseln. Durchlaufzeit (ab erstem Wechsel) im Mittel: ${n(f.averageLead)} Tage, Bearbeitungszeit: ${n(f.averageCycle)} Tage. Durchsatz je Woche: ${f.throughput.map(([w, c]) => `${w}: ${c}`).join(', ') || '–'}.`
+        + (f.truncated ? ' Die Historie ist an ihrer Grenze; ältere Wechsel fehlen.' : '')),
+      ...(f.rows.length ? [table(['Objekt', 'Erster Wechsel', 'Begonnen', 'Fertig', 'Durchlauf (Tage)', 'Bearbeitung (Tage)', 'Blockiert (Tage)', 'Alter offen (Tage)'],
+        f.rows.slice(0, 500).map((r) => [r.object, day(r.first), day(r.started), day(r.finished), n(r.leadDays), n(r.cycleDays), String(r.blockedDays), n(r.ageDays)]), 'Durchfluss je Objekt')] : [h('p', { className: 'muted' }, 'Noch keine Statuswechsel aufgezeichnet.')])));
+  });
 
   // ---- board setup
   const statusCol = select([[NONE, '– kein Board –'], ...data.headers.map((n, i): [string, string] => [String(i), n])], agile.board ? String(agile.board.statusCol) : NONE, { 'aria-label': 'Statusspalte des Boards' });

@@ -46,6 +46,13 @@ export function selectObjects(data: ProjectData, sel: Selection): number[] {
   return out;
 }
 
+/** Open delegations that may already change one of these fields of one of these objects. */
+export function overlapping(data: ProjectData, objects: string[], fields: string[]): { id: string; recipient: string; objects: string[]; fields: string[] }[] {
+  return (data.issued ?? []).filter((i) => i.status !== 'closed' && i.status !== 'revoked' && i.state !== 'failed')
+    .map((i) => ({ id: i.id, recipient: i.recipient ?? '', objects: objects.filter((o) => i.objects.includes(o)), fields: fields.filter((f) => i.columns.includes(f)) }))
+    .filter((x) => x.objects.length && x.fields.length);
+}
+
 export const isOverdue = (i: Issued, today: string): boolean => !!i.due && i.due < today && derive(i) !== 'Abgeschlossen' && derive(i) !== 'Vollständig zurück' && derive(i) !== 'Widerrufen' && i.state !== 'failed';
 
 export function derive(i: Issued): DerivedStatus {

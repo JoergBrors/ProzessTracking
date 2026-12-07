@@ -67,3 +67,8 @@ Nur Windows. macOS, Windows-Installer und Store: nicht geprüft in dieser Arbeit
 ## Plattformen
 
 **Abschluss:** Lauf 47835843081 (Commit 350e771): alle sechs Windows-Jobs (x64 und ARM64, je EXE, MSI, MSIX) mit Tests bestanden, ohne Veröffentlichung. Die macOS-Ergebnisse stammen von 029eab5; seither wurden nur Tests, Workflow und Dokumente geändert, kein Anwendungscode. Geprüft ist damit: automatische Tests und Paketbau. Nicht geprüft: Installation und Bedienung der Pakete auf echten Geräten.
+
+## Funktionale Fertigstellung, erster Teil (07.12.2026, lokal unter Windows)
+- `npm test`: Unit 221 (220 bestanden, 1 übersprungen), E2E 77 bestanden, 1 übersprungen.
+- In echtem Excel geprüft: Zellformeln und deren Übernahme in neue Tabellenzeilen; Datums- und Fristregel der Delegationsdatei.
+- Nicht ausgeführt: Workflow „Test packages“ (Windows-/macOS-Pakete) für diesen Stand; kein eigener E2E-Test für Auslastung, Kosten, Durchfluss und Überschneidungshinweis (nur Unit-Tests der Rechenlogik).
