@@ -363,7 +363,7 @@ export const CHAPTERS: Chapter[] = [
     id: 'wizard', title: 'Import-Assistent',
     goal: 'Sie legen aus einer Excel-Liste mit Titelzeilen ein einfaches Projekt an, ohne etwas vorher umzubauen.',
     requirements: 'Eine .xlsx-Datei. Die Spaltenüberschriften dürfen unter Titelzeilen stehen.',
-    steps: ['Wählen Sie unter „Projekte“ den „Import-Assistent …“ und öffnen Sie die Datei.', 'Prüfen Sie die erkannten Zeilen: Spaltenüberschriften, Eingabetypen (text, Datum, ja/nein), Wichtigkeit (m = Pflicht, s = optional) und erste Datenzeile.',
+    steps: ['Wählen Sie unter „Projekte“ den „Import-Assistent …“ und öffnen Sie die Datei.', 'Zeilen mit Zahlen oder Daten gelten nicht als Kopfzeile. Stammdatenspalten, die nur Zahlen oder Datumswerte enthalten, werden als „Zahl“ oder „Datum“ vorgeschlagen und später geprüft; Kennungen bleiben Text. Den Datentyp können Sie ändern.', 'Prüfen Sie die erkannten Zeilen: Spaltenüberschriften, Eingabetypen (text, Datum, ja/nein), Wichtigkeit (m = Pflicht, s = optional) und erste Datenzeile.',
       'Wählen Sie bei „Spalten“, was übernommen wird, benennen Sie Spalten um und legen Sie fest, ob sie „Stammdatum“ oder „Prozessschritt“ sind. Hat die Datei keine ID, setzen Sie sie aus Spalten zusammen oder lassen sie nummerieren.',
       'Ordnen Sie unter „Prozessschritte“ die Reihenfolge, den Eingabetyp und ob ein Schritt Pflicht ist.', 'Legen Sie unter „Regeln und Struktur“ die Voraussetzungen fest und gliedern Sie die Felder in Gruppen.',
       'Tragen Sie unter „Beschriftung und Hilfe“ Erklärungen ein.', 'Prüfen Sie die „Zusammenfassung“ und wählen Sie „Projekt anlegen“.'],

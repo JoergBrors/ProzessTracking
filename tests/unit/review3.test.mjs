@@ -72,3 +72,16 @@ test('CR-45, CR-47, CR-27: column and field definition order do not matter; a ye
   assert.deepEqual(checkMaster(mixed).filter((f) => f.severity === 'error'), []);
   assert.deepEqual(projectFromMaster(mixed).data.defs, projectFromMaster(sheets).data.defs);
 });
+
+test('CR-43, CR-44: data rows are no header; numeric and date master data get definitions, identifiers stay text', async () => {
+  const { detectLayout, dataKind, prepareSheet, suggestColumns, buildProject } = await import('../../dist/domain/wizard.js');
+  const sheet = { name: 'x', records: [{ number: 1, values: ['Liste'] }, { number: 2, values: ['Kundennr', 'Menge', 'Seit', 'Fertig'] }, { number: 3, values: ['007', '1,5', '01.02.2026', 'Ja', 'extra'] }] };
+  assert.equal(detectLayout(sheet).header, 2);
+  assert.equal(dataKind('Kundennr', ['7']), 'text');
+  assert.equal(dataKind('Wert', ['007']), 'text');
+  const p = prepareSheet(sheet, 2, 0, 3);
+  const columns = suggestColumns(p).map((c, i) => (i === 3 ? { ...c, role: 'step', kind: 'yesno' } : c));
+  const data = buildProject(p, { columns, order: [3], deps: {}, intro: '', id: { mode: 'column', index: 0 } });
+  assert.deepEqual(data.defs.fields.map((f) => f.type), ['Zahl', 'Datum']);
+  assert.deepEqual(data.rows[0].slice(0, 3), ['007', '1.5', '2026-02-01']);
+});
