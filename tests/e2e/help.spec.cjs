@@ -1122,6 +1122,8 @@ test('Felddefinitionen: Zahlenfeld prüft Eingaben in der Tabelle', async () => 
 test('Mastervorlage: exportieren und als neues Projekt importieren', async () => {
   const { app, page, paths, errors } = await launch({ save_master: 'master.xlsx' });
   await demo(page, 'Demo B anlegen');
+  // Wait until the project is open: "Sicherungen" can be clicked without one and would then have no export button.
+  await expect(page.locator('#title')).toHaveText('Objekte');
   await nav(page, 'Sicherungen');
   // The native confirm() of the privacy notice is answered in the page: Playwright sometimes misses the dialog event of an Electron window and the click then hangs.
   await page.evaluate(() => { window.confirm = () => true; });

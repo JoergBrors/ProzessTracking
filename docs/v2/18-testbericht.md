@@ -50,7 +50,7 @@ Workflow „Test packages“, Lauf 47830433744, Commit 029eab5, `target=all`, `a
 Fehlschläge unter Windows:
 - „Prozessverlauf bleibt sichtbar“ (alle sechs Jobs): Testfehler bei niedrigem Fenster, lokal nachgestellt, auch auf dem Stand davor (2f24392). Test korrigiert.
 - „Eingabelayout … Tabellenspalten“ (ein Job): Der Test klickte, bevor die Tabelle neu gezeichnet war (aus dem Code geschlossen, nicht nachgestellt). Test korrigiert.
-- „Mastervorlage exportieren und importieren“ (drei Jobs): hängt bis zur Zeitgrenze, sonst rund 2 s. **Ursache offen**; lokal in 40 Läufen nicht nachstellbar. Der Workflow sichert jetzt die Traces.
+- „Mastervorlage exportieren und importieren“ (drei Jobs): hängt bis zur Zeitgrenze, sonst rund 2 s. Ursache (aus den Traces eines zweiten Laufs, 47833894021): Der Test klickte „Sicherungen“, bevor das Demoprojekt offen war; die Ansicht hat dann keinen Export-Knopf. Lokal mit künstlicher Verzögerung nachgestellt; Test wartet jetzt. Kein Fehler der Anwendung bei normaler Bedienung.
 Nur Windows. macOS, Windows-Installer und Store: nicht geprüft in dieser Arbeit.
 
 ## Zeitüberschreitungen am 07.12.2026
