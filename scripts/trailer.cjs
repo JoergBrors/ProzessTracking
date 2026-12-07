@@ -121,6 +121,8 @@ async function main() {
   fs.mkdirSync(path.join(dir, 'OneDrive'));
   const app = await _electron.launch({ args: ['--force-device-scale-factor=1', root], env, recordVideo: { dir: path.join(dir, 'video'), size: { width: W, height: H } } });
   const page = await app.firstWindow();
+  await page.evaluate(() => localStorage.setItem('pt.simple', '0'));
+  await page.reload();
   page.on('dialog', (d) => d.accept());
   await app.evaluate(({ BrowserWindow }, [w, h]) => { const win = BrowserWindow.getAllWindows()[0]; win.setContentSize(w, h); win.center(); }, [W, H]);
   await page.setViewportSize({ width: W, height: H });

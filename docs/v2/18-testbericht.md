@@ -5,7 +5,7 @@ Alle Angaben stammen aus tatsächlich ausgeführten Läufen auf dem Entwicklungs
 ## Ausgeführte Befehle und Ergebnis (letzter Lauf, Branch `feature/v2-completion`)
 | Befehl | Ergebnis |
 |---|---|
-| `npm test` (= `npm run test:unit` + `npm run test:e2e`) | Unit: 199 Tests, 198 bestanden, 0 fehlgeschlagen, 1 übersprungen. E2E (Playwright, echte Electron-App) auf dem Abschlussstand: 74 bestanden, 0 fehlgeschlagen, 1 übersprungen (visuelle Referenzen nur auf den CI-Runnern), Dauer 2,0 min |
+| `npm test` (= `npm run test:unit` + `npm run test:e2e`) | Unit: 200 Tests, 199 bestanden, 0 fehlgeschlagen, 1 übersprungen. E2E (Playwright, echte Electron-App) auf dem Abschlussstand: 74 bestanden, 0 fehlgeschlagen, 1 übersprungen (visuelle Referenzen nur auf den CI-Runnern), Dauer 2,0 min |
 | `node scripts/perf-v2.mjs 1000,5000,20000` | Messtabelle in `26-performance.md` |
 | `npm run help:screenshots`, `npm run handbook` | Screenshots aus der laufenden App und Handbuch neu erzeugt; PDF/HTML liegen unter `build.noindex/handbook` (nicht im Repository) |
 

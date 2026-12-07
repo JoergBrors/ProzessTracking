@@ -16,6 +16,8 @@ async function main() {
   fs.mkdirSync(path.join(dir, 'OneDrive'));
   const app = await _electron.launch({ args: ['--force-device-scale-factor=1', root], env });
   const page = await app.firstWindow();
+  await page.evaluate(() => localStorage.setItem('pt.simple', '0'));
+  await page.reload();
   page.on('dialog', (d) => d.accept());
   await page.locator('#title', { hasText: 'Projekte' }).waitFor();
   await page.setViewportSize({ width: 1200, height: 820 });

@@ -1,6 +1,7 @@
 // In-app help: tooltips, the help view and the guided introduction.
 import { fieldGuide } from '../domain/guide.js';
 import { viewIndex } from '../domain/views.js';
+import { showAllForTour } from './simple.js';
 import type { ProjectData } from '../domain/model.js';
 import { openProject, pt, run, state } from './context.js';
 import { button, field, h } from './dom.js';
@@ -155,11 +156,14 @@ export async function startTour() {
 }
 
 export function endTour() {
+  showAllForTour(false);
+  void state.render();
   step = -1;
   document.getElementById('tour')!.replaceChildren();
 }
 
 async function goTo(next: number) {
+  showAllForTour(true);
   step = next;
   const s = TOUR[step]!;
   state.view = s.view;

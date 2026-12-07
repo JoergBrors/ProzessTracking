@@ -13,6 +13,8 @@ async function launch(paths = {}) {
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await _electron.launch({ args: [root], env });
   const page = await app.firstWindow();
+  await page.evaluate(() => localStorage.setItem('pt.simple', '0'));
+  await page.reload();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -269,6 +271,11 @@ test('eigene Erklärungen schreiben, am Feld lesen und Objekte als Excel delegie
 test('Einfache Ansicht: nur das Nötigste, Rückkehr zur vollen Ansicht', async () => {
   const { app, page, errors } = await launch();
   const names = async () => (await page.locator('#nav button').allTextContents()).map((x) => x.trim());
+  // Without a stored choice the simple view is on.
+  await page.evaluate(() => localStorage.removeItem('pt.simple'));
+  await page.reload();
+  await expect(page.getByRole('switch', { name: /Einfache Ansicht/ })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('switch', { name: /Einfache Ansicht/ }).click();
   await demo(page, 'NE4-Demo anlegen');
   await expect(page.getByLabel('NE4-001 zum Delegieren auswählen')).toBeVisible();
   await expect(button(page, 'Delegation zurücklesen …')).toBeVisible();

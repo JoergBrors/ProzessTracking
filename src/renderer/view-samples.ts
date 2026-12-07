@@ -17,20 +17,20 @@ async function catalogSection(created: (uuid: string | null) => Promise<void>) {
     list.replaceChildren(...(shown.length ? shown.map((d) => {
       const guide = h('ol', { hidden: true }, ...d.guide.map((g) => h('li', {}, g)));
       return h('section', { 'data-demo': d.id, 'aria-label': d.name }, h('h4', {}, d.name),
-        h('p', { className: 'muted' }, `${d.industry} Â· ${d.method} Â· ${d.objects} Objekte Â· erfundene Daten`), h('p', {}, d.summary),
+        h('p', { className: 'muted' }, `${d.industry} · ${d.method} · ${d.objects} Objekte · erfundene Daten`), h('p', {}, d.summary),
         h('div', { className: 'toolbar' },
           button('Als Demo anlegen', () => run(async () => created(await pt['createExample']!(d.id))), { 'aria-label': 'Als Demo anlegen: ' + d.name }),
           button('Anleitung ein-/ausblenden', () => { guide.hidden = !guide.hidden; }, { 'aria-label': 'Anleitung ein- oder ausblenden: ' + d.name }),
-          button('Beispieldateien speichern â€¦', () => run(async () => {
+          button('Beispieldateien speichern …', () => run(async () => {
             const files: string[] = await pt['saveDemoFiles']!(d.id);
-            if (files.length) status('âœ“ ' + files.length + ' Dateien gespeichert: ' + files.join(', '));
+            if (files.length) status('✓ ' + files.length + ' Dateien gespeichert: ' + files.join(', '));
           }), { 'aria-label': 'Beispieldateien speichern: ' + d.name })), guide);
     }) : [h('p', { className: 'muted' }, 'Kein Demo passt zu diesem Filter.')]));
   };
   industry.onchange = draw; method.onchange = draw;
   draw();
   return h('section', { id: 'catalog' }, h('h2', {}, 'Demo-Katalog IT-Management ', tip('catalog')),
-    h('p', { className: 'muted' }, 'ZwÃ¶lf realistische, aber erfundene Projekte. Jede Demo wird als eigenes Projekt angelegt, kann zurÃ¼ckgesetzt werden und berÃ¼hrt Ihre Projekte nicht.'),
+    h('p', { className: 'muted' }, 'Zwölf realistische, aber erfundene Projekte. Jede Demo wird als eigenes Projekt angelegt, kann zurückgesetzt werden und berührt Ihre Projekte nicht.'),
     h('div', { className: 'toolbar' }, field('Branche', industry), field('Methode', method)), list);
 }
 

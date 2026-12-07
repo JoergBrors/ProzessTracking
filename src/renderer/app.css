@@ -9,6 +9,7 @@ nav{background:var(--nav);color:var(--on-nav);padding:1rem .6rem}
 .brand{font-weight:700;margin:0 .5rem 1rem}
 nav ul{list-style:none;margin:0;padding:0;display:grid;gap:.2rem}
 nav .nav-group{margin-top:.4rem}nav .nav-title{display:block;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;padding:.2rem .5rem}nav button{width:100%;text-align:left;background:transparent;color:var(--on-nav);border-color:transparent}
+@media(min-width:761px){#shell>nav{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto}}
 nav button[aria-current=page]{background:var(--surface);color:var(--text)}
 #content{padding:1rem 1.2rem;min-width:0}
 header{display:flex;gap:1rem;align-items:baseline;flex-wrap:wrap}
