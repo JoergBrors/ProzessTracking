@@ -41,7 +41,7 @@ Offen (Phase L, `19-rest-roadmap.md`): mehrere Empfänger je Objekt, Konfliktüb
 | Vorgänger, „erledigt“ | Formel (Auswahlliste, Grau) |
 | „ausgefüllt“, „gleich“, „größer 0“ | Formel; in echtem Excel geprüft |
 | Pflichtschritt | „Nicht erforderlich“ wird nicht angeboten |
-| Datumsreihenfolge, fristabhängige Regel | nicht abgebildet; auf dem Deckblatt gekennzeichnet |
+| Datumsreihenfolge, fristabhängige Regel | Formel (JJJJ-MM-TT, TT.MM.JJJJ oder Excel-Datum; `TODAY()`), in echtem Excel geprüft; fehlt eine benötigte Spalte in der Datei, auf dem Deckblatt gekennzeichnet. Unmögliche Daten wie 31.02. lehnt erst die App ab |
 | Quelle nicht zum Ausfüllen mitgegeben und Regel unerfüllt | Zelle gesperrt |
 
 Beim Einlesen prüft die App alle Regeln verbindlich; Kopieren und Einfügen umgeht die Excel-Prüfung.

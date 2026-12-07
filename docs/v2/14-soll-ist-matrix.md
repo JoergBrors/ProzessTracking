@@ -1,4 +1,4 @@
-# V2: Soll-Ist-Matrix (Stand nach Phasen I, J, K, P)
+# V2: Soll-Ist-Matrix (Stand 07.12.2026, Branch feature/v2-completion)
 
 Grundlage: Release-Abnahmecheckliste, Abschnitt 62 des Auftrags (`14-chatgptprompt.md`). Jede Zeile ist eine Prüfbedingung, nicht eine Funktion; die Einordnung nennt, was **belegt** ist. Details je Funktion: `20-implementierungsstatus.md`.
 
@@ -13,7 +13,7 @@ Grundlage: Release-Abnahmecheckliste, Abschnitt 62 des Auftrags (`14-chatgptprom
 | 7 | Reservierte Nummernbereiche sicher verwaltet | Implementiert und getestet | F03/F07; keine Oberfläche zum Einsehen/Schließen (L) |
 | 8 | Automatische Master-Excel-Aktualisierung implementiert | Implementiert und getestet | `master-export.test.mjs`, e2e |
 | 9 | Native Excel-Datentypen implementiert | Implementiert, externe Prüfung offen | Zahl, Datum, Währung, Prozent, Text; `excel-native.test.mjs`; echtes Excel nicht geprüft |
-| 10 | Native Excel-Formeln implementiert | Teilweise implementiert | Berechnungsformeln werden als Text/Beispiel geführt und von der App gerechnet; keine Excel-Zellformeln |
+| 10 | Native Excel-Formeln implementiert | Teilweise implementiert | Formelfelder auf Zahlenfeldern sind Excel-Zellformeln in nativen Tabellen (`excel-formulas.test.mjs`, in echtem Excel geprüft). Offen: Summen/Aggregationen, Datums-, Text- und Bedingungsformeln, Regex-Funktionen, Formeln in Delegationsdateien |
 | 11 | Regex-Regeln in unterstützten Excel-Versionen implementiert | Implementiert, externe Prüfung offen | Profil `excel365` (`REGEXTEST`), Datei nur strukturell getestet |
 | 12 | Statische und dynamische Wertelisten implementiert | Implementiert, externe Prüfung offen | Benannte Bereiche + Blatt `Auswahllisten`; echtes Excel nicht geprüft |
 | 13 | Abhängige Dropdowns implementiert | Implementiert, externe Prüfung offen | `INDIRECT`/`MATCH` über benannte Bereiche; echtes Excel nicht geprüft |
@@ -23,16 +23,16 @@ Grundlage: Release-Abnahmecheckliste, Abschnitt 62 des Auftrags (`14-chatgptprom
 | 17 | Delegationsprofile, Historie und Rückgabefristen vorhanden | Umgesetzt | Fristen, Status, Historie der Statuswechsel und Werte, wiederverwendbare Profile und Teams (`29-phasen-l-bis-o.md`) |
 | 18 | Vollständige Validierung sämtlicher Bearbeitungswege vorhanden | Implementiert und getestet | Eingabe, Delegationsrückgabe, Master-Import, Merge: eine Prüfpipeline (`checkCell`) |
 | 19 | Objektübergreifende Abhängigkeiten integriert | Implementiert und getestet | Phase E/F |
-| 20 | Grafischer Projektstrukturplan vorhanden | Nicht implementiert | Nur Tabellen (Phase M) |
-| 21 | Interaktives Gantt-Diagramm vorhanden | Teilweise | Gantt als SVG mit Tabellenalternative; nicht interaktiv (kein Verschieben) |
-| 22 | Grafischer Netzplan vorhanden | Teilweise | Netzplan als Tabelle (Vorgänger, Nachfolger, Puffer); keine Grafik |
-| 23 | Baseline, Ist-Termine und Prognosen integriert | Teilweise | Baseline mit Vergleich; Ist-Termine und Neuplanung offen |
-| 24 | Meilensteinmanagement vollständig | Teilweise implementiert | Meilensteine aus Aufwand 0; keine Baseline/Ist |
+| 20 | Grafischer Projektstrukturplan vorhanden | Bewusst ausgeschlossen | bewusst aus dem aktuellen Umfang genommen (keine grafischen Erweiterungen) |
+| 21 | Interaktives Gantt-Diagramm vorhanden | Bewusst ausgeschlossen | Vorhandenes Gantt (SVG mit Tabellenalternative) bleibt; interaktives Bearbeiten bewusst aus dem aktuellen Umfang genommen |
+| 22 | Grafischer Netzplan vorhanden | Bewusst ausgeschlossen | Netzplan bleibt Tabelle; Grafik bewusst aus dem aktuellen Umfang genommen |
+| 23 | Baseline, Ist-Termine und Prognosen integriert | Implementiert und getestet | Ursprungsplan, Baseline, Ist, Restdauer, Prognose, Gesamt- und freier Puffer, Zieltermine (`tracking.test.mjs`, E2E „Termine“). Projektübergreifende Abhängigkeiten offen |
+| 24 | Meilensteinmanagement vollständig | Teilweise implementiert | Projekt-Meilensteine mit Verantwortung, Fälligkeit, Baseline, Ist, Prognose, Objekten/Blöcken/Schritten und Abnahmekriterium (`tracking.test.mjs`). Offen: projektübergreifend, Abhängigkeiten zwischen Meilensteinen |
 | 25 | Scrum einschließlich Story Points und agiler Kennzahlen | Teilweise implementiert | Sprints, Zuordnung, Board, Story Points, Burndown (aktueller Stand), Kapazität; kein tagesgenauer Verlauf |
 | 26 | Kanban einschließlich WIP-Regeln und Kennzahlen | Teilweise implementiert | Board, WIP-Limit-Anzeige und Sperre beim Verschieben; keine Kennzahlen |
 | 27 | Hybride Projektplanung integriert | Teilweise implementiert | Sprints und klassische Planung im selben Projekt; keine eigene Hybridlogik |
-| 28 | Ressourcen- und Kapazitätsmanagement vorhanden | Teilweise | Ressourcen, Zuordnung, Auslastung (Gesamtstunden, nicht zeitabhängig) |
-| 29 | Budget- und Kostenmanagement vorhanden | Teilweise implementiert | Kosten je Objekt per Formel; Budget mit Abweichung und Prognose in „Ressourcen“ |
+| 28 | Ressourcen- und Kapazitätsmanagement vorhanden | Teilweise implementiert | Auslastung je Tag/Woche/Monat mit Teilzeit, Arbeitstagen, Abwesenheiten, Ist- und Reststunden (`capacity.test.mjs`). Offen: parallele Projekte (gemeinsame Ressourcen) |
+| 29 | Budget- und Kostenmanagement vorhanden | Teilweise implementiert | Plan, Baseline, Ist, Obligo, Rest, erwartete Gesamtkosten, Kostenarten je Projekt, Themenblock, Objekt (`capacity.test.mjs`). Offen: Programmebene |
 | 30 | Risikomanagement vorhanden | Teilweise implementiert | Risikoliste mit Stufen im Bericht; keine Matrix |
 | 31 | Adressatenprofile und Reporting vorhanden | Implementiert und getestet | Phase H |
 | 32 | Portfolio- und Programmmanagement vorhanden | Teilweise implementiert | Portfolio ohne Programmebene |
@@ -55,14 +55,14 @@ Grundlage: Release-Abnahmecheckliste, Abschnitt 62 des Auftrags (`14-chatgptprom
 
 ## Zählung (aus der Tabelle oben)
 
-- Implementiert und getestet: **17** von 48
+- Implementiert und getestet: **18** von 48
 - Implementiert, externe Prüfung offen: **4** von 48
-- Teilweise implementiert: **16** von 48
-- Nicht implementiert: **9** von 48
-- Bewusst ausgeschlossen: **0** von 48
-- Durch externe Voraussetzungen blockiert: **2** von 48
+- Teilweise implementiert: **17** von 48
+- Nicht implementiert: **2** von 48
+- Bewusst ausgeschlossen: **3** von 48
+- Durch externe Voraussetzungen blockiert: **4** von 48
 
-Nachvollziehbare Kennzahl: **17 von 48** Prüfbedingungen sind implementiert und getestet; zählt man „externe Prüfung offen“ hinzu, sind es **21 von 48**. Die Kennzahl gewichtet alle Zeilen gleich und sagt nichts über den Aufwand; sie ersetzt keine Abnahme. Issue #5 bleibt offen.
+Nachvollziehbare Kennzahl: **18 von 48** Prüfbedingungen sind implementiert und getestet; zählt man „externe Prüfung offen“ hinzu, sind es **22 von 48**. Die Kennzahl gewichtet alle Zeilen gleich und sagt nichts über den Aufwand; sie ersetzt keine Abnahme. Issue #5 bleibt offen.
 
 ## Hinweise zur Einordnung
 - „Implementiert und getestet“ heißt: automatisierte Tests laufen grün (`18-testbericht.md`). Es heißt nicht, dass es in echtem Excel, auf macOS oder durch Anwender geprüft wurde.

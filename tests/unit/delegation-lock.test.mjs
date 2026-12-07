@@ -29,7 +29,11 @@ test('alle Regelarten: abbildbare als Formel, die übrigen auf dem Deckblatt gek
     steps: [{ col: 5, required: true, deps: [], gates: [{ source: 1, op: 'positive' }, { source: 2, op: 'equals', expected: 'Neu "A"' }, { source: 4, op: 'filled' },
       { source: 3, op: 'dateOrder', compare: 4 }, { source: 4, op: 'filled', whenDate: 3, days: 5 }] }] };
   const file = delegationWorkbook(rules, { uuid: 'u', name: 'p' }, [0], ['read', 'write', 'write', 'write', 'write', 'write'], '2026-12-07', 'd').file.toString('utf8');
-  assert.ok(file.includes('AND(IFERROR(--$B2&gt;0,FALSE),$C2=&quot;Neu &quot;&quot;A&quot;&quot;&quot;,$E2&lt;&gt;&quot;&quot;)'));
-  assert.equal(file.split('(prüft erst die App beim Einlesen)').length - 1, 2);
+  assert.ok(file.includes('AND(IFERROR(--$B2&gt;0,FALSE),$C2=&quot;Neu &quot;&quot;A&quot;&quot;&quot;,$E2&lt;&gt;&quot;&quot;,'));
+  assert.ok(file.includes('TODAY()&lt;=5'), 'deadline rule as formula');
+  assert.ok(file.includes('DATE(LEFT($D2,4)'), 'date order as formula');
+  assert.equal(file.split('(prüft erst die App beim Einlesen)').length - 1, 0);
+  const without = delegationWorkbook(rules, { uuid: 'u', name: 'p' }, [0], ['read', 'write', 'write', 'omit', 'write', 'write'], '2026-12-07', 'd').file.toString('utf8');
+  assert.equal(without.split('(prüft erst die App beim Einlesen)').length - 1, 2, 'a rule whose date column is not in the file is only checked by the app');
   assert.ok(!file.includes('Nicht erforderlich&quot;</formula1>'), 'a required step cannot be skipped');
 });

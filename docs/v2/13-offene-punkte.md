@@ -61,3 +61,17 @@ Die Abschnitte 1 bis 6 beschreiben den Stand nach Phase H; maßgeblich für den 
 - **K:** native Excel-Funktionen der Mastervorlage (Dropdowns, Datenüberprüfung, bedingte Formatierung, Profile), siehe `16-excel-kompatibilitaet.md`; nicht in echtem Excel geprüft.
 - **P:** Navigation in fünf Gruppen (die Reihenfolge der Ansichten und der Tastenkürzel hat sich geändert), Demo-Katalog, Performance (zwei quadratische Engpässe behoben, `26-performance.md`), Tooltip-Prüfung.
 - **Neu bekannt:** Stammdaten und Historie gelten je Projekt; Excel-Tabellen (ListObject) und Zellformeln fehlen; Import fremder Dropdowns fehlt; Rückläufer- und Konfliktbeispiele der Demos fehlen.
+
+## 8. Auftrag „Funktionale Fertigstellung“ – Stand 07.12.2026
+Umgesetzt: Terminverfolgung und Projekt-Meilensteine; native Excel-Tabellen und Zellformeln für Formelfelder auf Zahlenfeldern; Datums- und Fristregeln in der Delegationsdatei; Auslastung über die Zeit; Kosten je Ebene.
+
+Offen (nicht begonnen, sofern nicht anders genannt):
+- Excel: Übernahme vorhandener Excel-Konfiguration (Dropdowns, benannte Bereiche, Prüfungen, Tabellen, Formeln); Konfigurations-Merge aus der Master-Excel; Schutz noch nicht eingelesener externer Änderungen und stabiler Dateiname über das Vorhandene hinaus; weitere Formelarten.
+- Projektübergreifende Stammdaten mit Gültigkeitsbereichen.
+- Delegation: mehrere Empfänger je Objekt mit Überschneidungsprüfung; nicht eindeutig einordenbare Rückläufer als Konflikt; Verwaltung der Reservierungen; feinere Rückgabezustände.
+- Terminregeln in Arbeitstagen als Prozessregel; Meilensteine als Voraussetzung.
+- Agil: historisches Burndown/Burnup, Kanban-Kennzahlen aus der Historie, mehrere Boards, Hybrid-Verknüpfungen.
+- Programme und Portfolio mit gemeinsamen Meilensteinen, Ressourcen, Budgets.
+- Vorlagenverwaltung (Versionen, Archiv, Im-/Export).
+- Erweiterte Demos mit Delegations-, Konflikt- und Planungsbeispielen.
+- Eigene Migrationstests für die in diesem Auftrag ergänzten Daten über echte Altdateien (die neuen Felder sind optional; Dateien ohne die neuen Spalten bestehen die Vertragsprüfung).

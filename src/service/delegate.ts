@@ -52,14 +52,18 @@ function sheet(rows: Cell[][], widths: number[], extra: { freeze?: boolean; vali
 /** Numbers reserved for this delegation: new objects may be entered under these ids. */
 export interface Reserved { delegation: string; counter: string; ids: string[] }
 
-/** Rules Excel cannot check here: date order (cells are text) and rules that only apply close to a date. */
-const excelCan = (g: Gate) => g.op !== 'dateOrder' && g.whenDate == null;
+/** The columns a rule reads. Excel can check it only when all of them are in the file. */
+const refsOf = (g: Gate) => [g.source, ...(g.op === 'dateOrder' ? [g.compare!] : []), ...(g.whenDate == null ? [] : [g.whenDate])];
+const excelCan = (g: Gate, inFile: (col: number) => boolean) => refsOf(g).every(inFile);
+/** A cell as Excel date: a number as it is, otherwise the texts JJJJ-MM-TT or TT.MM.JJJJ; "" when it is neither. */
+const dateTerm = (r: string) => `IF(ISNUMBER(${r}),${r},IFERROR(IF(MID(${r},5,1)="-",DATE(LEFT(${r},4),MID(${r},6,2),RIGHT(${r},2)),`
+  + `DATE(RIGHT(${r},4),MID(${r},FIND(".",${r})+1,FIND(".",${r},FIND(".",${r})+1)-FIND(".",${r})-1),LEFT(${r},FIND(".",${r})-1))),""))`;
 
 /** The cover sheet says for every requirement of a field to be filled in whether only the app checks it. */
-function requirementTexts(data: ProjectData, texts: string[], mode: Mode, col: number): string[] {
+function requirementTexts(data: ProjectData, texts: string[], mode: Mode, col: number, inFile: (col: number) => boolean): string[] {
   const t = data.steps.find((s) => s.col === col);
   if (!t || mode !== 'write') return texts;
-  return texts.map((text, i) => (i >= t.deps.length && !excelCan(t.gates![i - t.deps.length]!) ? text + ' (prüft erst die App beim Einlesen)' : text));
+  return texts.map((text, i) => (i >= t.deps.length && !excelCan(t.gates![i - t.deps.length]!, inFile) ? text + ' (prüft erst die App beim Einlesen)' : text));
 }
 
 /** The workbook and what it contains: the service stores the content as the trusted baseline of this delegation. */
@@ -96,7 +100,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     ...guides.map(({ mode, guide }) => [
       cell(guide.name, WRAP), cell(mode === 'write' ? 'Ja (gelb)' : 'Nein (gesperrt)', WRAP),
       cell(guide.type + (guide.required === null ? '' : guide.required ? ', Pflicht' : ', optional'), WRAP),
-      cell(mode === 'write' ? guide.input : '–', WRAP), cell(guide.own, WRAP), cell(guide.meanings, WRAP), cell(requirementTexts(data, guide.requirements, mode, columnOf.get(guide.name)!).join('\n'), WRAP),
+      cell(mode === 'write' ? guide.input : '–', WRAP), cell(guide.own, WRAP), cell(guide.meanings, WRAP), cell(requirementTexts(data, guide.requirements, mode, columnOf.get(guide.name)!, (c) => columns.some((x) => x.col === c)).join('\n'), WRAP),
     ]),
     [],
     [cell('Beispiel (erfundene Werte)', HEAD)],
@@ -109,13 +113,14 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
   const writableCols = new Set(guides.filter((g) => g.mode === 'write').map((g) => g.col));
   const requirements = (col: number): Gate[] => {
     const t = data.steps.find((t) => t.col === col);
-    return t ? [...t.deps.map((d): Gate => ({ source: d, op: 'done' })), ...(t.gates ?? []).filter(excelCan)] : [];
+    return t ? [...t.deps.map((d): Gate => ({ source: d, op: 'done' })), ...(t.gates ?? []).filter((g) => excelCan(g, (c) => position.has(c)))] : [];
   };
+  const live = (g: Gate) => g.whenDate != null || refsOf(g).some((c) => writableCols.has(c));
   const holds = (row: string[], g: Gate) => (g.op === 'done' ? satisfied(data, row, g.source) : gatePass(data, row, g));
   const open = (row: string[], col: number): boolean => {
     if (!writableCols.has(col)) return false;
     const t = data.steps.find((t) => t.col === col);
-    return !t || stepStatus(t, row[col]) !== 'Offen' || !requirements(col).some((g) => !writableCols.has(g.source) && !holds(row, g));
+    return !t || stepStatus(t, row[col]) !== 'Offen' || !requirements(col).some((g) => !live(g) && !holds(row, g));
   };
   const line = (row: string[]) => guides.map((g) => cell(row[g.col] ?? '', open(row, g.col) ? INPUT : LOCKED));
   const entry: Cell[][] = [
@@ -123,8 +128,16 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     ...rowIndices.map((r) => line(data.rows[r]!)),
     ...(reserved?.ids ?? []).map((id) => line(data.headers.map((_, col) => (col === data.id ? id : '')))),
   ];
+  const cellOf = (col: number) => `$${colName(position.get(col)!)}2`;
   const term = (g: Gate): string => {
-    const t = data.steps.find((t) => t.col === g.source), ref = `$${colName(position.get(g.source)!)}2`;
+    if (g.whenDate == null) return check(g);
+    const when = dateTerm(cellOf(g.whenDate));
+    // the rule applies from `days` calendar days before the date; before that, and without a date, nothing is required
+    return `IF(IFERROR((${when})-TODAY()<=${g.days ?? 0},FALSE),${check(g)},TRUE)`;
+  };
+  const check = (g: Gate): string => {
+    const t = data.steps.find((t) => t.col === g.source), ref = cellOf(g.source);
+    if (g.op === 'dateOrder') { const a = dateTerm(ref), b = dateTerm(cellOf(g.compare!)); return `IFERROR(--(${a})<=--(${b}),FALSE)`; }
     if (g.op === 'equals') return `${ref}="${String(g.expected ?? '').trim().replace(/"/g, '""')}"`;
     if (g.op === 'positive') return `IFERROR(--${ref}>0,FALSE)`;
     const status = !!t && kindOf(t) === 'status';
@@ -143,7 +156,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
   guides.forEach((g, i) => {
     if (g.mode !== 'write') return;
     const ref = `${colName(i)}2:${colName(i)}${entry.length}`;
-    const need = requirements(g.col).filter((r) => writableCols.has(r.source));
+    const need = requirements(g.col).filter(live);
     const met = need.length > 1 ? `AND(${need.map(term).join(',')})` : need.length ? term(need[0]!) : '';
     const hint = { title: 'Noch nicht möglich', error: ('Erst möglich, wenn: ' + need.map((r) => gateDescription(data, r)).join('; ')).slice(0, 220) };
     if (met) shade.push({ ref, formula: `NOT(${met})` });
