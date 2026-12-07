@@ -37,7 +37,29 @@ function headers(profile: Profile, secret: Secret): Record<string, string> {
   return { 'Content-Type': 'application/json', ...auth, ...(profile.kind === 'openai' && profile.project ? { 'OpenAI-Project': profile.project } : {}) };
 }
 
-async function call(fetcher: Fetch, url: string, init: RequestInit): Promise<any> {
+/** Server-sent events of the Responses API: text pieces go to the window, the last event carries the complete response. */
+async function stream(response: Response, onText: (text: string) => void): Promise<any> {
+  const decoder = new TextDecoder();
+  let buffer = '', size = 0;
+  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > 20_000_000) break;
+    buffer += decoder.decode(chunk, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop()!;
+    for (const line of lines) {
+      if (!line.startsWith('data:')) continue;
+      let event: any;
+      try { event = JSON.parse(line.slice(5)); } catch { continue; }
+      if (event.type === 'response.output_text.delta' && typeof event.delta === 'string') onText(event.delta);
+      else if (event.type === 'response.completed' || event.type === 'response.incomplete') return event.response;
+      else if (event.type === 'response.failed' || event.type === 'error') throw new ProviderError('RESPONSE', 'Der Anbieter hat die Antwort abgebrochen.');
+    }
+  }
+  throw new ProviderError('RESPONSE', 'Die Antwort des Anbieters ist unvollständig.');
+}
+
+async function call(fetcher: Fetch, url: string, init: RequestInit, onText?: (text: string) => void): Promise<any> {
   let response: Response;
   try { response = await fetcher(url, { ...init, redirect: 'error' }); } catch (e) {
     if ((e as Error).name === 'AbortError' || init.signal?.aborted) throw new ProviderError('ABORTED', 'Abgebrochen.');
@@ -50,6 +72,12 @@ async function call(fetcher: Fetch, url: string, init: RequestInit): Promise<any
     let detail: string[] = [];
     try { const e = (await response.json())?.error; detail = [e?.code, e?.param].filter((v) => typeof v === 'string' && /^[A-Za-z0-9_.[\]]{1,60}$/.test(v)); } catch { /* no readable body */ }
     throw new ProviderError(code, detail.length ? `${message} (Anbieter: ${detail.join(', ')})` : message);
+  }
+  if (onText && response.headers.get('content-type')?.includes('text/event-stream')) {
+    try { return await stream(response, onText); } catch (e) {
+      if (e instanceof ProviderError) throw e;
+      throw new ProviderError(init.signal?.aborted ? 'ABORTED' : 'NETWORK', init.signal?.aborted ? 'Abgebrochen.' : 'Die Verbindung zum Anbieter ist abgebrochen.');
+    }
   }
   try { return await response.json(); } catch { throw new ProviderError('RESPONSE', 'Die Antwort des Anbieters ist nicht lesbar.'); }
 }
@@ -72,15 +100,16 @@ export async function listModels(fetcher: Fetch, profile: Profile, secret: Secre
 }
 
 export interface ToolCall { id: string; name: string; arguments: string }
-export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string; /** output items of the Responses API, sent back unchanged */ items?: unknown[] }
+export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string; /** output items of the Responses API, sent back unchanged */ items?: unknown[]; /** an image the user attached to this question, as a data URL */ image?: string }
 export interface ToolSpec { name: string; description: string; inputSchema: object }
 export interface Reply { text: string; toolCalls: ToolCall[]; tokens: number; input: number; output: number; items?: unknown[] }
 
 /** Responses API. Nothing is stored at the provider (`store: false`), so the conversation including reasoning items travels with each call. */
-async function respond(fetcher: Fetch, profile: Profile, secret: Secret, model: string, messages: Message[], tools: ToolSpec[], signal?: AbortSignal): Promise<Reply> {
+async function respond(fetcher: Fetch, profile: Profile, secret: Secret, model: string, messages: Message[], tools: ToolSpec[], signal?: AbortSignal, onText?: (text: string) => void): Promise<Reply> {
   const input = messages.flatMap((m): unknown[] => {
     if (m.role === 'tool') return [{ type: 'function_call_output', call_id: m.toolCallId, output: m.content }];
     if (m.items) return m.items;
+    if (m.image) return [{ role: m.role, content: [{ type: 'input_text', text: m.content }, { type: 'input_image', image_url: m.image }] }];
     return [{ role: m.role, content: m.content }];
   });
   const body = {
@@ -88,7 +117,7 @@ async function respond(fetcher: Fetch, profile: Profile, secret: Secret, model: 
     // strict would demand that every parameter is given
     ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.inputSchema, strict: false })) } : {}),
   };
-  const send = (extra: object) => call(fetcher, baseUrl(profile) + '/responses', { method: 'POST', headers: headers(profile, secret), body: JSON.stringify({ ...body, ...extra }), ...(signal ? { signal } : {}) });
+  const send = (extra: object) => call(fetcher, baseUrl(profile) + '/responses', { method: 'POST', headers: headers(profile, secret), body: JSON.stringify({ ...body, ...extra, ...(onText ? { stream: true } : {}) }), ...(signal ? { signal } : {}) }, onText);
   let result: any;
   // reasoning models need their encrypted reasoning back; models without reasoning refuse to be asked for it
   try { result = await send({ include: ['reasoning.encrypted_content'] }); } catch (e) {
@@ -102,12 +131,12 @@ async function respond(fetcher: Fetch, profile: Profile, secret: Secret, model: 
   return { text, toolCalls, tokens: Number(result.usage?.total_tokens) || 0, input: Number(result.usage?.input_tokens) || 0, output: Number(result.usage?.output_tokens) || 0, items: output };
 }
 
-export async function chat(fetcher: Fetch, profile: Profile, secret: Secret, model: string, messages: Message[], tools: ToolSpec[], signal?: AbortSignal): Promise<Reply> {
-  if (profile.kind !== 'gemini') return respond(fetcher, profile, secret, model, messages, tools, signal);
+export async function chat(fetcher: Fetch, profile: Profile, secret: Secret, model: string, messages: Message[], tools: ToolSpec[], signal?: AbortSignal, onText?: (text: string) => void): Promise<Reply> {
+  if (profile.kind !== 'gemini') return respond(fetcher, profile, secret, model, messages, tools, signal, onText);
   const body = {
     model,
     messages: messages.map((m) => ({
-      role: m.role, content: m.content,
+      role: m.role, content: m.image ? [{ type: 'text', text: m.content }, { type: 'image_url', image_url: { url: m.image } }] : m.content,
       ...(m.toolCalls?.length ? { tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments } })) } : {}),
       ...(m.toolCallId ? { tool_call_id: m.toolCallId } : {}),
     })),

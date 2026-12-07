@@ -1,4 +1,4 @@
-import { pt, run, showError, state } from './context.js';
+import { openProject, pt, run, showError, state } from './context.js';
 import { button, h } from './dom.js';
 import { NAV_GROUPS, VIEW_DEFS, viewIndex, type ViewId } from '../domain/views.js';
 import { closeTip, HELP_VIEW, helpView, openHelp, startTour } from './help.js';
@@ -121,6 +121,7 @@ async function go(view: number) {
 pt.onCommand((command) => {
   if (command.startsWith('view:')) void go(Number(command.slice(5)));
   else if (command === 'help') void openHelp(VIEW_CHAPTER[state.view]!);
+  else if (command === 'changed' && state.open) void run(() => openProject(state.open!.uuid));
   else if (command === 'tour') void startTour();
   else if (command === 'search') void go(viewIndex('objects')).then(() => document.getElementById('search')?.focus());
   else if (command === 'backup' && state.open) void run(() => pt['backupNow']!(state.open!.uuid), '✓ Sicherung erstellt');
@@ -133,11 +134,14 @@ setInterval(() => {
 }, 60_000);
 
 await run(async () => applyAppearance(await pt['settings']!()));
+// the assistant's own window shows only the assistant
+const solo = location.hash === '#assistant';
+if (solo) { document.body.classList.add('solo'); state.view = viewIndex('assistant'); }
 await state.render();
 // Store build, first start: ask where the backups should go, because uninstalling deletes the program data.
 // The window is shown first; the question follows a moment later.
 // Not through run(): it clears the message area, which may already hold the error of a user action.
-setTimeout(() => void (async () => {
+if (!solo) setTimeout(() => void (async () => {
   const first = await pt['settings']!();
   let asked = false;
   try { asked = localStorage.getItem('pt.storeAsked') === '1'; localStorage.setItem('pt.storeAsked', '1'); } catch { /* ask again next time */ }

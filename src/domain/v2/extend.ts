@@ -1,7 +1,7 @@
 // Project Builder (epic #19): adds work packages, dependencies and resources to an existing project. Only adds, never removes or
 // overwrites values. Pure domain code.
 import type { ProjectData } from '../model.js';
-import { addColumn, addObject } from '../schema-ops.js';
+import { addColumn, addObject, applyRules, hasConditionalCycle } from '../schema-ops.js';
 import { validate } from '../validate.js';
 import { recomputeRow, withDefaults } from './definitions.js';
 import { COST_KINDS } from './management.js';
@@ -9,7 +9,7 @@ import { validDate } from './schedule.js';
 import { emptyTracking } from './tracking.js';
 import { emptyRelations, hasCycle, REL_LIMITS, type Relations } from './relations.js';
 
-export interface ExtensionLine { kind: 'Feld' | 'Arbeitspaket' | 'Vorgänger' | 'Ressource' | 'Zuordnung' | 'Meilenstein' | 'Kosten' | 'Hinweis'; object: string; text: string }
+export interface ExtensionLine { kind: 'Feld' | 'Regel' | 'Arbeitspaket' | 'Vorgänger' | 'Ressource' | 'Zuordnung' | 'Meilenstein' | 'Kosten' | 'Hinweis'; object: string; text: string }
 export const EXTEND_LIMITS = { tasks: 200, assignments: 500 };
 const fail = (m: string): never => { throw new Error('Erweiterung: ' + m); };
 const text = (v: unknown, name: string, max: number): string => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : fail(`${name} fehlt oder ist länger als ${max} Zeichen`));
@@ -81,8 +81,8 @@ function numbering(used: Set<string>): () => string {
 }
 
 export function extendProject(source: ProjectData, input: unknown, today: string): { data: ProjectData; lines: ExtensionLine[] } {
-  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs', 'fields'], 'Angaben');
-  const x = input as { tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown; fields?: unknown };
+  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs', 'fields', 'rules'], 'Angaben');
+  const x = input as { tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown; fields?: unknown; rules?: unknown };
   const tasks = array(x.tasks, 'Arbeitspakete', EXTEND_LIMITS.tasks), assignments = array(x.assignments, 'Zuordnungen', EXTEND_LIMITS.assignments);
   if (tasks.length && source.defs?.fields.some((f) => f.col === source.id && f.counter)) fail('Dieses Projekt vergibt Objekt-IDs aus einem Nummernkreis; neue Objekte bitte unter „Objekte“ anlegen.');
   let data = source;
@@ -94,6 +94,34 @@ export function extendProject(source: ProjectData, input: unknown, today: string
     if (f.role !== 'data' && f.role !== 'step') fail(`${name}: Art ist data oder step`);
     data = addColumn({ ...data, rel: undefined }, name, f.role);
     lines.push({ kind: 'Feld', object: '', text: f.role === 'step' ? `${name} als Pflichtschritt: steht bei allen Objekten auf „Offen“ und senkt den Fortschritt` : `${name} als Datenfeld` });
+  }
+  const rules = array(x.rules, 'Regeln', 100);
+  if (rules.length) {
+    const col = (v: unknown) => { const i = data.headers.indexOf(String(v)); return i < 0 ? fail(`Feld ${String(v)} gibt es nicht`) : i; };
+    const steps = structuredClone(data.steps);
+    for (const r of rules) {
+      only(r, ['step', 'required', 'after', 'gates'], 'Regel');
+      const step = steps.find((s) => s.col === col(r.step)) ?? fail(`${String(r.step)} ist kein Prozessschritt`);
+      const said: string[] = [];
+      if (typeof r.required === 'boolean' && r.required !== step.required) { step.required = r.required; said.push(r.required ? 'Pflichtschritt' : 'kein Pflichtschritt mehr'); }
+      for (const name of array(r.after, 'Vorgängerschritte', 50)) {
+        const from = col(name);
+        if (!steps.some((s) => s.col === from)) fail(`${String(name)} ist kein Prozessschritt`);
+        if (!step.deps.includes(from)) { step.deps.push(from); said.push('erst nach ' + String(name)); }
+      }
+      for (const g of array(r.gates, 'Wertregeln', 20)) {
+        only(g, ['field', 'op', 'expected'], 'Wertregel');
+        if (!['filled', 'equals', 'done', 'positive'].includes(g.op)) fail('Wertregel: op ist filled, equals, done oder positive');
+        const gate = { source: col(g.field), op: g.op, ...(g.op === 'equals' ? { expected: text(g.expected, 'Erwarteter Wert', 200) } : {}) };
+        (step.gates ??= []).push(gate);
+        said.push(`nur wenn ${String(g.field)} ${{ filled: 'ausgefüllt ist', equals: 'gleich ' + g.expected + ' ist', done: 'erledigt ist', positive: 'positiv ist' }[g.op as 'filled']}`);
+      }
+      if (said.length) lines.push({ kind: 'Regel', object: '', text: `${String(r.step)}: ${said.join(', ')}` });
+    }
+    const applied = applyRules({ ...data, rel: undefined }, steps);
+    if (hasConditionalCycle(applied.data)) fail('Die Regeln können sich gegenseitig blockieren');
+    if (applied.conflicts) lines.push({ kind: 'Hinweis', object: '', text: `${applied.conflicts} vorhandene Werte verletzen die neuen Regeln; sie bleiben unverändert.` });
+    data = applied.data;
   }
   const existing = new Set(source.rows.map((r) => r[source.id]!.trim()));
   const next = numbering(new Set(existing)), keys = new Map<string, string>();

@@ -21,7 +21,7 @@ type Schema = { type: 'object'; properties: Record<string, Property>; required: 
 export interface Plan { project: string; name: string; revision: number; changes: { object: string; field: string; value: string }[]; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
 /** A proposal waiting for the user: value changes or a new project. */
 /** A file the user may save; the model never sees or chooses a path. */
-export interface FileOffer { kind: 'master' | 'package' | 'excel' | 'report' | 'portfolio'; project: string; profile: string; name: string; label: string }
+export interface FileOffer { kind: 'master' | 'package' | 'excel' | 'report' | 'portfolio' | 'delegation'; delegation?: { rows: number[]; modes: string[]; recipient: string }; project: string; profile: string; name: string; label: string }
 export type Proposal = ({ kind: 'file' } & { file: FileOffer }) | ({ kind: 'change' } & Plan) | { kind: 'extend'; project: string; name: string; revision: number; input: Args; lines: ReturnType<AppService['planExtension']>['lines'] } | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
 interface Tool { name: string; description: string; inputSchema: Schema; run(service: AppService, args: Args, propose: (plan: Proposal) => void): unknown }
 
@@ -43,6 +43,8 @@ const PLANNING = {
   costs: { type: 'array' as const, description: 'Kostenpositionen, nur mit vom Benutzer genannten oder bestätigten Beträgen', items: COST, free: true as const },
 };
 const FIELD = object({ name: { type: 'string' }, role: { type: 'string', enum: ['data', 'step'] } }, ['name', 'role']);
+const GATE = object({ field: { type: 'string' }, op: { type: 'string', enum: ['filled', 'equals', 'done', 'positive'] }, expected: { type: 'string' } }, ['field', 'op']);
+const RULE = object({ step: { type: 'string' }, required: { type: 'boolean' }, after: strings, gates: { type: 'array', items: GATE } }, ['step']);
 const ASSIGN = object({ object: { type: 'string' }, resources: strings }, ['object', 'resources']);
 const RISK = object({ risk: { type: 'string' }, probability: { type: 'string', enum: ['Niedrig', 'Mittel', 'Hoch'] }, impact: { type: 'string', enum: ['Niedrig', 'Mittel', 'Hoch'] }, measure: { type: 'string' } }, ['risk', 'probability', 'impact']);
 const PROJECT = { project: { type: 'string' as const, description: 'UUID des Projekts aus project_list' } };
@@ -167,7 +169,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'project_extend', description: 'Ergänzt ein bestehendes Projekt: neue Arbeitspakete (Vorgänger als Objekt-ID oder Kennung eines neuen Pakets) und Ressourcen mit Zuordnung zu Objekten. Entfernt und überschreibt nichts. Ändert noch nichts: Der Benutzer bestätigt die Vorschau.',
-    inputSchema: schema({ ...PROJECT, tasks: { type: 'array', description: 'Neue Arbeitspakete', items: ADDED, free: true }, assignments: { type: 'array', description: 'Ressourcen je bestehendem Objekt', items: ASSIGN, free: true }, links: { type: 'array', description: 'Zusätzliche Vorgänger für bestehende Objekte (auch Kennungen neuer Pakete)', items: LINK, free: true }, fields: { type: 'array', description: 'Neue Felder: data = Angabe, step = Prozessschritt mit Status', items: FIELD, free: true }, ...PLANNING }, ['project']),
+    inputSchema: schema({ ...PROJECT, tasks: { type: 'array', description: 'Neue Arbeitspakete', items: ADDED, free: true }, assignments: { type: 'array', description: 'Ressourcen je bestehendem Objekt', items: ASSIGN, free: true }, links: { type: 'array', description: 'Zusätzliche Vorgänger für bestehende Objekte (auch Kennungen neuer Pakete)', items: LINK, free: true }, fields: { type: 'array', description: 'Neue Felder: data = Angabe, step = Prozessschritt mit Status', items: FIELD, free: true }, rules: { type: 'array', description: 'Regeln je Prozessschritt (Feldnamen): Pflicht, vorherige Schritte, Wertbedingungen. Bestehende Regeln werden nicht entfernt.', items: RULE, free: true }, ...PLANNING }, ['project']),
     run: (s, a, propose) => {
       const { info } = project(s, a), { project: _, ...input } = a;
       let plan: ReturnType<AppService['planExtension']>;
@@ -192,23 +194,32 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    name: 'file_offer', description: 'Bietet dem Benutzer eine Datei zum Speichern an: master (Master-Excel), package (ZIP mit Master-Excel und Projektdatei), excel (Datentabelle), report (Bericht eines vorhandenen Profils) oder portfolio. Der Benutzer wählt selbst den Speicherort.',
-    inputSchema: schema({ kind: { type: 'string', description: 'master, package, excel, report oder portfolio' }, project: { type: 'string', description: 'UUID; nicht bei portfolio' }, profile: { type: 'string', description: 'Name des Berichtsprofils, nur bei report' } }, ['kind']),
+    name: 'file_offer', description: 'Bietet dem Benutzer eine Datei zum Speichern an: master (Master-Excel), package (ZIP mit Master-Excel und Projektdatei), excel (Datentabelle), report (Bericht eines vorhandenen Profils), portfolio oder delegation (Erfassungsdatei für Dritte: objects und editable angeben; beim Speichern wird die Delegation im Projekt vermerkt). Der Benutzer wählt selbst den Speicherort.',
+    inputSchema: schema({ kind: { type: 'string', description: 'master, package, excel, report, portfolio oder delegation' }, objects: { type: 'array', description: 'Objekt-IDs, nur bei delegation', items: { type: 'string' }, free: true }, editable: { type: 'array', description: 'Namen der Felder, die der Empfänger ausfüllt, nur bei delegation', items: { type: 'string' }, free: true }, recipient: { type: 'string', description: 'Empfänger, nur bei delegation' }, project: { type: 'string', description: 'UUID; nicht bei portfolio' }, profile: { type: 'string', description: 'Name des Berichtsprofils, nur bei report' } }, ['kind']),
     run: (s, a, propose) => {
       const kind = String(a['kind']) as FileOffer['kind'];
-      const labels = { master: 'Master-Excel', package: 'Projektpaket (ZIP)', excel: 'Excel-Datentabelle', report: 'Bericht', portfolio: 'Portfolio' };
+      const labels = { master: 'Master-Excel', package: 'Projektpaket (ZIP)', excel: 'Excel-Datentabelle', report: 'Bericht', portfolio: 'Portfolio', delegation: 'Erfassungsdatei' };
       if (!Object.hasOwn(labels, kind)) throw new ToolError('INVALID_ARGUMENT', 'Unbekannte Dateiart.');
       let id = '', name = 'Portfolio', profile = '';
+      let delegation: FileOffer['delegation'];
       if (kind !== 'portfolio') {
         const { info, data } = project(s, a);
         id = info.uuid; name = info.name;
+        if (kind === 'delegation') {
+          const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+          const rows = list(a['objects']).map((o) => data.rows.findIndex((r) => r[data.id]!.trim() === o));
+          const editable = list(a['editable']).map((n) => data.headers.indexOf(n));
+          if (!rows.length || rows.includes(-1) || !editable.length || editable.includes(-1) || editable.includes(data.id)) throw new ToolError('INVALID_ARGUMENT', 'objects und editable müssen vorhandene Objekt-IDs und Feldnamen sein; die Objekt-ID ist nicht änderbar.');
+          delegation = { rows, modes: data.headers.map((_, c) => (editable.includes(c) ? 'write' : c === data.id || c === data.label ? 'read' : 'omit')), recipient: String(a['recipient'] ?? '') };
+          name = `${name}: ${rows.length} Objekte, ausfüllbar ${editable.map((c) => data.headers[c]).join(', ')}`;
+        }
         if (kind === 'report') {
           const found = data.rel?.audiences?.find((x) => x.name === a['profile']);
           if (!found) throw new ToolError('NOT_FOUND', 'Berichtsprofil nicht gefunden. Vorhanden: ' + (data.rel?.audiences?.map((x) => x.name).join(', ') || 'keines; der Benutzer legt es unter „Berichte“ an.'));
           profile = found.id;
         }
       }
-      propose({ kind: 'file', file: { kind, project: id, profile, name, label: labels[kind] } });
+      propose({ kind: 'file', file: { kind, project: id, profile, name, label: labels[kind], ...(delegation ? { delegation } : {}) } });
       return { saved: false, note: 'Die Datei wird dem Benutzer angeboten. Noch ist nichts gespeichert.' };
     },
   },

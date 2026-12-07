@@ -20,6 +20,7 @@ import { format as formatNumber, reserve as reserveNumbers } from '../domain/v2/
 import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
 import { masterFileName, publishMaster } from './master-export.js';
 import { EXCEL_PROFILES, type ExcelProfile } from '../domain/v2/excelview.js';
+import { verifyMasterFile } from './master-check.js';
 import { masterBook } from './master-book.js';
 import { catalogDemo, CATALOG } from '../domain/v2/catalog.js';
 import { append, entry, parseHistory, type HistoryEntry } from '../domain/v2/history.js';
@@ -1234,12 +1235,12 @@ export class AppService {
       const book = join(dir, 'master.xlsx'), file = join(dir, 'projekt.ptdb');
       this.exportProject(id, book, 'master');
       this.exportProject(id, file, 'ptdb');
-      const back = readPtdb(file).data, sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision });
       const core = (d: ProjectData) => JSON.stringify([d.headers, d.rows]);
-      if (core(back) !== core(data) || core(projectFromMaster(sheets).data) !== core(data)) throw Error('Die Rücklese-Prüfung ist fehlgeschlagen.');
+      if (core(readPtdb(file).data) !== core(data)) throw Error('Die Rücklese-Prüfung der Projektdatei ist fehlgeschlagen.');
+      verifyMasterFile(readFileSync(book), data);
       const note = [`Projekt: ${info.name}`, `Revision: ${info.revision}`, `Objekte: ${data.rows.length}`, '',
         'master.xlsx   Master-Arbeitsmappe', 'projekt.ptdb  Projektdatei zum Öffnen in ProzessTracking', '',
-        'Geprüft beim Erstellen: Felder und Werte der Projektdatei und der Blätter der Master-Mappe.'].join('\r\n');
+        'Geprüft beim Erstellen: Die Projektdatei und die Master-Mappe wurden zurückgelesen und mit dem Projekt verglichen.'].join('\r\n');
       writeFileSync(tmp, zip({ 'LIESMICH.txt': note, 'master.xlsx': readFileSync(book), 'projekt.ptdb': readFileSync(file) }));
       renameSync(tmp, path);
     } catch (e) {

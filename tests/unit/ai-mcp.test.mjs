@@ -200,3 +200,37 @@ test('conversations are stored, part of the full backup, restorable and deletabl
   service.restoreSettings(point.full[0].createdAt);
   assert.deepEqual(service.chat('a').messages, chat.messages);
 });
+
+test('rules between steps: only added, previewed, refused when they would deadlock', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-rules-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const uuid = service.createDemo('Muster');
+  const input = { fields: [{ name: 'Nachkontrolle', role: 'step' }], rules: [{ step: 'Nachkontrolle', after: ['Abnahme'], required: false }] };
+  const plan = service.planExtension(uuid, input);
+  assert.ok(plan.lines.some((l) => l.kind === 'Regel' && l.text.includes('erst nach Abnahme')));
+  await service.applyExtension(uuid, plan.revision, input);
+  assert.throws(() => service.planExtension(uuid, { rules: [{ step: 'Abnahme', after: ['Nachkontrolle'] }] }));
+  assert.throws(() => service.planExtension(uuid, { rules: [{ step: 'Gebäude', after: ['Abnahme'] }] }), /kein Prozessschritt/);
+});
+
+test('every catalog example can be packed: the master file is read back to the same project', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-all-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  for (const { id } of service.catalog()) service.exportPackage(service.createExample(id), join(dir, id + '.zip'));
+});
+
+test('delegation file offer: checked against the project, saving records the delegation', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-deleg-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const uuid = service.createDemo('Muster'), offers = [];
+  const server = createMcpServer(service, '0', (p) => offers.push(p));
+  const call = (args) => server({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'file_offer', arguments: { kind: 'delegation', project: uuid, ...args } } }).result;
+  assert.equal(call({ objects: ['NE4-001'], editable: ['Objekt-ID'] }).isError, true);
+  assert.equal(call({ objects: ['NE4-001'], editable: ['Begehung'], recipient: 'Muster GmbH' }).isError, false);
+  const { rows, modes, recipient } = offers[0].file.delegation;
+  service.exportDelegation(uuid, join(dir, 'd.xlsx'), rows, modes, undefined, { recipient });
+  assert.equal(service.delegations(uuid).length, 1);
+});

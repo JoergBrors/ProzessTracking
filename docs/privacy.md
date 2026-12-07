@@ -13,4 +13,5 @@
 - Kein Mehrbenutzerbetrieb.
 
 ## Gespräche mit dem Assistenten
+Ein Anhang wird nur mit der Frage übertragen, für die er gewählt wurde; im gespeicherten Gespräch steht nur sein Dateiname.
 Die 30 neuesten Gespräche, einschließlich der dafür gelesenen Projektdaten, werden unverschlüsselt in der Datenbank gespeichert und sind Teil der Gesamtsicherung. Sie lassen sich einzeln löschen; ältere Sicherungen behalten sie. Das Löschen eines Projekts entfernt keine Gespräche.

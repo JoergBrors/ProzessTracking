@@ -177,13 +177,32 @@ export async function assistantView(root: HTMLElement) {
   }, '✓ Gespräch gelöscht'), { disabled: true });
   await drawChats();
   const question = h('textarea', { rows: 3, maxLength: 4000 });
+  const attach = h('input', { type: 'file', accept: '.png,.jpg,.jpeg,.webp,.txt,.md,.csv' });
+  const readAttachment = async () => {
+    const f = attach.files?.[0];
+    if (!f) return undefined;
+    if (f.size > 4_000_000) throw Error('Der Anhang ist größer als 4 MB.');
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return { name: f.name, text: await f.text() };
+    const image = await new Promise<string>((done, failed) => {
+      const reader = new FileReader();
+      reader.onload = () => done(String(reader.result));
+      reader.onerror = () => failed(Error('Der Anhang ist nicht lesbar.'));
+      reader.readAsDataURL(f);
+    });
+    return { name: f.name, image };
+  };
+  // the answer while it is being written
+  const live = h('p', { className: 'card pre', hidden: true });
+  pt.onAiText((text) => { live.hidden = false; live.textContent += text; });
   const send = button('Fragen', () => run(async () => {
     if (busy || !question.value.trim()) return;
     busy = true;
     send.disabled = true;
+    live.textContent = '';
     status('Der Assistent arbeitet …');
     try {
-      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId);
+      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId, await readAttachment());
+      attach.value = '';
       chatId = turn.chat;
       used.input += turn.usage.input; used.output += turn.usage.output; used.requests += turn.usage.requests;
       drawUsage();
@@ -197,11 +216,11 @@ export async function assistantView(root: HTMLElement) {
       draw();
       await drawChats();
       status('✓ Antwort erhalten');
-    } finally { busy = false; send.disabled = false; }
+    } finally { busy = false; send.disabled = false; live.hidden = true; live.textContent = ''; }
   }), { className: 'primary', disabled: !s.configured || busy });
   draw();
   root.append(h('section', {}, setup), h('section', {}, h('h2', {}, 'Fragen zu Ihren Projekten'),
     h('p', { className: 'muted' }, 'Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'),
-    h('div', { className: 'toolbar' }, chats, remove), context, log, proposal, download, field('Ihre Frage', question),
-    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), infoButton), info));
+    h('div', { className: 'toolbar' }, chats, remove), context, log, live, proposal, download, field('Ihre Frage', question), field('Anhang (Bild oder Textdatei, optional)', attach),
+    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), infoButton, location.hash === '#assistant' ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!()))), info));
 }

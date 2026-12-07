@@ -71,7 +71,7 @@ export const INVENTORY: Record<string, Availability> = {
   exportReport: tool('file_offer'),
   exportPortfolio: tool('file_offer'),
   exportPackage: tool('file_offer'),
-  exportDelegation: planned('artifact'),
+  exportDelegation: tool('file_offer'),
   exportProject: tool('file_offer'),
   exportMaster: planned('artifact'),
   exportMasterNow: planned('artifact'),

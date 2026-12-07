@@ -1,6 +1,6 @@
 // Calls of the assistant inside the data service. Nothing here runs unless the user has set up a provider and asks.
 import type { AppService } from '../app-service.js';
-import { ask } from './assistant.js';
+import { ask, type Attachment } from './assistant.js';
 import { randomUUID } from 'node:crypto';
 import { createMcpServer, type FileOffer, type Proposal } from './mcp.js';
 import { listModels, testModel, type Fetch, type Message, type Profile, type Secret } from './providers.js';
@@ -25,7 +25,7 @@ const fake: Fetch = async (url, init) => {
   const more = /^ergänze (.+)$/.exec(asked);
   const focus = /UUID ([0-9a-f-]{36})/.exec(String(init.body))?.[1];
   // "paket" offers the project package of the project in focus
-  const output = asked === 'paket' ? (results.some((r: string) => r.includes('"saved":false')) ? say('Das Paket liegt bereit.') : call('file_offer', { kind: 'package', project: focus }))
+  const output = asked.startsWith('paket') ? (results.some((r: string) => r.includes('"saved":false')) ? say('Das Paket liegt bereit.') : call('file_offer', { kind: 'package', project: focus }))
     : more ? (results.some((r: string) => r.includes('"applied":false')) ? say('Die Ergänzung liegt vor.') : call('project_extend', { project: focus, assignments: [{ object: 'AP-001', resources: [more[1]] }] }))
     : wanted ? (results.length ? say('Der Entwurf liegt vor.') : call('project_draft', draft))
     : !results.length ? call('project_list', {})
@@ -34,7 +34,16 @@ const fake: Fetch = async (url, init) => {
   return reply({ output, usage: { total_tokens: 3, input_tokens: 2, output_tokens: 1 } });
 };
 
-export function createAssistant(service: AppService, version: string, simulated: boolean) {
+function checked(input: unknown): Attachment | undefined {
+  if (input === undefined || input === null) return undefined;
+  const a = input as Attachment;
+  const name = typeof a.name === 'string' ? a.name.slice(0, 120) : '';
+  if (name && typeof a.image === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(a.image) && a.image.length <= 6_000_000) return { name, image: a.image };
+  if (name && typeof a.text === 'string' && a.text.length <= 100_000) return { name, text: a.text };
+  throw Error('Anhang nicht unterstützt: PNG, JPEG oder WebP bis 4 MB, oder eine Textdatei bis 100.000 Zeichen.');
+}
+
+export function createAssistant(service: AppService, version: string, simulated: boolean, onText: (text: string) => void = () => {}) {
   const fetcher: Fetch = simulated ? fake : (url, init) => fetch(url, init);
   type Change = Exclude<Proposal, { kind: 'file' }>;
   let plan: (Change & { id: string }) | null = null;
@@ -47,10 +56,11 @@ export function createAssistant(service: AppService, version: string, simulated:
   return {
     models: (c: Connection) => listModels(fetcher, c.profile, c.secret, AbortSignal.timeout(30_000)),
     test: (c: Connection) => testModel(fetcher, c.profile, c.secret, c.model),
-    async ask(c: Connection, history: Message[], question: string, about?: unknown, chat?: unknown) {
+    async ask(c: Connection, history: Message[], question: string, about?: unknown, chat?: unknown, attached?: unknown) {
       if (running) throw Error('Es läuft bereits eine Anfrage.');
       if (!c.model) throw Error('Bitte zuerst ein Modell eintragen.');
       if (!question.trim() || question.length > 4000 || !Array.isArray(history) || JSON.stringify(history).length > 500_000) throw Error('Die Frage ist leer oder der Verlauf zu lang. Bitte neu beginnen.');
+      const attachment = checked(attached);
       const focus = service.overview().projects.find((p) => p.uuid === about);
       running = new AbortController();
       // a draft stays until it is replaced, confirmed or discarded; a value preview belongs to its question
@@ -58,7 +68,7 @@ export function createAssistant(service: AppService, version: string, simulated:
       offer = null;
       const timer = setTimeout(() => running?.abort(), 180_000);
       try {
-        const turn = await ask({ fetcher, ...c, mcp, signal: running.signal, ...(focus ? { focus: { uuid: focus.uuid, name: focus.name } } : {}) }, history, question.trim());
+        const turn = await ask({ fetcher, ...c, mcp, signal: running.signal, onText, ...(attachment ? { attachment } : {}), ...(focus ? { focus: { uuid: focus.uuid, name: focus.name } } : {}) }, history, question.trim());
         const former = service.chat(chat);
         const id = former?.id ?? randomUUID();
         service.saveChat({
@@ -105,6 +115,7 @@ export function createAssistant(service: AppService, version: string, simulated:
       const { kind, project, profile } = offer;
       if (kind === 'portfolio') service.exportPortfolio(path);
       else if (kind === 'report') service.exportReport(project, profile, path);
+      else if (kind === 'delegation') service.exportDelegation(project, path, offer.delegation!.rows, offer.delegation!.modes, undefined, { recipient: offer.delegation!.recipient });
       else if (kind === 'package') service.exportPackage(project, path);
       else service.exportProject(project, path, kind === 'master' ? 'master' : 'xlsx');
     },

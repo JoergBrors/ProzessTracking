@@ -12,7 +12,7 @@ try {
   const [dataDir, formerDir, store, version, ai] = process.argv.slice(2);
   if (formerDir) migrateDataDir(dataDir!, formerDir);
   service = new AppService(dataDir!, undefined, store === 'store');
-  assistant = createAssistant(service, version ?? '', ai === 'fake');
+  assistant = createAssistant(service, version ?? '', ai === 'fake', (text) => port.postMessage({ event: 'ai-text', text }));
 } catch (e) {
   startupError = explain(e);
 }

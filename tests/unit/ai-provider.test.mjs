@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { AppService } from '../../dist/service/app-service.js';
 import { createMcpServer } from '../../dist/service/ai/mcp.js';
 import { ask, LIMITS } from '../../dist/service/ai/assistant.js';
-import { baseUrl, listModels, testModel } from '../../dist/service/ai/providers.js';
+import { chat, baseUrl, listModels, testModel } from '../../dist/service/ai/providers.js';
 
 const FOUNDRY = { kind: 'foundry', endpoint: 'https://example.services.ai.azure.com/api/projects/demo' };
 const KEY = { value: 'erfundener-schluessel', type: 'key' };
@@ -79,4 +79,17 @@ test('Gemini uses chat completions; a rejected include is repeated without; the 
   const refused = () => json({ error: { code: 'model_x', param: 'mit Leerzeichen und Inhalt' } }, 400);
   await assert.rejects(testModel(fake(refused(), refused()), FOUNDRY, KEY, 'm'),
     (e) => e.message.includes('(Anbieter: model_x)') && !e.message.includes('Inhalt'));
+});
+
+test('streamed answers are passed on piece by piece; attachments travel with the question', async () => {
+  const events = [{ type: 'response.output_text.delta', delta: 'Hal' }, { type: 'response.output_text.delta', delta: 'lo' },
+    { type: 'response.completed', response: { output: [{ type: 'message', content: [{ type: 'output_text', text: 'Hallo' }] }], usage: { total_tokens: 3 } } }];
+  let sent;
+  const fetcher = async (_url, init) => { sent = JSON.parse(init.body); return new Response(events.map((e) => 'data: ' + JSON.stringify(e) + '\n\n').join(''), { headers: { 'content-type': 'text/event-stream' } }); };
+  const pieces = [];
+  const reply = await chat(fetcher, { kind: 'openai' }, { value: 'x', type: 'key' }, 'm', [{ role: 'user', content: 'Was ist das?', image: 'data:image/png;base64,AA==' }], [], undefined, (t) => pieces.push(t));
+  assert.deepEqual(pieces, ['Hal', 'lo']);
+  assert.equal(reply.text, 'Hallo');
+  assert.equal(sent.stream, true);
+  assert.equal(sent.input[0].content[1].type, 'input_image');
 });

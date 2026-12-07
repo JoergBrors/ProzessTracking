@@ -24,3 +24,6 @@ Meilensteine nur mit Datum, Kostenpositionen nur mit Betrag; ob beides vom Benut
 
 ## Nachtrag: Dateien
 `file_offer` merkt nur Art und Projekt. Den Pfad wählt der Benutzer im Speicherdialog des Hauptprozesses; Modell und Fenster sehen ihn nicht. Das ZIP-Paket enthält Master-Mappe, Projektdatei und Hinweistext; geprüft werden Felder und Werte der Projektdatei und der Master-Blätter, nicht das Einlesen der XLSX-Datei und nicht Struktur oder Management-Daten.
+
+## Nachtrag: Rücklesen des Pakets
+`src/service/master-check.ts` liest die erzeugte XLSX-Datei und vergleicht Felder, Werte, Schritte, Struktur, Risiken, Ressourcen, Budget und Meilensteine. Es ist ein eigener Leser für das eigene Format, nicht der Import-Leser des Fensters.
