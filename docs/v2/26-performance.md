@@ -36,3 +36,17 @@ Regression: `tests/unit/scale.test.mjs` (Kette mit 20 000 Gliedern, Zyklus mit b
 - Spitzenspeicher bei 20 000 Objekten rund 650 MB (Prozess insgesamt, einschließlich Messdaten).
 - **Empfehlung:** bis 5 000 Objekte je Projekt ohne spürbare Wartezeit (alle Dienstoperationen unter einer Sekunde); bis 20 000 Objekte nutzbar mit Wartezeiten von einigen Sekunden bei Sicherung und Export. Darüber nicht gemessen und nicht empfohlen. Für die Oberfläche (Tabelle, Karten) gilt die Seitenaufteilung „Weitere 100 anzeigen“; ihr Verhalten bei 20 000 Zeilen wurde nicht gemessen.
 - Nicht gemessen: Gantt und Netzplan (nicht vorhanden), Portfolio mit vielen Projekten, Wiederherstellung aus Vollbackup, schwächere Hardware.
+
+## Messung 07.12.2026 (nach ADR 0023, ms; i7-1160G7, 16 GB, Node 24)
+| Szenario | 1000 | 5000 | 10000 | 20000 |
+|---|---:|---:|---:|---:|
+| Import (Daten) | 47 | 388 | 689 | 1484 |
+| Projekt öffnen | 12 | 56 | 118 | 253 |
+| Wert ändern | 11 | 81 | 127 | 289 |
+| Master-Import | 56 | 388 | 952 | 1921 |
+| Automatischer Master-Export | 415 | 596 | 1046 | 2158 |
+| Merge-Vorschau | 98 | 186 | 271 | 593 |
+| Sicherung | 122 | 441 | 1044 | 2196 |
+| Spitze RSS (MB) | 117 | 216 | 273 | 490 |
+
+Nicht gemessen: viele Zusatzfelder, große Ereignishistorien, parallele Delegationen, lange Formelketten, Anzeige im Fenster.
