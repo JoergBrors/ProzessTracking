@@ -1,7 +1,7 @@
 // "Felddefinitionen": types, lists, patterns, number ranges and formulas of the open project (V2).
 import { FIELD_TYPES } from '../domain/v2/contract.js';
 import { evalFormula } from '../domain/v2/formula.js';
-import { definitionImpact, emptyDefinitions, exprFromNames, MASTER_DATA_KINDS, exprToNames, type CounterDef, type Definitions, type FieldDef, type RegexDef } from '../domain/v2/definitions.js';
+import { definitionImpact, renameEntries, emptyDefinitions, exprFromNames, MASTER_DATA_KINDS, exprToNames, type CounterDef, type Definitions, type FieldDef, type RegexDef } from '../domain/v2/definitions.js';
 import { newCounter } from '../domain/v2/numbering.js';
 import type { ListEntry } from '../domain/v2/lists.js';
 import { pt, reload, run, state, status } from './context.js';
@@ -117,7 +117,8 @@ export function fieldsView(root: HTMLElement) {
 
   root.append(h('div', { className: 'toolbar' },
     button('Felddefinitionen speichern', () => run(async () => {
-      const hit = definitionImpact(defs, headers, data.rows, data.id, data.defs);
+      const moved = renameEntries(data.defs, defs, data.rows);
+      const hit = definitionImpact(moved.defs, headers, moved.rows, data.id, data.defs);
       if (hit.length && !confirm(`${hit.length} vorhandene Werte passen nicht zu den neuen Felddefinitionen, zum Beispiel:\n${hit.slice(0, 5).map((x) => x.object + ' – ' + x.error).join('\n')}\n\nDie Werte bleiben unverändert. Trotzdem speichern?`)) return;
       await pt['setDefinitions']!(open.uuid, open.revision, defs.fields.length || defs.lists.length || defs.regexes.length || defs.counters.length || defs.formulas.length ? defs : null);
       await reload();

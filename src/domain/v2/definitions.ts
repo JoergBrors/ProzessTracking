@@ -154,6 +154,25 @@ export function definitionImpact(defs: Definitions, headers: string[], rows: str
   return out;
 }
 
+/** A renamed list entry (same id) takes its stored values with it, including multiple choices and defaults. */
+export function renameEntries(former: Definitions | undefined, next: Definitions, rows: string[][]): { rows: string[][]; defs: Definitions } {
+  const renamed = new Map<string, Map<string, string>>();
+  for (const e of next.entries) {
+    const old = former?.entries.find((x) => x.list === e.list && x.id === e.id);
+    if (old && old.display !== e.display) (renamed.get(e.list) ?? renamed.set(e.list, new Map()).get(e.list)!).set(old.display, e.display);
+  }
+  if (!renamed.size) return { rows, defs: next };
+  const change = (f: FieldDef, value: string) => {
+    const names = f.list === undefined ? undefined : renamed.get(f.list);
+    if (!names || !value) return value;
+    return f.type === 'Mehrfachauswahl' ? value.split(';').map((v) => names.get(v.trim()) ?? v.trim()).join('; ') : names.get(value) ?? value;
+  };
+  return {
+    rows: rows.map((r) => { const out = r.slice(); for (const f of next.fields) out[f.col] = change(f, out[f.col] ?? ''); return out; }),
+    defs: { ...next, fields: next.fields.map((f) => (f.default ? { ...f, default: change(f, f.default) } : f)) },
+  };
+}
+
 /** Fills empty fields that have a default value (new objects). */
 export function withDefaults(defs: Definitions | undefined, row: string[]): string[] {
   if (!defs) return row;

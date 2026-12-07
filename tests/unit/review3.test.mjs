@@ -85,3 +85,9 @@ test('CR-43, CR-44: data rows are no header; numeric and date master data get de
   assert.deepEqual(data.defs.fields.map((f) => f.type), ['Zahl', 'Datum']);
   assert.deepEqual(data.rows[0].slice(0, 3), ['007', '1.5', '2026-02-01']);
 });
+
+test('CR-54: renaming a list entry keeps the assignments', async () => {
+  const { renameEntries } = await import('../../dist/domain/v2/definitions.js');
+  const next = { ...lists, entries: lists.entries.map((e) => (e.id === 'p1' ? { ...e, display: 'Ada L.' } : e)) };
+  assert.deepEqual(renameEntries(lists, next, [['a', 'Ada', 'Nord']]).rows, [['a', 'Ada L.', 'Nord']]);
+});

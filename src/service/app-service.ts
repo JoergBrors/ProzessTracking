@@ -10,7 +10,7 @@ import type { ReturnLine, DelegationStatus, EntryLayout, Issued, ProjectData, St
 import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } from '../domain/schema-ops.js';
 import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations } from '../domain/rules.js';
 import { validate } from '../domain/validate.js';
-import { checkCell, dependencyProblems, recomputeRow, validateDefinitions, withDefaults } from '../domain/v2/definitions.js';
+import { checkCell, dependencyProblems, renameEntries, type Definitions, recomputeRow, validateDefinitions, withDefaults } from '../domain/v2/definitions.js';
 import { nextNumber } from '../domain/v2/numbering.js';
 import { canonical, kindOf, todayKey } from '../domain/values.js';
 import { DEMOS, practiceSheets, type DemoKey } from '../domain/demos.js';
@@ -398,7 +398,13 @@ export class AppService {
   setDefinitions(uuid: unknown, revision: unknown, defs: unknown) {
     return this.update(uuid, revision, (d) => {
       const next = { ...d };
-      if (defs === null) delete next.defs; else next.defs = validateDefinitions(defs, d.headers);
+      if (defs === null) delete next.defs;
+      else {
+        // values follow a renamed list entry in the same transaction; the defaults are renamed before they are checked
+        const moved = renameEntries(d.defs, defs as Definitions, d.rows);
+        next.defs = validateDefinitions(moved.defs, d.headers);
+        next.rows = moved.rows;
+      }
       return next;
     });
   }
