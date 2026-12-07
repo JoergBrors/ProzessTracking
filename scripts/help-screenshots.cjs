@@ -231,6 +231,8 @@ async function main() {
   await shot('dashboard.png', [page.locator('#main .grid'), page.getByRole('region', { name: 'Prozessschritte' })], { height: 900 });
 
   // backups
+  await nav('Assistent');
+  await shot('assistant.png', [page.getByText('Anbieter einrichten', { exact: true }), page.getByLabel('Ihre Frage')], { height: 1000 });
   await nav('Einstellungen');
   const settingsSection = (text) => page.locator('#main section', { has: page.getByRole('heading', { name: new RegExp(text) }) });
   await button('Ordner wählen …').nth(1).click();

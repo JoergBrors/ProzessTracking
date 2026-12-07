@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, utilityProcess, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { VIEW_DEFS, viewIndex } from '../domain/views.js';
+import * as ai from './ai.js';
 import { mkdirSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -34,7 +35,7 @@ let quitting = false;
 function startService() {
   // Debugging only (VS Code: "Datendienst anhängen"): the data service listens on port 9230.
   const execArgv = !app.isPackaged && process.env['PT_DEBUG_SERVICE'] ? ['--inspect=9230'] : [];
-  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData'), formerDataDir, storeBuild ? 'store' : ''], { execArgv });
+  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData'), formerDataDir, storeBuild ? 'store' : '', app.getVersion(), !app.isPackaged && process.env['PT_AI_FAKE'] === '1' ? 'fake' : ''], { execArgv });
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   let next = 0, dead = false;
   child.on('message', ({ id, result, error }) => {
@@ -88,6 +89,13 @@ function registerIpc(service: ReturnType<typeof startService>) {
     'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'moveCard', 'portfolio', 'importMaster', 'resolveMaster', 'closeReservation', 'createTemplate', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'previewDelegation', 'applyDelegation'];
   const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));
   Object.assign(handlers, {
+    aiStatus: () => ai.status(),
+    aiSave: (input: unknown) => ai.save(input),
+    aiForget: () => ai.forget(),
+    aiModels: () => service('ai:models', ai.connection()),
+    aiTest: () => service('ai:test', ai.connection()),
+    aiAsk: (history: unknown, question: string) => service('ai:ask', ai.connection(), history, question),
+    aiCancel: () => service('ai:cancel'),
     backupNow: (key: string) => service('backup', key),
     importJson: async (name: string) => {
       const path = await pickOpen('json', 'JSON-Backup aus der Browser-Version', ['json']);

@@ -6,6 +6,7 @@ const names = [
   'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'backupNow', 'flush', 'restorePoints', 'previewBackup',
   'chooseMasterRoot', 'clearMasterRoot', 'exportMasterNow', 'previewMasterMerge', 'setExcelProfile', 'catalog', 'saveDemoFiles', 'history', 'applyMasterMerge', 'previewFile', 'importPreviewed', 'replacePreviewed', 'restoreMissing', 'restoreSettings', 'exportProject', 'exportReport', 'exportPortfolio', 'chooseBackupRoot', 'chooseMirrorRoot', 'clearMirrorRoot',
   'createExample', 'resetExample', 'practiceWorkbook', 'savePracticeWorkbook', 'addBackupRoot', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'createTemplate', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'moveCard', 'portfolio', 'importMaster', 'resolveMaster', 'closeReservation', 'exportDelegation', 'previewDelegation', 'applyDelegation',
+  'aiStatus', 'aiSave', 'aiForget', 'aiModels', 'aiTest', 'aiAsk', 'aiCancel',
 ] as const;
 
 contextBridge.exposeInMainWorld('pt', {

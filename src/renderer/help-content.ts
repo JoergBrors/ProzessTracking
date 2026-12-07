@@ -322,6 +322,16 @@ export const CHAPTERS: Chapter[] = [
     shots: [{ file: 'appearance.png', alt: 'Einstellungen für Farbschema und Schriftgröße', caption: 'Darstellung', marks: ['Farbschema', 'Schriftgröße'] }],
   },
   {
+    id: 'assistant', title: 'Assistent: Fragen zu Ihren Projekten',
+    goal: 'Sie fragen in eigenen Worten nach dem Stand Ihrer Projekte. Der Assistent liest nur und ändert nichts.',
+    requirements: 'Ein eigener Zugang bei Microsoft Foundry, OpenAI oder Google Gemini und eine Internetverbindung. Die „Einfache Ansicht“ ist ausgeschaltet.',
+    steps: ['Öffnen Sie „Assistent“ und dort „Anbieter einrichten“.', 'Wählen Sie den Anbieter. Bei Microsoft Foundry tragen Sie den „Projekt-Endpunkt“ ein.', 'Tragen Sie Schlüssel und „Modell oder Deployment“ ein, stimmen Sie der Übertragung zu und wählen Sie „Verbindung prüfen“.', 'Stellen Sie Ihre Frage und wählen Sie „Fragen“. Mit „Abbrechen“ beenden Sie eine laufende Anfrage, mit „Neues Gespräch“ beginnen Sie neu.', 'Mit „Zugang entfernen“ löschen Sie den gespeicherten Schlüssel.'],
+    example: 'Frage: Welche Projekte haben überfällige Schritte?',
+    result: 'Die Antwort steht im Gespräch; darunter sehen Sie, welche Daten gelesen wurden. Der Schlüssel wird vom Betriebssystem verschlüsselt und ist nicht Teil von Sicherungen oder Exporten.',
+    errors: [['Die Anmeldung wurde abgelehnt.', 'Prüfen Sie den Schlüssel und ob er zum Endpunkt gehört.'], ['Die Modelle lassen sich nicht abfragen.', 'Tragen Sie den Namen des Modells oder Deployments von Hand ein.']],
+    shots: [{ file: 'assistant.png', alt: 'Ansicht Assistent mit Einrichtung des Anbieters und Eingabefeld für Fragen', caption: 'Anbieter einrichten und fragen', marks: ['Anbieter einrichten', 'Ihre Frage'] }],
+  },
+  {
     id: 'projecthelp', title: 'Eigene Erklärungen je Projekt',
     goal: 'Sie beschreiben, was Felder und Werte in Ihrem Projekt bedeuten und wie sie zusammenhängen.',
     requirements: 'Ein geöffnetes Projekt.',
@@ -403,7 +413,7 @@ export const QUICKSTART = ['Projekte → „Demo B anlegen“ und ansehen.', 'Ei
   'Einstellungen: Sicherungsordner auf einem anderen Laufwerk wählen.', 'Sicherungen: bei Bedarf exportieren oder wiederherstellen.'];
 
 export const FAQ: [question: string, answer: string][] = [
-  ['Braucht die Anwendung Internet?', 'Nein. Sie stellt keine Netzwerkverbindungen her.'],
+  ['Braucht die Anwendung Internet?', 'Nein. Nur wenn Sie den „Assistent“ selbst einrichten und etwas fragen, verbindet sie sich mit dem gewählten Anbieter.'],
   ['Wo liegen meine Daten?', 'Windows: %LOCALAPPDATA%\\ProzessTracking. macOS: ~/Library/Application Support/ProzessTracking.'],
   ['Sind die Dateien verschlüsselt?', 'Nein. Schützen Sie Konto und Datenträger.'],
   ['Können zwei Personen gleichzeitig an einem Projekt arbeiten?', 'Nein. Geben Sie das Projekt als .ptdb weiter.'],

@@ -49,7 +49,7 @@ test('Hilfe: Kapitel, Suche, alle Bilder laden offline, F1 öffnet das passende 
       pictures++;
     }
   }
-  expect(pictures).toBe(31);
+  expect(pictures).toBe(32);
   for (const name of ['Eigene Erklärungen je Projekt', 'Objekte delegieren', 'Abhängigkeiten verstehen', 'Tabelle: Eingabe wie in Excel', 'Karten für kleine Bildschirme']) expect(names).toContain(name);
 
   await page.getByLabel('Hilfe durchsuchen').fill('führende Nullen');
@@ -1390,7 +1390,7 @@ test('Navigation in fünf Gruppen; Katalog, Historie und Einstellungen: axe hell
   const groups = await page.locator('#nav .nav-title').allTextContents();
   expect(groups).toEqual(['Übersicht', 'Projektarbeit', 'Steuerung', 'Konfiguration', 'System']);
   const order = await page.locator('#nav button').allTextContents();
-  expect(order.map((x) => x.trim())).toEqual(['Projekte', 'Beispiele & Vorlagen', 'Dashboard', 'Portfolio', 'Objekte', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Ressourcen', 'Delegationen', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Sicherungen', 'Einstellungen', 'Hilfe & Anleitung']);
+  expect(order.map((x) => x.trim())).toEqual(['Projekte', 'Beispiele & Vorlagen', 'Dashboard', 'Portfolio', 'Objekte', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Ressourcen', 'Delegationen', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Assistent', 'Sicherungen', 'Einstellungen', 'Hilfe & Anleitung']);
   await nav(page, 'Beispiele & Vorlagen');
   await page.getByRole('button', { name: 'Als Demo anlegen: IT-Demo 05 – ITSM/ITIL-Verbesserung (Kanban)' }).click();
   await expect(page.locator('#title')).toHaveText('Objekte');

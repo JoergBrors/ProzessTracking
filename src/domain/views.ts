@@ -15,6 +15,7 @@ export const VIEW_DEFS = [
   { id: 'template', label: 'Prozessvorlage', chapter: 'dependencies', needsProject: true, group: 'Konfiguration' },
   { id: 'layout', label: 'Eingabelayout', chapter: 'layout', needsProject: true, group: 'Konfiguration' },
   { id: 'fields', label: 'Felddefinitionen', chapter: 'fields', needsProject: true, group: 'Konfiguration' },
+  { id: 'assistant', label: 'Assistent', chapter: 'assistant', needsProject: false, group: 'System' },
   { id: 'backups', label: 'Sicherungen', chapter: 'restore', needsProject: false, group: 'System' },
   { id: 'settings', label: 'Einstellungen', chapter: 'settings', needsProject: false, group: 'System' },
   { id: 'help', label: 'Hilfe & Anleitung', chapter: 'start', needsProject: false, group: 'System' },

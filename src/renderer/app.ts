@@ -17,10 +17,11 @@ import { scheduleView } from './view-schedule.js';
 import { structureView } from './view-structure.js';
 import { fieldsView } from './view-fields.js';
 import { layoutView, templateView } from './view-template.js';
+import { assistantView } from './view-assistant.js';
 
 const RENDER: Record<ViewId, (root: HTMLElement) => unknown> = {
   projects: projectsView, samples: samplesView, dashboard: dashboardView, objects: objectsView, template: templateView, layout: layoutView, fields: fieldsView, structure: structureView,
-  schedule: scheduleView, agile: agileView, reports: reportsView, delegations: delegationsView, resources: resourcesView, portfolio: portfolioView, backups: backupsView, settings: settingsView, help: helpView,
+  schedule: scheduleView, agile: agileView, reports: reportsView, delegations: delegationsView, resources: resourcesView, portfolio: portfolioView, assistant: assistantView, backups: backupsView, settings: settingsView, help: helpView,
 };
 const VIEWS: [string, (root: HTMLElement) => unknown, boolean][] = VIEW_DEFS.map((v) => [v.label, RENDER[v.id], v.needsProject]);
 
@@ -40,6 +41,7 @@ const ICONS: Record<ViewId, string> = {
   resources: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-4 4-6 8-6s8 2 8 6',
   delegations: 'M4 12h12m-4-4 4 4-4 4M20 5v14',
   portfolio: 'M3 21h18M5 21V10m5 11V4m5 17v-7m5 7V8',
+  assistant: 'M4 5h16v11H9l-5 4zM9 10h.01M12 10h.01M15 10h.01',
   backups: 'M12 3v11m-5-5 5 5 5-5M4 20h16',
   settings: 'M4 7h10m4 0h2M4 17h2m4 0h10M16 5v4M8 15v4',
   help: 'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 4h.01M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20',
