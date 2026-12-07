@@ -1,7 +1,7 @@
 // "Agil": Kanban board with WIP limits, Scrum sprints and the backlog of the open project (V2).
 import { LANE_KINDS } from '../domain/v2/relations.js';
 import { asOf, flowEvents, flowOf, type FlowEvent } from '../domain/v2/flow.js';
-import { backlogOf, boardOf, sprintsOf, velocity } from '../domain/v2/agile.js';
+import { backlogOf, boardOf, burnOf, sprintsOf, velocity } from '../domain/v2/agile.js';
 import { AGILE_LIMITS, emptyAgile, emptyRelations, type Agile, type Relations } from '../domain/v2/relations.js';
 import { pt, reload, run, state } from './context.js';
 import { button, field, h, select, table } from './dom.js';
@@ -35,7 +35,12 @@ export function agileView(root: HTMLElement) {
     board ? h('div', { className: 'grid' }, ...board.lanes.map((l) => lane(l.name, l.ids, l.wip, l.over, true)), ...(board.other.length ? [lane('Ohne Spalte', board.other, undefined, false, true)] : []))
       : h('p', { className: 'muted' }, 'Noch kein Board. Wählen Sie unten eine Statusspalte und legen Sie Spalten an.')), flowHost);
   if (board) void run(async () => {
-    const f = flowOf(data, flowEvents(data, (await pt['history']!(open.uuid)) as FlowEvent[]), asOf(today));
+    const events = flowEvents(data, (await pt['history']!(open.uuid)) as FlowEvent[]);
+    for (const s of data.rel!.agile!.sprints) {
+      const days = burnOf(data, events, s.id, today);
+      if (days.length) document.getElementById('sprints')?.append(table(['Tag', 'Umfang', 'Fertig (Burnup)', 'Offen (Burndown)', 'Unbekannt'], days.map((d) => [de(d.date), String(d.scope), String(d.done), String(d.open), String(d.unknown)]), `Verlauf Sprint ${s.id}`));
+    }
+    const f = flowOf(data, events, asOf(today));
     if (!f) return;
     const day = (s: string) => (s ? s.slice(0, 10).split('-').reverse().join('.') : '–'), n = (v: number | null) => (v === null ? '–' : String(v));
     flowHost.replaceChildren(h('section', { id: 'flow', 'aria-label': 'Durchfluss' }, h('h2', {}, 'Durchfluss'),

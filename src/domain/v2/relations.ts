@@ -14,6 +14,8 @@ export interface PlanConfig {
   /** Column with a date: "not before" for tasks, the fixed date for milestones. */
   dateCol: number | null;
   defaultDays: number;
+  /** Deadline rules ("N days before a date") count working days of this calendar instead of calendar days. */
+  deadlineWorkdays?: boolean;
   /** 1 = Monday … 7 = Sunday */
   workdays: number[];
   holidays: string[];

@@ -54,7 +54,7 @@ export function blockers(data: ProjectData, row: string[], col: number, today = 
   if (!step) return { deps: [], gates: [] };
   return {
     deps: unmet(data, row, step),
-    gates: (step.gates ?? []).filter((g) => gateActive(g, row, today) && !gatePass(data, row, g)).map((g) => ({ text: gateDescription(data, g), source: g.source })),
+    gates: (step.gates ?? []).filter((g) => gateActive(g, row, today, data) && !gatePass(data, row, g)).map((g) => ({ text: gateDescription(data, g), source: g.source })),
   };
 }
 

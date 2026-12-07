@@ -150,3 +150,22 @@ test('CR-23: a value is only preselected if it is clearly new', async () => {
   assert.equal(ask('F', 'drittes', '2026-03-09T00:00:00Z'), undefined);
   assert.equal(ask('H', 'x'), undefined);
 });
+
+test('sprint course comes from recorded changes only', async () => {
+  const { burnOf } = await import('../../dist/domain/v2/agile.js');
+  const data = { headers: ['ID', 'S'], rel: { agile: { board, sprints: [{ id: 'S1', start: '2026-03-02', end: '2026-03-06' }], sprintOf: { A: 'S1', B: 'S1' } } } };
+  const days = burnOf(data, [move('Neu', 'Fertig', '04')], 'S1', '2026-03-05');
+  assert.deepEqual(days.map((d) => [d.done, d.open, d.unknown]), [[0, 1, 1], [0, 1, 1], [1, 0, 1], [1, 0, 1]]);
+});
+
+test('deadline rules can count working days, also after the Excel roundtrip', async () => {
+  const { gateActive } = await import('../../dist/domain/rules.js');
+  const { masterSheets, projectFromMaster } = await import('../../dist/domain/v2/master.js');
+  const gate = { source: 1, op: 'filled', whenDate: 2, days: 1 };
+  const plan = { start: '2026-03-02', durationCol: null, dateCol: null, defaultDays: 1, workdays: [1, 2, 3, 4, 5], holidays: [], deadlineWorkdays: true };
+  const data = { version: 1, headers: ['ID', 'S', 'Datum', 'N'], id: 0, label: 3, steps: [{ col: 1, required: false, deps: [] }], rows: [['A', '', '2026-03-09', 'n']], rel: { v: 1, blocks: [], blockOf: {}, links: [], plan } };
+  // Friday 6 March, Monday 9 March: one working day, three calendar days
+  assert.equal(gateActive(gate, data.rows[0], '2026-03-06', data), true);
+  assert.equal(gateActive(gate, data.rows[0], '2026-03-06'), false);
+  assert.equal(projectFromMaster(masterSheets(data, { id: 'x', name: 'x', revision: 1 })).data.rel.plan.deadlineWorkdays, true);
+});

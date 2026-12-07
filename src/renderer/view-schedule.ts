@@ -26,7 +26,9 @@ export function scheduleView(root: HTMLElement) {
   const days = DAYS.map((name, i) => h('input', { type: 'checkbox', checked: plan.workdays.includes(i + 1), 'aria-label': 'Arbeitstag ' + name }));
   const holidays = h('textarea', { rows: 4, 'aria-label': 'Feiertage', value: plan.holidays.join('\n') });
   holidays.value = plan.holidays.join('\n');
+  const deadlines = h('input', { type: 'checkbox', checked: !!plan.deadlineWorkdays });
   const read = (): PlanConfig => ({
+    ...(deadlines.checked ? { deadlineWorkdays: true } : {}),
     start: start.value, durationCol: duration.value === NONE ? null : Number(duration.value), dateCol: dateCol.value === NONE ? null : Number(dateCol.value),
     defaultDays: Number(defaultDays.value), workdays: days.flatMap((d, i) => (d.checked ? [i + 1] : [])),
     holidays: holidays.value.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean),
@@ -36,7 +38,8 @@ export function scheduleView(root: HTMLElement) {
     h('div', { className: 'grid' }, field('Projektstart', start), field('Spalte mit der Dauer (Arbeitstage, 0 = Meilenstein)', duration),
       field('Spalte mit einem Termin (frühester Start, bei Meilensteinen fester Termin)', dateCol), field('Standarddauer (Arbeitstage)', defaultDays)),
     h('fieldset', {}, h('legend', {}, 'Arbeitstage'), ...days.map((d, i) => h('label', { className: 'check' }, d, DAYS[i]!))),
-    field('Feiertage (ein Datum je Zeile, JJJJ-MM-TT)', holidays)));
+    field('Feiertage (ein Datum je Zeile, JJJJ-MM-TT)', holidays),
+    h('label', { className: 'check' }, deadlines, 'Terminregeln zählen Arbeitstage statt Kalendertage')));
 
   root.append(h('div', { className: 'toolbar' },
     button('Terminplan speichern', () => run(async () => {

@@ -42,7 +42,7 @@ function planSheets(data: ProjectData): Sheets {
   const p = data.rel!.plan!;
   return {
     'Planung': [['Einstellung', 'Wert'], ['Projektstart', p.start], ['Dauerfeld', p.durationCol === null ? '' : data.headers[p.durationCol]!], ['Terminfeld', p.dateCol === null ? '' : data.headers[p.dateCol]!],
-      ['Standarddauer', String(p.defaultDays)], ['Arbeitstage', p.workdays.map((d) => WEEKDAYS[d - 1]).join(';')]],
+      ['Standarddauer', String(p.defaultDays)], ['Arbeitstage', p.workdays.map((d) => WEEKDAYS[d - 1]).join(';')], ...(p.deadlineWorkdays ? [['Fristen in Arbeitstagen', 'ja']] : [])],
     'Feiertage': [['Datum'], ...p.holidays.map((d) => [d])],
   };
 }
@@ -256,6 +256,7 @@ function fromPlain(sheets: Sheets): { name: string; data: ProjectData; history: 
     start: settings['Projektstart']!, durationCol: colByName(settings['Dauerfeld']) >= 0 ? colByName(settings['Dauerfeld']) : null, dateCol: colByName(settings['Terminfeld']) >= 0 ? colByName(settings['Terminfeld']) : null,
     defaultDays: Number(settings['Standarddauer']), workdays: (settings['Arbeitstage'] ?? '').split(';').map((d) => WEEKDAYS.indexOf(d.trim()) + 1).filter((d) => d > 0),
     holidays: body('Feiertage').map(([d]) => d!),
+    ...(settings['Fristen in Arbeitstagen'] === 'ja' ? { deadlineWorkdays: true } : {}),
   } : undefined;
   const audiences: Audience[] = [];
   const taken = new Set(body('Adressaten').filter((r) => understood((r[2] ?? '').split(';').map((x) => x.trim()).filter(Boolean))).map((r) => r[3] ?? '').filter((x) => /^A\d+$/.test(x)));

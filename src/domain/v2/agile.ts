@@ -57,3 +57,29 @@ export function velocity(sprints: SprintInfo[]): number | null {
   const finished = sprints.filter((s) => s.state === 'beendet');
   return finished.length ? Math.round((finished.reduce((n, s) => n + s.done, 0) / finished.length) * 10) / 10 : null;
 }
+
+export interface BurnDay { date: string; scope: number; done: number; open: number; /** objects whose state on that day is not recorded */ unknown: number }
+/**
+ * Daily course of a sprint from the recorded status changes. The scope is today's membership (membership changes are not recorded).
+ * An object without any recorded change has an unknown past; nothing is assumed for it.
+ */
+export function burnOf(data: ProjectData, events: { object: string; before: string; after: string; at: string }[], sprintId: string, today: string): BurnDay[] {
+  const a = data.rel?.agile, sprint = a?.sprints.find((s) => s.id === sprintId);
+  if (!a?.board || !sprint) return [];
+  const done = new Set(a.board.columns.filter((c) => c.done).map((c) => c.name));
+  const members = Object.entries(a.sprintOf).filter(([, s]) => s === sprintId).map(([o]) => o);
+  const of = new Map(members.map((o) => [o, events.filter((e) => e.object === o).sort((x, y) => x.at.localeCompare(y.at))]));
+  const out: BurnDay[] = [];
+  const end = sprint.end < today ? sprint.end : today;
+  for (let day = new Date(sprint.start + 'T00:00:00Z'); out.length < 400 && day.toISOString().slice(0, 10) <= end; day.setUTCDate(day.getUTCDate() + 1)) {
+    const date = day.toISOString().slice(0, 10);
+    let finished = 0, unknown = 0;
+    for (const list of of.values()) {
+      const last = list.filter((e) => e.at.slice(0, 10) <= date).at(-1);
+      const state = last ? last.after : list[0]?.before;
+      if (state === undefined) unknown++; else if (done.has(state)) finished++;
+    }
+    out.push({ date, scope: members.length, done: finished, open: members.length - finished - unknown, unknown });
+  }
+  return out;
+}

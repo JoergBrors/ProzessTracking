@@ -4,10 +4,25 @@ import { dateKey, daysBetween, kindOf, numberValue, stepStatus, todayKey, validV
 type Row = string[];
 const cell = (r: Row, i: number | null | undefined) => (i === null || i === undefined ? undefined : r[i]);
 
-export function gateActive(g: Gate, r: Row, today = todayKey()): boolean {
+/** Working days after `from` up to and including `to`; stops counting above `max`. */
+function workdaysUntil(from: string, to: string, workdays: number[], holidays: string[], max: number): number {
+  const free = new Set(holidays);
+  let n = 0;
+  for (const day = new Date(from + 'T00:00:00Z'); n <= max;) {
+    day.setUTCDate(day.getUTCDate() + 1);
+    const key = day.toISOString().slice(0, 10);
+    if (key > to) break;
+    if (workdays.includes(day.getUTCDay() || 7) && !free.has(key)) n++;
+  }
+  return n;
+}
+
+export function gateActive(g: Gate, r: Row, today = todayKey(), s?: ProjectData): boolean {
   if (g.whenDate === null || g.whenDate === undefined) return true;
   const d = dateKey(r[g.whenDate]);
-  return !!d && daysBetween(today, d) <= (g.days ?? 0);
+  if (!d) return false;
+  const cal = s?.rel?.plan, days = g.days ?? 0;
+  return cal?.deadlineWorkdays ? workdaysUntil(today, d, cal.workdays, cal.holidays, days) <= days : daysBetween(today, d) <= days;
 }
 
 export function gatePass(s: ProjectData, r: Row, g: Gate): boolean {
@@ -31,7 +46,7 @@ export function gateDescription(s: ProjectData, g: Gate): string {
     : g.op === 'positive' ? name + ' muss größer 0 sein'
     : g.op === 'dateOrder' ? name + ' spätestens ' + s.headers[g.compare!]
     : name + ' muss ausgefüllt sein';
-  return base + (g.whenDate == null ? '' : ' (ab ' + g.days + ' Kalendertagen vor ' + s.headers[g.whenDate] + ')');
+  return base + (g.whenDate == null ? '' : ' (ab ' + g.days + (s.rel?.plan?.deadlineWorkdays ? ' Arbeitstagen vor ' : ' Kalendertagen vor ') + s.headers[g.whenDate] + ')');
 }
 
 export function satisfied(s: ProjectData, r: Row, c: number): boolean {
@@ -44,7 +59,7 @@ export const unmet = (s: ProjectData, r: Row, t: Step) => t.deps.filter((c) => !
 
 export function missingReasons(s: ProjectData, r: Row, t: Step, today = todayKey()): string[] {
   const reasons = unmet(s, r, t).map((c) => s.headers[c] + ' muss erledigt sein');
-  for (const g of t.gates || []) if (gateActive(g, r, today) && !gatePass(s, r, g)) reasons.push(gateDescription(s, g));
+  for (const g of t.gates || []) if (gateActive(g, r, today, s) && !gatePass(s, r, g)) reasons.push(gateDescription(s, g));
   return reasons;
 }
 
@@ -59,7 +74,7 @@ export function violations(s: ProjectData, r: Row, today = todayKey()): string[]
     if (!started) continue;
     for (const d of unmet(s, r, t)) v.push(t.col + ':dep:' + d);
     (t.gates || []).forEach((g, i) => {
-      if (gateActive(g, r, today) && !gatePass(s, r, g)) v.push(t.col + ':gate:' + i);
+      if (gateActive(g, r, today, s) && !gatePass(s, r, g)) v.push(t.col + ':gate:' + i);
     });
   }
   return v;

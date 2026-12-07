@@ -3,6 +3,7 @@ import type { ProjectData } from '../model.js';
 import { todayKey } from '../values.js';
 import { capacityOf, type Period } from './capacity.js';
 import { overview } from './delegations.js';
+import { burnOf } from './agile.js';
 import { asOf, flowEvents, flowOf, type FlowEvent } from './flow.js';
 import { costsOf } from './management.js';
 import { forecastOf, milestonesOf } from './tracking.js';
@@ -15,6 +16,7 @@ export const RESULT_SHEETS: Record<string, string[]> = {
   'Ergebnis Kosten': ['Ebene', 'Planbudget', 'Baseline', 'Sachkosten Ist', 'Obligo', 'Restkosten', 'Personal Plan', 'Personal Ist', 'Erwartete Gesamtkosten', 'Abweichung'],
   'Ergebnis Durchfluss': ['Objekt-ID', 'Erster Wechsel', 'Begonnen', 'Fertig', 'Durchlauf Tage', 'Bearbeitung Tage', 'Blockiert Tage', 'Wieder geöffnet'],
   'Ergebnis Delegationen': ['Delegations-ID', 'Empfänger', 'Frist', 'Status', 'Überfällig', 'Objekte', 'Zurückgemeldet', 'Fachlich fertig', 'Rückgaben', 'Nicht übernommene Werte'],
+  'Ergebnis Sprintverlauf': ['Sprint', 'Tag', 'Umfang', 'Fertig', 'Offen', 'Unbekannt'],
   'Ergebnis Info': ['Angabe', 'Wert'],
   'Ergebnis Warnungen': ['Bereich', 'Meldung'],
 };
@@ -45,6 +47,8 @@ export function resultSheets(data: ProjectData, context: { today?: string; histo
     warn('Durchfluss', [...flow.gaps, ...(flow.truncated ? ['Die Änderungshistorie ist an ihrer Grenze; ältere Wechsel fehlen.'] : [])]);
     put('Ergebnis Durchfluss', flow.rows.map((r) => [r.object, r.first, r.started, r.finished, n(r.leadDays), n(r.cycleDays), String(r.blockedDays), String(r.reopened)]));
   }
+  const events = flowEvents(data, context.history ?? []);
+  put('Ergebnis Sprintverlauf', (data.rel?.agile?.sprints ?? []).flatMap((s) => burnOf(data, events, s.id, today).map((d) => [s.id, d.date, String(d.scope), String(d.done), String(d.open), String(d.unknown)])));
   for (const d of overview(data, today)) {
     const last = d.returns.at(-1)?.lines.filter((l) => l.result !== 'übernommen') ?? [];
     if (d.status !== 'Abgeschlossen' && d.status !== 'Widerrufen') warn('Delegation', last.map((l) => `${d.recipient || d.id}: ${l.object} ${l.field} nicht übernommen (${l.reason})`));
@@ -71,6 +75,7 @@ const FORMATS: Record<string, { n?: string[]; d?: string[] }> = {
   'Ergebnis Kapazität': { n: ['Bedarf Stunden', 'Kapazität Stunden', 'Überlastete Tage'] },
   'Ergebnis Kosten': { n: ['Planbudget', 'Baseline', 'Sachkosten Ist', 'Obligo', 'Restkosten', 'Personal Plan', 'Personal Ist', 'Erwartete Gesamtkosten', 'Abweichung'] },
   'Ergebnis Durchfluss': { n: ['Durchlauf Tage', 'Bearbeitung Tage', 'Blockiert Tage', 'Wieder geöffnet'] },
+  'Ergebnis Sprintverlauf': { n: ['Umfang', 'Fertig', 'Offen', 'Unbekannt'], d: ['Tag'] },
   'Ergebnis Delegationen': { n: ['Objekte', 'Zurückgemeldet', 'Fachlich fertig', 'Rückgaben', 'Nicht übernommene Werte'], d: ['Frist'] },
 };
 export function columnTypes(sheet: string, header: string[]): ('s' | 'n' | 'date')[] | undefined {
