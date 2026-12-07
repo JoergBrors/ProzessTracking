@@ -12,6 +12,7 @@ async function launch(args = []) {
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await _electron.launch({ args: [...args, root], env });
   const page = await app.firstWindow();
+  await nav(page, 'Beispiele & Vorlagen');
   await page.getByRole('button', { name: 'NE4-Demo anlegen' }).click();
   await expect(page.locator('#title')).toHaveText('Objekte');
   return { app, page };

@@ -8,6 +8,7 @@ import { projectsView } from './view-projects.js';
 import { applyAppearance, backupsView, settingsView } from './view-system.js';
 import { portfolioView } from './view-portfolio.js';
 import { reportsView } from './view-reports.js';
+import { samplesView } from './view-samples.js';
 import { delegationsView } from './view-delegations.js';
 import { resourcesView } from './view-mgmt.js';
 import { agileView } from './view-agile.js';
@@ -17,7 +18,7 @@ import { fieldsView } from './view-fields.js';
 import { layoutView, templateView } from './view-template.js';
 
 const RENDER: Record<ViewId, (root: HTMLElement) => unknown> = {
-  projects: projectsView, dashboard: dashboardView, objects: objectsView, template: templateView, layout: layoutView, fields: fieldsView, structure: structureView,
+  projects: projectsView, samples: samplesView, dashboard: dashboardView, objects: objectsView, template: templateView, layout: layoutView, fields: fieldsView, structure: structureView,
   schedule: scheduleView, agile: agileView, reports: reportsView, delegations: delegationsView, resources: resourcesView, portfolio: portfolioView, backups: backupsView, settings: settingsView, help: helpView,
 };
 const VIEWS: [string, (root: HTMLElement) => unknown, boolean][] = VIEW_DEFS.map((v) => [v.label, RENDER[v.id], v.needsProject]);
@@ -25,6 +26,7 @@ const VIEWS: [string, (root: HTMLElement) => unknown, boolean][] = VIEW_DEFS.map
 // 24x24 stroke icons, identical on both systems.
 const ICONS: Record<ViewId, string> = {
   projects: 'M3 6h6l2 2h10v11H3z',
+  samples: 'M5 3h10l4 4v14H5zM14 3v5h5M9 13h6M9 17h6',
   dashboard: 'M4 20V10m8 10V4m8 16v-7',
   objects: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   template: 'M6 4v6m0 0h12v6m0 0v4M6 10v10',

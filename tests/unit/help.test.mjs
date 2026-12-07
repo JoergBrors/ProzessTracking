@@ -13,7 +13,7 @@ const sources = ['src/renderer', 'src/main', 'src/domain', 'src/domain/v2', 'src
   .filter((f) => f.endsWith('.ts') && f !== 'help-content.ts').map((f) => read(join(dir, f).replaceAll('\\', '/')))).join('\n');
 // Quoted in the help but not a fixed label: example data, field names, column names, composed texts.
 const EXAMPLES = new Set(['Ausbau', 'Montage', 'Ausbau / Montage', 'GEE', 'GEE = Ja', 'Planung', 'Montagetermin', 'Teamzuordnung', 'Gebäude', 'Team 02', 'Fotodokumentation',
-  'Ausbauliste', 'GEE liegt vor', 'Begehung', 'Erledigt', 'Demo B', 'Gespeichert', 'Doppelte Objekt-ID', 'aus einem anderen Projekt', 'Einführung (Demo)', 'Weitere 100 anzeigen', 'Montage beginnen', 'Montage erledigt setzen', 'Montagetermin: heute eintragen']);
+  'Ausbauliste', 'GEE liegt vor', 'Begehung', 'Erledigt', 'Demo B', 'Gespeichert', 'Doppelte Objekt-ID', 'aus einem anderen Projekt', 'Einführung (Demo)', 'Weitere 100 anzeigen', 'Montage beginnen', 'Montage erledigt setzen', 'Montagetermin: heute eintragen', 'Ausbau Neuss', 'Ausbau (Vorlage)']);
 // 'Weitere 100 anzeigen' is composed from the step size and the rest, so it is no fixed label.
 
 test('jeder in der Hilfe genannte Knopf- und Feldname kommt in der Anwendung vor', () => {

@@ -4,6 +4,7 @@ import { atField, button, field, h, select, table } from './dom.js';
 import { startTour, tip } from './help.js';
 import { TOUR_PROJECT } from './help-content.js';
 import { importPanel } from './view-import.js';
+import { wizardPanel } from './view-wizard.js';
 import { openWorkbook } from './xlsx-read.js';
 import { skippedProfiles } from '../domain/v2/master.js';
 
@@ -58,38 +59,9 @@ export function mergePanel(root: HTMLElement, uuid: string) {
   file.focus();
 }
 
-/** Catalog of twelve fictitious IT-management demos: filter, create as a demo project (resettable), guide, sample files for Excel. */
-async function catalogSection(created: (uuid: string | null) => Promise<void>) {
-  const demos: { id: string; name: string; industry: string; method: string; summary: string; objects: number; guide: string[] }[] = await pt['catalog']!();
-  const all = (label: string) => [['', label] as [string, string]];
-  const industry = select([...all('Alle Branchen'), ...[...new Set(demos.map((d) => d.industry))].sort().map((x): [string, string] => [x, x])], '', { 'aria-label': 'Branche filtern' });
-  const method = select([...all('Alle Methoden'), ...[...new Set(demos.map((d) => d.method))].sort().map((x): [string, string] => [x, x])], '', { 'aria-label': 'Methode filtern' });
-  const list = h('div', { id: 'catalog-list' });
-  const draw = () => {
-    const shown = demos.filter((d) => (!industry.value || d.industry === industry.value) && (!method.value || d.method === method.value));
-    list.replaceChildren(...(shown.length ? shown.map((d) => {
-      const guide = h('ol', { hidden: true }, ...d.guide.map((g) => h('li', {}, g)));
-      return h('section', { 'data-demo': d.id, 'aria-label': d.name }, h('h4', {}, d.name),
-        h('p', { className: 'muted' }, `${d.industry} · ${d.method} · ${d.objects} Objekte · erfundene Daten`), h('p', {}, d.summary),
-        h('div', { className: 'toolbar' },
-          button('Als Demo anlegen', () => run(async () => created(await pt['createExample']!(d.id))), { 'aria-label': 'Als Demo anlegen: ' + d.name }),
-          button('Anleitung ein-/ausblenden', () => { guide.hidden = !guide.hidden; }, { 'aria-label': 'Anleitung ein- oder ausblenden: ' + d.name }),
-          button('Beispieldateien speichern …', () => run(async () => {
-            const files: string[] = await pt['saveDemoFiles']!(d.id);
-            if (files.length) status('✓ ' + files.length + ' Dateien gespeichert: ' + files.join(', '));
-          }), { 'aria-label': 'Beispieldateien speichern: ' + d.name })), guide);
-    }) : [h('p', { className: 'muted' }, 'Kein Demo passt zu diesem Filter.')]));
-  };
-  industry.onchange = draw; method.onchange = draw;
-  draw();
-  return h('section', { id: 'catalog' }, h('h2', {}, 'Demo-Katalog IT-Management ', tip('catalog')),
-    h('p', { className: 'muted' }, 'Zwölf realistische, aber erfundene Projekte. Jede Demo wird als eigenes Projekt angelegt, kann zurückgesetzt werden und berührt Ihre Projekte nicht.'),
-    h('div', { className: 'toolbar' }, field('Branche', industry), field('Methode', method)), list);
-}
-
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString('de-DE') : 'noch nie');
 
-async function switchTo(uuid: string) {
+export async function switchTo(uuid: string) {
   await run(async () => {
     if (state.open && state.open.uuid !== uuid) {
       const failed: string[] = await pt['flush']!();
@@ -114,18 +86,8 @@ export async function projectsView(root: HTMLElement) {
       button('Excel importieren …', () => importPanel(importArea, named, created), { className: 'primary' }),
       button('Mastervorlage importieren …', () => masterPanel(importArea, named, created)),
       button('Browser-Backup (JSON) übernehmen …', () => run(async () => created(await pt['importJson']!(named())))),
-      button('NE4-Demo anlegen', () => run(async () => created(await pt['createDemo']!(name.value.trim() || 'NE4-Demo'))))),
-    h('h3', {}, 'Üben mit erfundenen Daten'),
-    h('div', { className: 'toolbar', id: 'demos' },
-      button('Einführung starten', () => startTour()),
-      button('Demo A anlegen', () => run(async () => created(await pt['createExample']!('a')))),
-      button('Demo B anlegen', () => run(async () => created(await pt['createExample']!('b')))),
-      button('Demo D anlegen', () => run(async () => created(await pt['createExample']!('d')))),
-      button('Übungsimport (Demo C)', () => run(async () => {
-        const bytes = await pt['practiceWorkbook']!();
-        importPanel(importArea, () => name.value.trim() || 'Demo C – Übungsimport', created, new File([bytes], 'Musterarbeitsmappe.xlsx'));
-      })),
-      button('Musterarbeitsmappe speichern …', () => run(async () => { await pt['savePracticeWorkbook']!(); })))), importArea);
+      button('Import-Assistent …', () => wizardPanel(importArea, named, created))),
+    h('p', { className: 'muted' }, 'Demos, Übungsdaten und Vorlagen finden Sie unter „Beispiele & Vorlagen“.')), importArea);
 
   const showArchived = h('input', { type: 'checkbox' });
   const list = h('div');
@@ -162,5 +124,4 @@ export async function projectsView(root: HTMLElement) {
   showArchived.onchange = draw;
   root.append(h('label', { className: 'check' }, showArchived, 'Archivierte anzeigen'), list);
   draw();
-  root.append(await catalogSection(created)); // below the projects: the user's own projects come first
 }

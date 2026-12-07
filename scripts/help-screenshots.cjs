@@ -82,14 +82,17 @@ async function main() {
   const button = (name) => page.getByRole('button', { name, exact: true });
 
   // projects
+  await nav('Beispiele & Vorlagen');
   await button('Demo A anlegen').click();
   await page.locator('#title', { hasText: 'Objekte' }).waitFor();
-  await nav('Projekte');
+  await nav('Beispiele & Vorlagen');
   await button('Demo B anlegen').click();
   await page.locator('#title', { hasText: 'Objekte' }).waitFor();
   await nav('Projekte');
-  await shot('projects.png', [page.getByRole('navigation', { name: 'Hauptnavigation' }), page.locator('#main section').first().locator('.toolbar').first(), page.locator('#demos'), page.locator('[data-project="Demo A – Einstieg"]')], { height: 900 });
+  await shot('projects.png', [page.getByRole('navigation', { name: 'Hauptnavigation' }), page.locator('#main section').first().locator('.toolbar').first(), button('Import-Assistent …'), page.locator('[data-project="Demo A – Einstieg"]')], { height: 900 });
 
+  await nav('Beispiele & Vorlagen');
+  await shot('samples.png', [page.locator('#demos'), page.locator('#catalog h2')], { height: 1500 });
   // import
   await button('Übungsimport (Demo C)').click();
   await page.getByLabel('Tabellenblatt').selectOption({ label: 'Ausbauliste' });
@@ -108,6 +111,7 @@ async function main() {
   await shot('mapping.png', [page.getByLabel('Vorbereitung / GEE liegt vor als Prozessschritt'), page.getByLabel('Rolle der Spalte A'), page.getByLabel('Eingabetyp Vorbereitung / GEE liegt vor'), button('Importieren …')], { height: 1500, clip: panel, fromTop: true }); // the page below the panel is long now (demo catalog): show the panel from its top
   await button('Import abbrechen').click();
 
+  await nav('Projekte');
   // template and rules
   await page.getByRole('button', { name: 'Demo B – NE4-Ausbau öffnen' }).click();
   await page.locator('#title', { hasText: 'Objekte' }).waitFor();
@@ -187,12 +191,23 @@ async function main() {
   await page.getByLabel('Ende von Sprint S1').fill('2027-01-15');
   await shot('agile.png', [page.getByLabel('Statusspalte des Boards'), page.getByLabel('WIP-Limit der Spalte 2'), button('+ Sprint')]);
 
+  // import wizard (nothing is saved)
+  await nav('Projekte');
+  await button('Import-Assistent …').click();
+  const sample = await page.evaluate(async () => Array.from(await window.pt.practiceWorkbook()));
+  await page.locator('input[type=file]').last().setInputFiles({ name: 'Ausbauliste.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(sample) });
+  await page.getByLabel('Zeile mit den Spaltenüberschriften').waitFor();
+  await button('Weiter').click();
+  await page.getByRole('region', { name: 'Spalten der Datei' }).waitFor();
+  await shot('wizard.png', [page.getByRole('list', { name: 'Schritte des Assistenten' }), button('Weiter')], { height: 1500 });
+  await button('Assistent beenden').click();
+
   // V2: reports and portfolio (nothing is saved)
   await nav('Berichte');
   await button('+ Profil').click();
   await shot('reports.png', [page.getByLabel('Name von Profil 1'), page.getByLabel('Umfang von Profil 1'), button('+ Profil')]);
   await nav('Ressourcen');
-  await shot('resources.png', [page.getByRole('region', { name: 'Ressourcen', exact: true }), page.getByRole('button', { name: 'Projektvorlage anlegen' })], { height: 1500 });
+  await shot('resources.png', [page.getByRole('region', { name: 'Ressourcen', exact: true }), page.getByRole('region', { name: 'Risikomatrix', exact: true })], { height: 1500 });
   await nav('Delegationen');
   await shot('delegations.png', [page.getByRole('button', { name: 'Themenblock delegieren …' }), page.getByRole('region', { name: 'Delegationscockpit' })]);
   await nav('Portfolio');

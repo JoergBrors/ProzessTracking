@@ -94,6 +94,7 @@ test('alle Ansichten: Regelverstoß am Feld, axe ohne Verstöße, Dark Mode, 200
   test.setTimeout(90_000); // axe scans of several views in both themes; the Projects view got longer with the demo catalog, and the full run is parallel
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-e2e-'));
   const { app, page, errors } = await launch(dir);
+  await nav(page, 'Beispiele & Vorlagen');
   await page.getByRole('button', { name: 'NE4-Demo anlegen' }).click();
   await expect(page.locator('#title')).toHaveText('Objekte');
   expect(await page.getByLabel('Montage', { exact: true }).locator('option[value="Erledigt"]').getAttribute('disabled')).not.toBeNull();

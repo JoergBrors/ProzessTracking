@@ -2,6 +2,7 @@
 export const NAV_GROUPS = ['Übersicht', 'Projektarbeit', 'Steuerung', 'Konfiguration', 'System'] as const;
 export const VIEW_DEFS = [
   { id: 'projects', label: 'Projekte', chapter: 'start', needsProject: false, group: 'Übersicht' },
+  { id: 'samples', label: 'Beispiele & Vorlagen', chapter: 'samples', needsProject: false, group: 'Übersicht' },
   { id: 'dashboard', label: 'Dashboard', chapter: 'dashboard', needsProject: true, group: 'Übersicht' },
   { id: 'portfolio', label: 'Portfolio', chapter: 'portfolio', needsProject: false, group: 'Übersicht' },
   { id: 'objects', label: 'Objekte', chapter: 'objects', needsProject: true, group: 'Projektarbeit' },

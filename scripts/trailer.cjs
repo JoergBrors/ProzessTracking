@@ -24,7 +24,7 @@ const SCENES = [
     act: async (c) => { await c.page.waitForTimeout(500); } },
   { id: 'demo', say: 'Ein Klick legt ein Beispielprojekt an.',
     describe: 'Der Zeiger klickt auf Demo B anlegen.',
-    act: async (c) => { await c.click(c.page.getByRole('button', { name: 'Demo B anlegen', exact: true })); await c.page.locator('#title', { hasText: 'Objekte' }).waitFor(); } },
+    act: async (c) => { await c.click(c.page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Beispiele & Vorlagen' })); await c.click(c.page.getByRole('button', { name: 'Demo B anlegen', exact: true })); await c.page.locator('#title', { hasText: 'Objekte' }).waitFor(); } },
   { id: 'list', say: 'Objekte lassen sich suchen, filtern und sortieren.',
     describe: 'Eine Tabelle mit Fortschritt und Status.',
     act: async (c) => { await c.page.getByLabel('Objekt suchen').fill('NE4'); await c.page.waitForTimeout(400); await c.page.getByLabel('Objekt suchen').fill(''); } },

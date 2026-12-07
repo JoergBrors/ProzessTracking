@@ -200,11 +200,5 @@ export function resourcesView(root: HTMLElement) {
     risks.length ? table(['Auswirkung \\ Wahrscheinlichkeit', ...cols], grid.map((row, i) => [labels[i]!, ...row.map((ids, j) => (ids.length ? ids.map((id) => id + ' (' + riskLevel(risks.find((r) => r.id === id)!) + ')').join(', ') : '–'))]), 'Risikomatrix, Tabelle')
       : h('p', { className: 'muted' }, 'Noch keine Risiken. Erfassen Sie sie in der Ansicht „Berichte“.')));
 
-  const tname = h('input', { type: 'text', maxLength: 120, placeholder: 'Name der Vorlage' });
-  root.append(h('section', { id: 'template', 'aria-label': 'Vorlage' }, h('h3', {}, 'Projektvorlage'),
-    h('p', { className: 'muted' }, 'Die Vorlage übernimmt Felder, Listen, Regeln, Layout, Hilfetexte, Planungseinstellungen, Profile und Ressourcen, aber keine Objekte, Delegationen oder Nummernstände.'),
-    h('div', { className: 'toolbar' }, field('Name der Vorlage', tname), button('Projektvorlage anlegen', () => run(async () => {
-      await pt['createTemplate']!(open.uuid, tname.value);
-      await reload();
-    }, '✓ Vorlage angelegt')))));
+  root.append(h('p', { className: 'muted' }, 'Eine Projektvorlage legen Sie unter „Beispiele & Vorlagen“ an.'));
 }

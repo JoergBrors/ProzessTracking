@@ -15,6 +15,9 @@ Status: ✔ umgesetzt und getestet · ◐ teilweise · ○ offen
 | I-F06 | Exakte Feldzuordnung (Anzeigename, Layout, Hilfetexte, Tabellenansicht, Gates) im Master | ✔ | |
 | I-F07 | Atomare Reservierung/Dateierstellung, Fehlerinjektionstests | ✔ | |
 
+## Nachtrag: Beispiele & Vorlagen, Import-Assistent
+Siehe `30-beispiele-und-import-assistent.md` (✔ umgesetzt und getestet; mit einer realen Ausbauliste von Hand geprüft, die Datei selbst liegt nicht im Repository).
+
 ## Phasen J bis P (Auftrag Teil D bis Q)
 | Phase | Inhalt | Status |
 |---|---|---|
