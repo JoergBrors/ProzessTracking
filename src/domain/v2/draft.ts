@@ -45,11 +45,15 @@ export function buildDraft(input: unknown, today: string): BuiltDraft {
     ids.set(key, 'AP-' + String(i + 1).padStart(3, '0'));
     if (t.days !== undefined && !(Number.isInteger(t.days) && t.days >= 0 && t.days <= DRAFT_LIMITS.days)) fail(`${key}: Dauer sind 0 bis ${DRAFT_LIMITS.days} ganze Arbeitstage`);
   });
+  // the draft's own keys do not exist in the project: texts that mention them get the object ids. Only keys with a digit, so no word is hit.
+  const own = [...ids.keys()].filter((k) => /\d/.test(k)).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const mention = own.length ? new RegExp(`(?<![\\p{L}\\p{N}_-])(${own.join('|')})(?![\\p{L}\\p{N}_])`, 'gu') : null;
+  const named = (s: string) => (mention ? s.replace(mention, (k) => ids.get(k)!) : s);
   const rel: Relations = emptyRelations();
   const phases = new Map<string, string>();
   const rows: string[][] = [], shown: BuiltDraft['tasks'] = [];
   for (const t of tasks) {
-    const id = ids.get(t.key.trim())!, title = text(t.title, 'Titel', 200), phase = text(t.phase, 'Phase', REL_LIMITS.name);
+    const id = ids.get(t.key.trim())!, title = named(text(t.title, 'Titel', 200)), phase = text(t.phase, 'Phase', REL_LIMITS.name);
     if (!phases.has(phase)) { phases.set(phase, 'P' + (phases.size + 1)); rel.blocks.push({ id: phases.get(phase)!, name: phase }); }
     rel.blockOf[id] = phases.get(phase)!;
     const after = [...new Set((list(t.dependsOn, 'Vorgänger', 50) as unknown[]).map((k) => ids.get(String(k).trim()) ?? fail(`${t.key}: Vorgänger ${String(k)} gibt es nicht`)))];
@@ -62,10 +66,10 @@ export function buildDraft(input: unknown, today: string): BuiltDraft {
   const risks = (list(d.risks, 'Risiken', DRAFT_LIMITS.risks) as DraftRisk[]).map((r) => {
     only(r, ['risk', 'probability', 'impact', 'measure'], 'Risiko');
     if (![r.probability, r.impact].every((v) => (LEVELS as readonly string[]).includes(v))) fail('Risiko: Wahrscheinlichkeit und Auswirkung sind Niedrig, Mittel oder Hoch');
-    return { risk: text(r.risk, 'Risiko', 300), probability: r.probability, impact: r.impact, measure: text(r.measure, 'Maßnahme', 300, true) };
+    return { risk: named(text(r.risk, 'Risiko', 300)), probability: r.probability, impact: r.impact, measure: named(text(r.measure, 'Maßnahme', 300, true)) };
   });
   if (risks.length) rel.risks = risks.map((r, i) => ({ id: 'R' + (i + 1), ...r, owner: 'offen' }));
-  const notes = (v: unknown, n: string) => (list(v, n, DRAFT_LIMITS.notes) as unknown[]).map((x) => text(x, n, 200));
+  const notes = (v: unknown, n: string) => (list(v, n, DRAFT_LIMITS.notes) as unknown[]).map((x) => named(text(x, n, 200)));
   const questions = notes(d.questions, 'Offene Fragen'), assumptions = notes(d.assumptions, 'Annahmen');
   const unknown = shown.filter((t) => !t.days).length;
   if (unknown) questions.push(`Dauer fehlt bei ${unknown} Arbeitspaketen; die Planung rechnet dort mit 1 Arbeitstag.`);

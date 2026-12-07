@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { buildDraft } from '../../dist/domain/v2/draft.js';
 import { AppService } from '../../dist/service/app-service.js';
 import { INVENTORY } from '../../dist/service/ai/inventory.js';
 import { createMcpServer, TOOLS } from '../../dist/service/ai/mcp.js';
@@ -91,4 +92,11 @@ test('project draft: preview creates nothing, bad drafts are refused, a confirme
   const { data } = service.open(service.createDraft(draft));
   assert.equal(data.rows.length, 2);
   assert.equal(data.rel.risks[0].owner, 'offen');
+});
+
+test('project draft: texts that mention draft keys name the object ids', () => {
+  const built = buildDraft({ name: 'N', goal: 'Z', tasks: [{ key: 'A01', title: 'Erst', phase: 'P' }, { key: 'Z.1', title: 'Nach A01', phase: 'P', dependsOn: ['A01'] }],
+    assumptions: ['A01 vor Z.1; A012 und ZA01 bleiben.'] }, '2026-01-05');
+  assert.equal(built.tasks[1].title, 'Nach AP-001');
+  assert.equal(built.assumptions[0], 'AP-001 vor AP-002; A012 und ZA01 bleiben.');
 });
