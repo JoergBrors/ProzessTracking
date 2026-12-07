@@ -72,3 +72,8 @@ Nur Windows. macOS, Windows-Installer und Store: nicht geprüft in dieser Arbeit
 - `npm test`: Unit 221 (220 bestanden, 1 übersprungen), E2E 77 bestanden, 1 übersprungen.
 - In echtem Excel geprüft: Zellformeln und deren Übernahme in neue Tabellenzeilen; Datums- und Fristregel der Delegationsdatei.
 - Nicht ausgeführt: Workflow „Test packages“ (Windows-/macOS-Pakete) für diesen Stand; kein eigener E2E-Test für Auslastung, Kosten, Durchfluss und Überschneidungshinweis (nur Unit-Tests der Rechenlogik).
+
+## Nach dem Code-Review (07.12.2026, lokal unter Windows, Commit 514da94)
+- `npm test`: Unit 244 (243 bestanden, 1 übersprungen), E2E 78 bestanden, 1 übersprungen (visuelle Referenzen nur auf CI).
+- Echtes Excel: Master mit allen Modulen (41 Blätter, 35 Tabellen) geöffnet, gespeichert und über die Oberfläche identisch zurückgelesen; Datumsregeln mit unmöglichen Daten, Schaltjahr und Leerzeichen.
+- Nicht vorhanden: Migrationstests mit echten Dateien früherer Versionen.

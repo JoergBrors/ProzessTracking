@@ -75,3 +75,7 @@ Offen (nicht begonnen, sofern nicht anders genannt):
 - Vorlagenverwaltung (Versionen, Archiv, Im-/Export).
 - Erweiterte Demos mit Delegations-, Konflikt- und Planungsbeispielen.
 - Eigene Migrationstests für die in diesem Auftrag ergänzten Daten über echte Altdateien (die neuen Felder sind optional; Dateien ohne die neuen Spalten bestehen die Vertragsprüfung).
+
+## 9. Stand nach dem Code-Review (07.12.2026)
+Review und Korrekturen: `32-code-review.md`. Die Ergebnisblätter der Master-Datei und die Reservierungsverwaltung sind umgesetzt; Aussagen in Abschnitt 8 dazu sind überholt.
+Aus der Restimplementierung sind **nicht begonnen**: projektübergreifende Stammdaten und Scopes, Konfigurations-Merge, Import vorhandener Excel-Dropdowns und -Prüfungen, erweiterte Formel-Engine, Programmmanagement, projektübergreifende Abhängigkeiten und Ressourcen, Portfolioaggregation, Prozessregeln in Arbeitstagen, historische Scrum-Kennzahlen, mehrere Kanban-Boards, hybride Planung, Vorlagenverwaltung, Überarbeitung der zwölf Demos samt Delegations- und Konfliktbeispielen. Migrationstests mit Dateien früherer Versionen und neue ADRs fehlen ebenfalls.
