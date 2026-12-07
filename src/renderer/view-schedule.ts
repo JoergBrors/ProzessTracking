@@ -4,6 +4,7 @@ import { defaultPlan, emptyRelations, type PlanConfig, type Relations } from '..
 import { pt, reload, run, state } from './context.js';
 import { button, field, h, select, table } from './dom.js';
 import { tip } from './help.js';
+import { trackingSection } from './view-tracking.js';
 import { ganttSection } from './view-mgmt.js';
 
 const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
@@ -48,7 +49,7 @@ export function scheduleView(root: HTMLElement) {
       if (!confirm('Die Planung (Kalender und Spalten) entfernen? Struktur und Werte bleiben erhalten.')) return;
       const rel: Relations = structuredClone(data.rel);
       delete rel.plan;
-      await pt['setRelations']!(open.uuid, open.revision, rel.blocks.length || rel.links.length || rel.plan || rel.agile || rel.audiences || rel.risks || rel.mgmt ? rel : null);
+      await pt['setRelations']!(open.uuid, open.revision, rel.blocks.length || rel.links.length || rel.plan || rel.agile || rel.audiences || rel.risks || rel.mgmt || rel.tracking ? rel : null);
       await reload();
     }, '✓ Terminplanung entfernt'))));
 
@@ -60,5 +61,6 @@ export function scheduleView(root: HTMLElement) {
     ...(result.problems.length ? [h('ul', { className: 'errors' }, ...result.problems.slice(0, 20).map((p) => h('li', {}, p)))] : []),
     result.rows.length ? table(['Objekt', 'Name', 'Start', 'Ende', 'Puffer (Arbeitstage)', 'Kritisch', 'Hinweis'], rows.map((r) => [r.id, result.labels[r.id] ?? '', de(r.start), de(r.end), String(r.float),
       r.critical ? 'ja' : 'nein', r.notes.join(' ')]), 'Terminplan der Objekte') : h('p', {})));
+  trackingSection(root);
   ganttSection(root);
 }

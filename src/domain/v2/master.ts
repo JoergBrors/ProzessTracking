@@ -1,3 +1,4 @@
+import { trackingFromSheets, trackingSheets } from './tracking.js';
 import type { ReturnRound } from '../model.js';
 import { history } from './delegations.js';
 // V2 phase C: builds the sheets of the master workbook (contract in docs/v2/02-excel-vertrag.md) from one project.
@@ -134,6 +135,7 @@ export function masterSheets(data: ProjectData, meta: MasterMeta, history: Histo
     ...(data.rel?.agile ? agileSheets(data) : {}),
     ...managementSheets(data),
     ...(data.rel?.plan ? planSheets(data) : {}),
+    ...trackingSheets(data),
     ...(data.rel?.audiences?.length ? { 'Adressaten': [['Profil', 'Ansichten', 'Scope', 'ID'], ...data.rel.audiences.map((a) => [a.name, a.sections.join('; '), [a.block ? 'Themenblock=' + a.block : 'Projekt', ...(a.fields.length ? ['Felder=' + a.fields.map((c) => data.headers[c]).join('|')] : [])].join('; '), a.id])] } : {}),
     ...(data.rel?.risks?.length ? { 'Risiken': [['ID', 'Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme', 'Verantwortlicher'], ...data.rel.risks.map((k) => [k.id, k.risk, k.probability, k.impact, k.measure, k.owner])] } : {}),
     ...(data.rel?.blocks.length ? { 'Themenblöcke': [['ID', 'Name', 'Übergeordnete ID', 'Objekte'], ...data.rel.blocks.map((b) => [b.id, b.name, b.parent ?? '', Object.entries(data.rel!.blockOf).filter(([, x]) => x === b.id).map(([o]) => o).join('; ')])] } : {}),
@@ -265,8 +267,10 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
   });
   const risks: Risk[] = body('Risiken').map(([rid, risk, probability, impact, measure, owner]) => ({ id: rid!, risk: risk!, probability: probability!, impact: impact!, measure: measure!, owner: owner! }));
   const mgmt = managementFromSheets(body, headers);
+  const tracking = trackingFromSheets(body);
   const rel: Relations = {
     v: 1,
+    ...(tracking ? { tracking } : {}),
     ...(audiences.length ? { audiences } : {}), ...(risks.length ? { risks } : {}), ...(isEmptyManagement(mgmt) ? {} : { mgmt }),
     ...(agile ? { agile } : {}), ...(plan ? { plan } : {}),
     blocks: body('Themenblöcke').map(([bid, bname, parent]) => ({ id: bid!, name: bname!, ...(parent ? { parent } : {}) })),
@@ -301,7 +305,7 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
   const data = validate({
     version: 1, headers, id, label: nameCol >= 0 && nameCol !== id ? nameCol : id, steps: [...steps.values()], rows, ...(layout ? { layout } : {}), defs, ...(help ? { help } : {}), ...(entry ? { entry } : {}), ...(excelColumns ? { excelColumns } : {}),
     ...(issued.length ? { issued } : {}),
-    ...(rel.links.length || rel.blocks.length || rel.agile || rel.plan || rel.audiences || rel.risks || rel.mgmt ? { rel } : {}),
+    ...(rel.links.length || rel.blocks.length || rel.agile || rel.plan || rel.audiences || rel.risks || rel.mgmt || rel.tracking ? { rel } : {}),
   });
   return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data, history: historyFromRows(body('Historie')) };
 }

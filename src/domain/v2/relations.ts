@@ -1,5 +1,6 @@
 // V2 phase E: hierarchy (work breakdown structure, "Themenblöcke") and dependencies between objects. Pure domain code.
 // Objects are referenced by their object id (the ID column); object ids are never changed after creation, so references stay valid.
+import { validateTracking, type Tracking } from './tracking.js';
 import { validateManagement, type Management } from './management.js';
 import { LINK_TYPES } from './contract.js';
 
@@ -48,6 +49,8 @@ export interface Relations {
   mgmt?: Management;
   plan?: PlanConfig;
   agile?: Agile;
+  /** Actual dates, forecast inputs and project milestones. */
+  tracking?: Tracking;
   blocks: Block[];
   /** Object id to block id. An object is in at most one block. */
   blockOf: Record<string, string>;
@@ -111,6 +114,7 @@ export function validateRelations(input: unknown, objectIds: Iterable<string>, c
   if (r.agile !== undefined) validateAgile(r.agile, known, columns);
   if (r.audiences !== undefined || r.risks !== undefined) validateReporting(r, columns);
   if (r.mgmt !== undefined) validateManagement(r.mgmt, known, columns, new Set((r.agile?.sprints ?? []).map((s) => s.id)));
+  if (r.tracking !== undefined) validateTracking(r.tracking, known, new Set(r.blocks.map((b) => b?.id)));
   const ids = new Set<string>();
   for (const b of r.blocks) {
     if (!b || !isId(b.id) || typeof b.name !== 'string' || !b.name.trim() || b.name.length > REL_LIMITS.name || (b.parent !== undefined && !isId(b.parent))) fail('Themenblock');

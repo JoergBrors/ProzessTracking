@@ -26,14 +26,14 @@ export async function saveMgmt(patch: Partial<Management>) {
   const mgmt: Management = { ...(rel.mgmt ?? {}), ...patch };
   for (const k of Object.keys(mgmt) as (keyof Management)[]) { const v = mgmt[k]; if (Array.isArray(v) ? !v.length : v === undefined) delete mgmt[k]; }
   if (isEmptyManagement(mgmt)) delete rel.mgmt; else rel.mgmt = mgmt;
-  const empty = !rel.blocks.length && !rel.links.length && !rel.plan && !rel.agile && !rel.audiences && !rel.risks && !rel.mgmt;
+  const empty = !rel.blocks.length && !rel.links.length && !rel.plan && !rel.agile && !rel.audiences && !rel.risks && !rel.mgmt && !rel.tracking;
   await pt['setRelations']!(open.uuid, open.revision, empty ? null : rel);
   await reload();
 }
 
-interface Col<T> { key: keyof T & string; label: string; type: 'text' | 'number' | 'select'; options?: [string, string][] }
+export interface Col<T> { key: keyof T & string; label: string; type: 'text' | 'number' | 'select'; options?: [string, string][] }
 /** An editable table of rows; `read()` returns the current rows. Rows get a new id from `blank`. */
-function listEditor<T extends object>(title: string, items: T[], cols: Col<T>[], blank: () => T, onSave: (rows: T[]) => Promise<unknown>, extra?: HTMLElement[]) {
+export function listEditor<T extends object>(title: string, items: T[], cols: Col<T>[], blank: () => T, onSave: (rows: T[]) => Promise<unknown>, extra?: HTMLElement[]) {
   const rows: T[] = structuredClone(items);
   const body = h('div');
   const draw = () => body.replaceChildren(rows.length ? table(cols.map((c) => c.label), rows.map((r, i) => [
@@ -49,7 +49,7 @@ function listEditor<T extends object>(title: string, items: T[], cols: Col<T>[],
     button('+ Hinzufügen', () => { rows.push(blank()); draw(); }, { 'aria-label': title + ' hinzufügen' }),
     button('Speichern', () => run(() => onSave(rows), '✓ ' + title + ' gespeichert'), { className: 'primary', 'aria-label': title + ' speichern' }), ...(extra ?? [])));
 }
-const nextId = (prefix: string, ids: string[]) => { let n = 1; while (ids.includes(prefix + n)) n++; return prefix + n; };
+export const nextId = (prefix: string, ids: string[]) => { let n = 1; while (ids.includes(prefix + n)) n++; return prefix + n; };
 
 // ---------------------------------------------------------------- Phase M: Gantt, Netzplan, Baseline
 export function ganttSection(root: HTMLElement) {
