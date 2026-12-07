@@ -49,3 +49,6 @@ Der Demo-Katalog ist umgesetzt (siehe Zeilen oben). Einige Punkte setzen Funktio
 2. Phase J (Full-Roundtrip-Test zuerst schreiben, Lücken daraus schließen).
 3. K, L, M, N, O in dieser Reihenfolge.
 4. D-Punkte, dann P.
+
+## Aktualisierung 07.12.2026 (zweiter Review)
+Maßgeblich, wo ältere Abschnitte abweichen: `33-code-review-2.md` und `14-soll-ist-matrix.md` (Kennzahl dort: 21 von 48, mit externer Prüfung offen 25).

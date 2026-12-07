@@ -27,3 +27,6 @@ Abschluss der Entwicklung auf `feature/v2-completion`: alle Phasen A bis P sind 
 
 ## Soll-Ist-Matrix
 `14-soll-ist-matrix.md`. Kennzahl daraus: 17 von 48 Prüfbedingungen sind implementiert und getestet, 21 von 48 mit „externe Prüfung offen“ eingerechnet. Issue #5 bleibt offen.
+
+## Aktualisierung 07.12.2026 (zweiter Review)
+Maßgeblich, wo ältere Abschnitte abweichen: `33-code-review-2.md` und `14-soll-ist-matrix.md` (Kennzahl dort: 21 von 48, mit externer Prüfung offen 25).

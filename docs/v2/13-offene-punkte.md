@@ -79,3 +79,7 @@ Offen (nicht begonnen, sofern nicht anders genannt):
 ## 9. Stand nach dem Code-Review (07.12.2026)
 Review und Korrekturen: `32-code-review.md`. Die Ergebnisblätter der Master-Datei und die Reservierungsverwaltung sind umgesetzt; Aussagen in Abschnitt 8 dazu sind überholt.
 Aus der Restimplementierung sind **nicht begonnen**: projektübergreifende Stammdaten und Scopes, Konfigurations-Merge, Import vorhandener Excel-Dropdowns und -Prüfungen, erweiterte Formel-Engine, Programmmanagement, projektübergreifende Abhängigkeiten und Ressourcen, Portfolioaggregation, Prozessregeln in Arbeitstagen, historische Scrum-Kennzahlen, mehrere Kanban-Boards, hybride Planung, Vorlagenverwaltung, Überarbeitung der zwölf Demos samt Delegations- und Konfliktbeispielen. Migrationstests mit Dateien früherer Versionen und neue ADRs fehlen ebenfalls.
+
+## 10. Stand nach dem zweiten Review (07.12.2026)
+Siehe `33-code-review-2.md`. Aus Abschnitt 9 sind Terminregeln in Arbeitstagen, der Sprintverlauf, Migrationstests mit Dateien früherer Stände und ADR 0022 erledigt.
+Weiterhin **nicht umgesetzt:** projektübergreifende Stammdaten und Scopes; Import vorhandener Excel-Dropdowns, benannter Bereiche, Prüfungen und Formeln; Konfigurations-Merge; erweiterte Formel-Engine; Programmmanagement; projektübergreifende Abhängigkeiten, Meilensteine und Ressourcen; Portfolioaggregation; mehrere Kanban-Boards mit stabilen Board- und Status-IDs; eigene Hybridlogik; versionierter Vorlagenmanager; Überarbeitung der zwölf Demos; Delegationsrückläufer- und Konfliktbeispiele.

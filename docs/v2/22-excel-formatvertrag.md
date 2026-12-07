@@ -22,3 +22,10 @@ Zahl, Währung, Prozent, Datum werden nativ geschrieben, wenn verlustfrei darste
 ## Import und Merge
 - **Import** (neues Projekt): ganze Datei, Vertragsprüfung zuerst, danach wird nichts oder alles angelegt; Historie, Konfiguration und Nummernkreis-Zustand werden wiederhergestellt.
 - **Merge** (bestehendes Projekt): nur Werte bestehender Objekte und neue Objekte; Konfigurations- und Spaltenänderungen werden gemeldet, nicht übernommen. Siehe `23-delegationsarchitektur.md`.
+
+## Ergänzungen (zweiter Review)
+- `Zelltext` (ID, Teil, Inhalt): Verweis `⟦Zelltext:ID:Teile:Länge:Prüfsumme⟧`. Jeder Text genau einmal verwendet; Abweichungen sind Importfehler.
+- `Statusereignisse`: zusätzlich Ereignis-ID, Revision, Quelle (ältere fünfspaltige Blätter bleiben lesbar).
+- `Terminplanung`: optionaler Eintrag „Fristen in Arbeitstagen“ = ja.
+- `Ergebnis …`: Momentaufnahmen beim Export, beim Import ignoriert; neu `Ergebnis Sprintverlauf`, `Ergebnis Info`, `Ergebnis Warnungen`.
+- Zahl- und Datumsspalten je Blatt stehen fest in `src/domain/v2/results.ts` (`FORMATS`); alles andere ist Text.

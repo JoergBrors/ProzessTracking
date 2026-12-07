@@ -25,3 +25,6 @@ Offen: Programmebene, Vorlagenkatalog, zeitabhängige Kapazität. Voraussetzung 
 - Excel-Praxistest, macOS, Store (externe Abnahme, `15-abnahmekriterien.md`).
 - Screenreader-, Zoom- und Tastaturprüfung der V2-Ansichten (P).
 - Messungen auf schwächerer Hardware; Anzeige sehr großer Tabellen (Renderer) bei mehr als 20 000 Objekten nicht gemessen (`26-performance.md`).
+
+## Aktualisierung 07.12.2026 (zweiter Review)
+Maßgeblich, wo ältere Abschnitte abweichen: `33-code-review-2.md` und `14-soll-ist-matrix.md` (Kennzahl dort: 21 von 48, mit externer Prüfung offen 25).
