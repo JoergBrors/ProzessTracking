@@ -9,6 +9,7 @@ export const VIEW_DEFS = [
   { id: 'schedule', label: 'Termine', chapter: 'schedule', needsProject: true, group: 'Projektarbeit' },
   { id: 'agile', label: 'Agil', chapter: 'agile', needsProject: true, group: 'Projektarbeit' },
   { id: 'reports', label: 'Berichte', chapter: 'reports', needsProject: true, group: 'Steuerung' },
+  { id: 'delegations', label: 'Delegationen', chapter: 'delegate', needsProject: true, group: 'Steuerung' },
   { id: 'template', label: 'Prozessvorlage', chapter: 'dependencies', needsProject: true, group: 'Konfiguration' },
   { id: 'layout', label: 'Eingabelayout', chapter: 'layout', needsProject: true, group: 'Konfiguration' },
   { id: 'fields', label: 'Felddefinitionen', chapter: 'fields', needsProject: true, group: 'Konfiguration' },

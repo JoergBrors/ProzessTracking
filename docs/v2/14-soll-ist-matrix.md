@@ -19,8 +19,8 @@ Grundlage: Release-Abnahmecheckliste, Abschnitt 62 des Auftrags (`14-chatgptprom
 | 13 | Abhängige Dropdowns implementiert | Implementiert, externe Prüfung offen | `INDIRECT`/`MATCH` über benannte Bereiche; echtes Excel nicht geprüft |
 | 14 | Konfiguration direkt über Excel möglich | Teilweise implementiert | Werte, neue Objekte per Merge; Konfigurationsblätter werden beim Merge nicht übernommen, nur beim Import als neues Projekt |
 | 15 | Vertrauenswürdige Delegationsbaseline implementiert | Implementiert und getestet | F01, `delegation.test.mjs` |
-| 16 | Delegation kompletter Themenblöcke möglich | Nicht implementiert | Auswahl je Objekt; Themenblockprofile fehlen (Phase L) |
-| 17 | Delegationsprofile, Historie und Rückgabefristen vorhanden | Nicht implementiert | Phase L offen; Änderungshistorie der Werte ist vorhanden (`Historie`) |
+| 16 | Delegation kompletter Themenblöcke möglich | Umgesetzt | Ansicht „Delegationen“: Themenblock oder Sprint wählen (`selectObjects`, Test `delegation-management.test.mjs`) |
+| 17 | Delegationsprofile, Historie und Rückgabefristen vorhanden | Teilweise | Fristen, Status, Historie der Statuswechsel und Werte vorhanden; wiederverwendbare Profile fehlen |
 | 18 | Vollständige Validierung sämtlicher Bearbeitungswege vorhanden | Implementiert und getestet | Eingabe, Delegationsrückgabe, Master-Import, Merge: eine Prüfpipeline (`checkCell`) |
 | 19 | Objektübergreifende Abhängigkeiten integriert | Implementiert und getestet | Phase E/F |
 | 20 | Grafischer Projektstrukturplan vorhanden | Nicht implementiert | Nur Tabellen (Phase M) |

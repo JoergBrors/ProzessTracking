@@ -85,7 +85,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
   };
   const forward = ['settings', 'setAppearance', 'overview', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
     'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing', 'restoreSettings',
-    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'moveCard', 'portfolio', 'importMaster', 'previewDelegation', 'applyDelegation'];
+    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'moveCard', 'portfolio', 'importMaster', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'previewDelegation', 'applyDelegation'];
   const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));
   Object.assign(handlers, {
     backupNow: (key: string) => service('backup', key),
@@ -156,10 +156,10 @@ function registerIpc(service: ReturnType<typeof startService>) {
       if (path) await service('addBackupRoot', path);
       return path;
     },
-    exportDelegation: async (uuid: string, rows: number[], modes: string[], reserve?: { count: number; delegation: string }) => {
+    exportDelegation: async (uuid: string, rows: number[], modes: string[], reserve?: { count: number; delegation: string }, meta?: unknown) => {
       const path = await pickSave('save_delegation', 'ProzessTracking-Erfassung.xlsx');
       if (!path) return false;
-      await service('exportDelegation', uuid, path, rows, modes, reserve);
+      await service('exportDelegation', uuid, path, rows, modes, reserve, meta);
       return true;
     },
     savePracticeWorkbook: async () => {

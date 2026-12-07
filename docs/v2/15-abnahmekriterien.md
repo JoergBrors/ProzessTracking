@@ -25,4 +25,4 @@ Quelle: Abschnitte 61 und 62 des Auftrags (`14-chatgptprompt.md`). Die Einordnun
 ## Abnahmeblocker
 - Praktische Excel-Kompatibilität nicht nachgewiesen.
 - macOS nicht geprüft.
-- Phasen L (Delegationsmanagement), M (Planung grafisch), N (agile Kennzahlen), O (Ressourcen, Budget, Vorlagen) nicht umgesetzt (`19-rest-roadmap.md`).
+- Phase L (Delegationsmanagement) nur teilweise (Profile, Teams, mehrere Empfänger offen); Phasen M (Planung grafisch), N (agile Kennzahlen), O (Ressourcen, Budget, Vorlagen) nicht umgesetzt (`19-rest-roadmap.md`).

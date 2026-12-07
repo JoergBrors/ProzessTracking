@@ -45,7 +45,7 @@ test('Hilfe: Kapitel, Suche, alle Bilder laden offline, F1 öffnet das passende 
       pictures++;
     }
   }
-  expect(pictures).toBe(27);
+  expect(pictures).toBe(28);
   for (const name of ['Eigene Erklärungen je Projekt', 'Objekte delegieren', 'Abhängigkeiten verstehen', 'Tabelle: Eingabe wie in Excel', 'Karten für kleine Bildschirme']) expect(names).toContain(name);
 
   await page.getByLabel('Hilfe durchsuchen').fill('führende Nullen');
@@ -261,6 +261,32 @@ test('eigene Erklärungen schreiben, am Feld lesen und Objekte als Excel delegie
   await button(page, 'Excel zum Delegieren speichern …').click();
   await expect(page.locator('#status')).toContainText('Delegationsdatei gespeichert');
   expect(fs.statSync(paths.save_delegation).size).toBeGreaterThan(2000);
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('Delegationscockpit: Empfänger und Frist erfassen, überfällig sehen, abschließen und widerrufen', async () => {
+  const { app, page, errors, paths } = await launch({ save_delegation: 'c.xlsx' });
+  await button(page, 'NE4-Demo anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await page.getByLabel('NE4-001 zum Delegieren auswählen').check();
+  await button(page, 'Ausgewählte delegieren (1) …').click();
+  await page.getByLabel('Empfänger').fill('Team Nord');
+  await page.getByLabel('Rückgabe bis').fill('2020-01-31');
+  await button(page, 'Excel zum Delegieren speichern …').click();
+  await expect(page.locator('#status')).toContainText('Delegationsdatei gespeichert');
+  expect(fs.statSync(paths.save_delegation).size).toBeGreaterThan(2000);
+  await nav(page, 'Delegationen');
+  const cockpit = page.getByRole('region', { name: 'Delegationscockpit' });
+  await expect(cockpit).toContainText('Team Nord');
+  await expect(cockpit).toContainText('überfällig');
+  await expect(cockpit).toContainText('0 von 1');
+  await button(page, 'Delegation abschließen Team Nord').click();
+  await expect(cockpit).toContainText('Abgeschlossen');
+  await button(page, 'Delegation wieder öffnen Team Nord').click();
+  await page.evaluate(() => { window.confirm = () => true; });
+  await button(page, 'Delegation widerrufen Team Nord').click();
+  await expect(cockpit).toContainText('Widerrufen');
   expect(errors).toEqual([]);
   await app.close();
 });
@@ -880,7 +906,7 @@ test('V2-Ansichten (Felddefinitionen, Struktur, Termine, Agil, Berichte, Portfol
   };
   for (const theme of ['light', 'dark']) {
     await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
-    for (const view of ['Felddefinitionen', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Portfolio']) {
+    for (const view of ['Felddefinitionen', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Delegationen', 'Portfolio']) {
       await nav(page, view);
       await expect(page.locator('#title')).toHaveText(view);
       if (view === 'Struktur') await expect(page.getByLabel('Name von Themenblock 1', { exact: true })).toHaveValue('Nord');
@@ -1152,10 +1178,11 @@ test('Menü „Hilfe & Anleitung“ öffnet die Hilfe (nicht eine andere Ansicht
 test('Navigation in fünf Gruppen; Katalog, Historie und Einstellungen: axe hell und dunkel', async () => {
   test.setTimeout(90_000); // axe scans of several views in both themes; the Projects view got longer with the demo catalog, and the full run is parallel
   const { app, page, errors } = await launch();
+  await expect(page.locator('#nav .nav-title')).toHaveCount(5);
   const groups = await page.locator('#nav .nav-title').allTextContents();
   expect(groups).toEqual(['Übersicht', 'Projektarbeit', 'Steuerung', 'Konfiguration', 'System']);
   const order = await page.locator('#nav button').allTextContents();
-  expect(order.map((x) => x.trim())).toEqual(['Projekte', 'Dashboard', 'Portfolio', 'Objekte', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Sicherungen', 'Einstellungen', 'Hilfe & Anleitung']);
+  expect(order.map((x) => x.trim())).toEqual(['Projekte', 'Dashboard', 'Portfolio', 'Objekte', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Delegationen', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Sicherungen', 'Einstellungen', 'Hilfe & Anleitung']);
   await page.getByRole('button', { name: 'Als Demo anlegen: IT-Demo 05 – ITSM/ITIL-Verbesserung (Kanban)' }).click();
   await expect(page.locator('#title')).toHaveText('Objekte');
   await page.evaluate(async () => { const id = (await window.pt.overview()).projects[0].uuid; await window.pt.setValue(id, 0, 1, 'Geändert für die Historie'); });

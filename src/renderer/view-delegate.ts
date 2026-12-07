@@ -1,5 +1,6 @@
 // Choose which fields a delegate sees and fills in, then save the workbook.
 import { META_SHEET, parseReturned } from '../domain/delegation.js';
+import { viewIndex } from '../domain/views.js';
 import { fieldGuide } from '../domain/guide.js';
 import { pt, reload, run, state, status } from './context.js';
 import { button, field, h, select, table } from './dom.js';
@@ -20,19 +21,23 @@ export function delegationPanel(root: HTMLElement, rows: number[]) {
   const reserveName = h('input', { type: 'text', maxLength: 80, value: '' });
   const reserve = counterId ? h('div', { className: 'grid' },
     field('Neue Objekte: Nummern reservieren (Anzahl, 0 = keine)', reserveCount), field('Name der Delegation (für die Reservierung)', reserveName)) : null;
+  const recipient = h('input', { type: 'text', maxLength: 200 }), description = h('input', { type: 'text', maxLength: 500 }), due = h('input', { type: 'date' });
+  const meta = h('div', { className: 'grid' }, field('Empfänger', recipient), field('Auftrag (Kurzbeschreibung)', description), field('Rückgabe bis', due));
   root.replaceChildren(h('section', { 'aria-label': 'Delegation' },
     h('h2', { id: 'delegation-title', tabIndex: -1 }, rows.length + ' Objekt(e) delegieren'),
     h('p', {}, 'Es entsteht eine Excel-Datei mit Deckblatt (Erklärungen und Beispiel) und dem Blatt „Erfassung“. Nur Felder mit „Ausfüllen“ sind darin beschreibbar. Der Blattschutz verhindert Versehen, er ist kein Zugriffsschutz.'),
     h('p', {}, `Deckblatt: ${data.help?.fields.length ?? 0} von ${data.headers.length} Feldern haben einen eigenen Erklärtext${data.help?.intro ? ', eine Projektbeschreibung ist vorhanden' : ''}. `,
       button('Erklärungen für das Deckblatt bearbeiten …', editExplanations)),
+    meta,
     h('div', { className: 'grid' }, ...choices.map((c) => c.control)),
     ...(reserve ? [reserve] : []),
     h('div', { className: 'toolbar' },
       button('Excel zum Delegieren speichern …', () => run(async () => {
         if (!confirm('Die Datei enthält die ausgewählten Daten unverschlüsselt und kann personenbezogene Angaben enthalten. Speichern?')) return;
-        if (!(await pt['exportDelegation']!(open.uuid, rows, choices.map((c) => c.mode.value), Number(reserveCount.value) > 0 ? { count: Number(reserveCount.value), delegation: reserveName.value } : undefined))) throw Error('Export abgebrochen.');
+        if (!(await pt['exportDelegation']!(open.uuid, rows, choices.map((c) => c.mode.value), Number(reserveCount.value) > 0 ? { count: Number(reserveCount.value), delegation: reserveName.value } : undefined, { recipient: recipient.value, description: description.value, due: due.value }))) throw Error('Export abgebrochen.');
         if (Number(reserveCount.value) > 0) await reload();
         status('✓ Delegationsdatei gespeichert');
+        if (state.view === viewIndex('delegations')) await reload();
       }), { className: 'primary' }),
       button('Abbrechen', () => root.replaceChildren()))));
   document.getElementById('delegation-title')!.focus();

@@ -133,7 +133,7 @@ async function main() {
   await page.getByLabel('NE4-004 zum Delegieren auswählen').check();
   await page.getByRole('button', { name: /Ausgewählte delegieren/ }).click();
   const panel2 = page.getByRole('region', { name: 'Delegation' });
-  await shot('delegate.png', [panel2.locator('.grid').first(), page.getByRole('button', { name: 'Excel zum Delegieren speichern …' }), page.getByRole('button', { name: /Ausgewählte delegieren/ }), page.getByRole('button', { name: 'Delegation zurücklesen …' })], { height: 1500 });
+  await shot('delegate.png', [panel2.locator('.grid').nth(1), page.getByRole('button', { name: 'Excel zum Delegieren speichern …' }), page.getByRole('button', { name: /Ausgewählte delegieren/ }), page.getByRole('button', { name: 'Delegation zurücklesen …' })], { height: 1500 });
   await panel2.getByRole('button', { name: 'Abbrechen' }).click();
 
   await nav('Eingabelayout');
@@ -191,6 +191,8 @@ async function main() {
   await nav('Berichte');
   await button('+ Profil').click();
   await shot('reports.png', [page.getByLabel('Name von Profil 1'), page.getByLabel('Umfang von Profil 1'), button('+ Profil')]);
+  await nav('Delegationen');
+  await shot('delegations.png', [page.getByRole('button', { name: 'Themenblock delegieren …' }), page.getByRole('region', { name: 'Delegationscockpit' })]);
   await nav('Portfolio');
   await shot('portfolio.png', [page.getByRole('region', { name: 'Portfolio der Projekte' }), button('Portfolio als Excel speichern …')]);
 

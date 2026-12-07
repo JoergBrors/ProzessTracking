@@ -57,7 +57,7 @@ Aus der Beschreibung von #5 ist **nicht** umgesetzt: Portfolio-/Teilprojekt-Eben
 ## 7. Nachtrag nach den Phasen I, J, K und P (Branch `feature/v2-completion`)
 Die Abschnitte 1 bis 6 beschreiben den Stand nach Phase H; maßgeblich für den aktuellen Stand sind `14-soll-ist-matrix.md`, `19-rest-roadmap.md` und `20-implementierungsstatus.md`. Seit Phase H geändert:
 - **C/J (Mastervorlage):** Gates, Nummernkreis-Namen, Hilfetexte, Tabellenansicht, Listenkennungen, Delegationsbaselines und Historie bleiben im Roundtrip erhalten; automatischer Master-Export und Merge externer Änderungen sind umgesetzt (Abschnitt 3 „C“ ist insoweit überholt). Offen: Stammdaten über das Projekt hinaus, Merge von Konfigurationsänderungen.
-- **D (Delegation):** vertrauenswürdige Baseline, Reservierungsprüfung, atomare Ausgabe (F01 bis F07). Offen: Cockpit, Fristen, Profile, Widerruf (Phase L).
+- **D (Delegation):** vertrauenswürdige Baseline, Reservierungsprüfung, atomare Ausgabe (F01 bis F07). Phase L: Cockpit, Empfänger, Fristen, Widerruf, Themenblock-/Sprint-Auswahl umgesetzt (`23-delegationsarchitektur.md`). Offen: wiederverwendbare Profile, Teams, mehrere Empfänger je Objekt.
 - **K:** native Excel-Funktionen der Mastervorlage (Dropdowns, Datenüberprüfung, bedingte Formatierung, Profile), siehe `16-excel-kompatibilitaet.md`; nicht in echtem Excel geprüft.
 - **P:** Navigation in fünf Gruppen (die Reihenfolge der Ansichten und der Tastenkürzel hat sich geändert), Demo-Katalog, Performance (zwei quadratische Engpässe behoben, `26-performance.md`), Tooltip-Prüfung.
 - **Neu bekannt:** Stammdaten und Historie gelten je Projekt; Excel-Tabellen (ListObject) und Zellformeln fehlen; Import fremder Dropdowns fehlt; Rückläufer- und Konfliktbeispiele der Demos fehlen.

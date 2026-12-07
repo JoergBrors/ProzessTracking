@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync,
 import { tmpdir } from 'node:os';
 import { merge, trusted, type Returned } from '../domain/delegation.js';
 import { demoData } from '../domain/demo.js';
-import type { EntryLayout, Issued, ProjectData, Step } from '../domain/model.js';
+import type { DelegationStatus, EntryLayout, Issued, ProjectData, Step } from '../domain/model.js';
 import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } from '../domain/schema-ops.js';
 import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations } from '../domain/rules.js';
 import { validate } from '../domain/validate.js';
@@ -26,6 +26,7 @@ import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
 import { PORTFOLIO_HEAD, portfolioCells, portfolioRow, reportOf } from '../domain/v2/reporting.js';
 import { moveProblem } from '../domain/v2/agile.js';
 import { validateRelations } from '../domain/v2/relations.js';
+import { acceptsReturn, overview, selectObjects, type Selection } from '../domain/v2/delegations.js';
 import { checkMaster, FORMAT_VERSION, type Sheets } from '../domain/v2/contract.js';
 import { masterSheets, projectFromMaster, workColumnTypes } from '../domain/v2/master.js';
 import { excelRows, workbook, xlsx } from './xlsx.js';
@@ -428,7 +429,7 @@ export class AppService {
   }
 
   /** Writes the delegation workbook for selected objects. The project itself is not changed. */
-  exportDelegation(uuid: unknown, path: string, rows: unknown, modes: unknown, reserve?: unknown) {
+  exportDelegation(uuid: unknown, path: string, rows: unknown, modes: unknown, reserve?: unknown, meta?: unknown) {
     const id = text(uuid, 36);
     if (!Array.isArray(rows) || !Array.isArray(modes)) throw Error('Ungültige Eingabe.');
     const data = this.repo.data(id), info = this.repo.info(id);
@@ -448,8 +449,12 @@ export class AppService {
       reserved = { delegation: who, counter: counter.id, ids };
       next = { ...data, defs: { ...data.defs, counters: data.defs.counters.map((c) => (c.id === counter.id ? { ...made.counter, id: c.id, name: c.name } : c)) } };
     }
+    const m = (meta ?? {}) as { recipient?: unknown; description?: unknown; due?: unknown; profile?: unknown };
+    const field = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+    const mgmt = { recipient: field(m.recipient, 200), description: field(m.description, 500), due: field(m.due, 10), profile: field(m.profile, 200) };
+    if (mgmt.due && !/^\d{4}-\d{2}-\d{2}$/.test(mgmt.due)) throw Error('Die Frist muss ein Datum im Format JJJJ-MM-TT sein.');
     const issuedId = randomUUID();
-    const handout = delegationWorkbook(data, info, rows as number[], modes as Mode[], todayKey(), issuedId, reserved);
+    const handout = delegationWorkbook(data, info, rows as number[], modes as Mode[], todayKey(), issuedId, reserved, mgmt);
     const file = handout.file;
     const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp';
     // Recovery strategy (file system and SQLite cannot share one transaction):
@@ -460,7 +465,7 @@ export class AppService {
     try {
       writeFileSync(tmp, file);
       this.fault?.('after-file');
-      const baseline: Issued = { id: issuedId, project: id, at: new Date().toISOString(), revision: info.revision + (next ? 1 : 0), objects: handout.objects, columns: handout.columns, values: handout.values, ...(reserved ? { reservation: { delegation: reserved.delegation, counter: reserved.counter } } : {}), state: 'prepared' };
+      const baseline: Issued = { id: issuedId, project: id, at: new Date().toISOString(), revision: info.revision + (next ? 1 : 0), objects: handout.objects, columns: handout.columns, values: handout.values, ...(mgmt.recipient ? { recipient: mgmt.recipient } : {}), ...(mgmt.description ? { description: mgmt.description } : {}), ...(mgmt.due ? { due: mgmt.due } : {}), ...(mgmt.profile ? { profile: mgmt.profile } : {}), status: 'open' as const, ...(reserved ? { reservation: { delegation: reserved.delegation, counter: reserved.counter } } : {}), state: 'prepared' };
       const issuedList = [...(data.issued ?? []), baseline];
       this.repo.saveIssued(id, issuedList);
       prepared = true;
@@ -476,6 +481,30 @@ export class AppService {
     } finally {
       rmSync(tmp, { force: true });
     }
+  }
+
+  /** Cockpit rows of all delegations of the project. */
+  delegations(uuid: unknown) { return overview(this.repo.data(text(uuid, 36)), todayKey()); }
+
+  /** Object rows chosen by theme block, sprint or field value. */
+  selectForDelegation(uuid: unknown, sel: unknown) {
+    if (!sel || typeof sel !== 'object') throw Error('Ungültige Eingabe.');
+    return selectObjects(this.repo.data(text(uuid, 36)), sel as Selection);
+  }
+
+  /** Closes (done) or revokes a delegation. A revoked delegation refuses returns; its reservation is closed, the numbers stay burnt. */
+  setDelegationStatus(uuid: unknown, delegation: unknown, status: unknown) {
+    const id = text(uuid, 36), did = text(delegation, 64);
+    if (status !== 'closed' && status !== 'revoked' && status !== 'open') throw Error('Ungültiger Status.');
+    const data = this.repo.data(id), info = this.repo.info(id);
+    const hit = data.issued?.find((i) => i.id === did);
+    if (!hit) throw Error('Delegation nicht gefunden.');
+    const issued = (data.issued ?? []).map((i) => (i.id === did ? { ...i, status: status as DelegationStatus } : i));
+    let defs = data.defs;
+    if (status === 'revoked' && hit.reservation && defs) defs = { ...defs, counters: defs.counters.map((c) => ({ ...c, reservations: c.reservations.map((r) => (r.delegation === hit.reservation!.delegation ? { ...r, closed: true } : r)) })) };
+    const next = this.repo.replace(id, info.name, { ...data, ...(defs ? { defs } : {}), issued }, info.revision);
+    this.log(id, [entry(next.revision, status === 'revoked' ? 'Delegation widerrufen' : status === 'closed' ? 'Delegation abgeschlossen' : 'Delegation wieder geöffnet', did, 'Status', hit.status ?? 'open', status)]);
+    this.changed(id);
   }
 
   /** The file was not published: the baseline is marked failed and the reserved block is closed (its numbers stay burnt). Best effort, never throws. */
@@ -501,6 +530,9 @@ export class AppService {
     if (r.reservation !== undefined && (typeof r.reservation?.delegation !== 'string' || typeof r.reservation.counter !== 'string' || r.reservation.delegation.length > 80)) throw Error('Die Delegationsdatei ist unvollständig oder beschädigt.');
     const origin = this.repo.data(uuid).issued?.some((i) => i.id === r.delegation && i.project === r.project);
     if (r.project !== uuid && !origin) throw Error('Diese Datei wurde aus einem anderen Projekt delegiert. Bitte zuerst das passende Projekt öffnen.');
+    const known = this.repo.data(uuid).issued?.find((i) => i.id === r.delegation);
+    const refusal = known && acceptsReturn(known);
+    if (refusal) throw Error(refusal);
     return r;
   }
 
@@ -523,6 +555,9 @@ export class AppService {
     if (result.applied) {
       const next = this.repo.replace(id, info.name, { ...data, rows: result.rows, ...(result.defs ? { defs: result.defs } : {}) }, info.revision);
       this.log(id, result.changes.filter((c) => accept.includes(c.key) && c.state !== 'rejected').map((c) => entry(next.revision, 'Delegation übernommen', c.objectId, c.column, c.before, c.after)));
+      const touched = new Set(result.changes.filter((c) => accept.includes(c.key) && c.state !== 'rejected').map((c) => c.objectId));
+      const list = this.repo.data(id).issued ?? [];
+      if (list.some((i) => i.id === given.delegation)) this.repo.saveIssued(id, list.map((i) => (i.id === given.delegation ? { ...i, returned: [...new Set([...(i.returned ?? []), ...i.objects.filter((o) => touched.has(o))])] } : i)));
       this.changed(id);
     }
     return { applied: result.applied, rejected: result.changes.filter((c) => accept.includes(c.key) && c.state === 'rejected') };

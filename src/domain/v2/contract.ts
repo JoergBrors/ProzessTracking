@@ -11,7 +11,7 @@ export interface Finding { severity: 'error' | 'warn'; code: string; sheet: stri
 export const FORMAT_VERSION = 2;
 /** Required sheets with their exact column headers, in order. Optional sheets are checked when present. */
 /** Optional trailing columns that are accepted after the fixed header (older files without them stay valid). */
-export const TAIL: Record<string, string[]> = { 'Adressaten': ['ID'], 'Historie': ['Zeitpunkt', 'Feld', 'Vorher', 'Nachher'], 'Listen': ['Art'] };
+export const TAIL: Record<string, string[]> = { 'Adressaten': ['ID'], 'Historie': ['Zeitpunkt', 'Feld', 'Vorher', 'Nachher'], 'Listen': ['Art'], 'Delegation-Baseline': ['Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben'] };
 export const SHEETS: Record<string, { required: boolean; columns: string[] }> = {
   'Projekt': { required: true, columns: ['Projekt-ID', 'Name', 'Methode', 'Revision', 'Formatversion'] },
   'Arbeitspakete': { required: true, columns: [] }, // columns come from Felddefinitionen
@@ -174,6 +174,11 @@ export function checkMaster(sheets: Sheets): Finding[] {
   for (const d of T('Delegation-Baseline').rows) {
     for (const col of ['Spalten', 'Objekte', 'Werte']) { try { if (!Array.isArray(JSON.parse(d[col]!))) throw 0; } catch { out.push(find('Delegation-Baseline', 'baseline-json', `${d['Delegations-ID']}: ${col} ist keine JSON-Liste`)); } }
     if (!['prepared', 'issued', 'failed'].includes(d['Status']!)) out.push(find('Delegation-Baseline', 'baseline-state', `${d['Delegations-ID']}: Status „${d['Status']}“ unbekannt`));
+  }
+  for (const d of T('Delegation-Baseline').rows) {
+    if (d['Verwaltungsstatus'] && !['open', 'closed', 'revoked'].includes(d['Verwaltungsstatus'])) out.push(find('Delegation-Baseline', 'baseline-status', `${d['Delegations-ID']}: Verwaltungsstatus „${d['Verwaltungsstatus']}“ ist unbekannt (open, closed, revoked).`));
+    if (d['Frist'] && !/^\d{4}-\d{2}-\d{2}$/.test(d['Frist'])) out.push(find('Delegation-Baseline', 'baseline-due', `${d['Delegations-ID']}: Frist „${d['Frist']}“ ist kein Datum (JJJJ-MM-TT).`));
+    if (d['Zurückgegeben']) { try { if (!Array.isArray(JSON.parse(d['Zurückgegeben']))) throw 0; } catch { out.push(find('Delegation-Baseline', 'baseline-json', `${d['Delegations-ID']}: „Zurückgegeben“ ist keine Liste.`)); } }
   }
   unique('Delegation-Baseline', 'Delegations-ID', T('Delegation-Baseline').rows.map((d) => d['Delegations-ID']!));
   // project configuration, field help and gates refer to fields by their names

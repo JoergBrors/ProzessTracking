@@ -48,7 +48,15 @@ export interface Issued {
   reservation?: { delegation: string; counter: string };
   /** prepared: stored before the file was published (a crash may leave it so; the file might exist). issued: file published. failed: file was not published, numbers stay burnt. */
   state?: 'prepared' | 'issued' | 'failed';
+  /** Phase L – management data of the delegation (all optional, older projects have none). */
+  recipient?: string; description?: string; due?: string; profile?: string;
+  /** Manual life-cycle: closed by hand or revoked; "partial" is derived from returns. */
+  status?: DelegationStatus;
+  /** Objects already returned (applied) at least once. */
+  returned?: string[];
 }
+export type DelegationStatus = 'open' | 'closed' | 'revoked';
+export const DELEGATION_STATUS: DelegationStatus[] = ['open', 'closed', 'revoked'];
 export const STATUS = ['Offen', 'In Bearbeitung', 'Erledigt', 'Nicht erforderlich'];
 export const KINDS: Kind[] = ['status', 'text', 'number', 'date', 'yesno', 'approval'];
 export const OPS: Op[] = ['filled', 'equals', 'done', 'positive', 'dateOrder'];

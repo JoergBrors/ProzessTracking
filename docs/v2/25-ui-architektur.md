@@ -6,11 +6,11 @@ Electron (`src/main`, `src/preload`, `src/renderer`) mit abgeschottetem Renderer
 `src/domain/views.ts` ist die einzige Liste (`VIEW_DEFS`: ID, Name, Hilfekapitel, Projektpflicht, Gruppe). Navigation, Menü, Tastenkürzel (`Strg+1` … in Reihenfolge), Einführung, Hilfe und Seitenwechsel verwenden IDs (`viewIndex('help')`), keine Nummern. Die Navigation ist in fünf Gruppen gegliedert:
 - **Übersicht:** Projekte, Dashboard, Portfolio
 - **Projektarbeit:** Objekte, Struktur, Termine, Agil
-- **Steuerung:** Berichte
+- **Steuerung:** Berichte, Delegationen
 - **Konfiguration:** Prozessvorlage, Eingabelayout, Felddefinitionen
 - **System:** Sicherungen, Einstellungen, Hilfe & Anleitung
 
-Offen: Konfigurierbarkeit der sichtbaren Bereiche je Projekt und Adressatenprofil (Auftrag Abschnitt 41); weitere Gruppeneinträge (Ressourcen, Budget, Delegationen als eigene Ansicht) entstehen mit ihren Phasen. `Strg+10` und höher sind nicht verlässlich.
+Offen: Konfigurierbarkeit der sichtbaren Bereiche je Projekt und Adressatenprofil (Auftrag Abschnitt 41); weitere Gruppeneinträge (Ressourcen, Budget) entstehen mit ihren Phasen. `Strg+10` und höher sind nicht verlässlich.
 
 ## Hilfe
 Eine Quelle, `src/renderer/help-content.ts`: Kapitel (Ziel, Voraussetzungen, Schritte, Beispiel, Ergebnis, typische Fehler, Screenshots mit nummerierten Markierungen), Schnellstart, FAQ, Einführung (Tour), Tooltips (`TIPS`). Daraus entstehen die Hilfeansicht, die Tooltips, das HTML- und das PDF-Handbuch (`npm run handbook`). Screenshots entstehen aus der laufenden App (`npm run help:screenshots`).

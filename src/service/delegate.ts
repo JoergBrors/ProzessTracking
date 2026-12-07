@@ -51,7 +51,7 @@ export interface Reserved { delegation: string; counter: string; ids: string[] }
 /** The workbook and what it contains: the service stores the content as the trusted baseline of this delegation. */
 export interface Handout { file: Buffer; objects: string[]; columns: string[]; values: string[][] }
 
-export function delegationWorkbook(data: ProjectData, project: { uuid: string; name: string }, rowIndices: number[], modes: Mode[], today: string, issuedId: string, reserved?: Reserved): Handout {
+export function delegationWorkbook(data: ProjectData, project: { uuid: string; name: string }, rowIndices: number[], modes: Mode[], today: string, issuedId: string, reserved?: Reserved, meta?: { recipient?: string; description?: string; due?: string }): Handout {
   const projectName = project.name;
   if (!rowIndices.length || rowIndices.some((i) => !Number.isInteger(i) || !data.rows[i])) throw Error('Bitte mindestens ein Objekt auswählen.');
   if (modes.length !== data.headers.length || modes.some((m) => !['omit', 'read', 'write'].includes(m))) throw Error('Ungültige Feldauswahl.');
@@ -64,6 +64,10 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
   const cover: Cell[][] = [
     [cell('Erfassungsauftrag: ' + projectName, TITLE)],
     [cell(`Stand ${today} · ${rowIndices.length} Objekt(e)`)],
+    ...(meta?.recipient ? [[cell('Empfänger: ' + meta.recipient)]] : []),
+    ...(meta?.description ? [[cell('Auftrag: ' + meta.description, WRAP)]] : []),
+    ...(meta?.due ? [[cell('Rückgabe bis: ' + meta.due)]] : []),
+    [cell('Delegations-ID: ' + issuedId)],
     [],
     ...(data.help?.intro ? [[cell('Über dieses Projekt', HEAD)], [cell(data.help.intro, WRAP)], []] : []),
     [cell('So füllen Sie die Datei aus', HEAD)],

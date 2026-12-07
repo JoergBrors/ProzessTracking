@@ -5,7 +5,7 @@ Alle Angaben stammen aus tatsächlich ausgeführten Läufen auf dem Entwicklungs
 ## Ausgeführte Befehle und Ergebnis (letzter Lauf, Branch `feature/v2-completion`)
 | Befehl | Ergebnis |
 |---|---|
-| `npm test` (= `npm run test:unit` + `npm run test:e2e`) | Unit: 185 Tests, 184 bestanden, 0 fehlgeschlagen, 1 übersprungen. E2E (Playwright, echte Electron-App): 69 bestanden, 1 übersprungen, Dauer 2,4 min |
+| `npm test` (= `npm run test:unit` + `npm run test:e2e`) | Unit: 190 Tests, 189 bestanden, 0 fehlgeschlagen, 1 übersprungen. E2E (Playwright, echte Electron-App), letzter Gesamtlauf nach Phase L: 69 bestanden, 1 fehlgeschlagen (Wettlauf beim Lesen der Navigation, danach mit Wartebedingung behoben und einzeln 4-mal grün; kein weiterer Gesamtlauf danach), 1 übersprungen, Dauer 2,4 min |
 | `node scripts/perf-v2.mjs 1000,5000,20000` | Messtabelle in `26-performance.md` |
 | `npm run help:screenshots`, `npm run handbook` | Screenshots aus der laufenden App und Handbuch neu erzeugt; PDF/HTML liegen unter `build.noindex/handbook` (nicht im Repository) |
 
@@ -25,8 +25,9 @@ Der übersprungene E2E-Test ist der Vergleich der visuellen Referenzbilder (`PT_
 | `tests/unit/history.test.mjs` | 6 | Historie (Aufzeichnung, Grenze, Master-Blatt, Import, ältere Dateien, Löschen), Stammdaten-Art |
 | `tests/unit/scale.test.mjs` | 3 | Kette mit 20 000 Gliedern, Zyklus, Vertragsprüfung mit 20 000 Objekten |
 | `tests/unit/demo-catalog.test.mjs` | 5 | zwölf Demos: Vertrag, Roundtrip aus Master, Planung, Berichte, Board, Anlegen, Delegationsdatei, Zurücksetzen, Beispieldateien |
+| `tests/unit/delegation-management.test.mjs` | 5 | Phase L: Auswahl nach Themenblock/Sprint, Status und Überfälligkeit, Widerruf sperrt Rückgabe, Teilrückgabe idempotent, Master-Roundtrip der Delegationsdaten, alte Dateien |
 | `tests/unit/help.test.mjs` | +1 | Tooltips |
-| `tests/e2e/help.spec.cjs` | +3 | Navigation in Gruppen mit axe (hell/dunkel) und Historie; Demo-Katalog; Excel-Version, Stammdaten-Art und Merge-Oberfläche mit echter Datei |
+| `tests/e2e/help.spec.cjs` | +4 | Delegationscockpit (Empfänger, Frist, überfällig, abschließen, widerrufen); ferner: Navigation in Gruppen mit axe (hell/dunkel) und Historie; Demo-Katalog; Excel-Version, Stammdaten-Art und Merge-Oberfläche mit echter Datei |
 
 ## Excel-Praxistest
 **Nicht durchgeführt.** Kein Excel auf dem Entwicklungsrechner. Die erzeugten Dateien wurden mit dem eigenen Leser und als wohlgeformtes XML geprüft, nicht in Excel geöffnet. Ablauf und Ergebnistabelle: `16-excel-kompatibilitaet.md`.

@@ -3,7 +3,8 @@
 Was nach Phasen I, J, K und P noch fehlt, mit den Abhängigkeiten. Reihenfolge ist ein Vorschlag, keine Freigabe. Stand der Einzelpunkte: `20-implementierungsstatus.md`.
 
 ## Phase L – Delegationsmanagement
-Offen: Delegationsprofile und Themenblock-Auswahl, Cockpit (Empfänger, Frist, Status, Rückläufer, Konflikte), Widerruf, Historie je Delegation, mehrere Empfänger je Objekt, Oberfläche für Reservierungen (einsehen, schließen, verfallene Nummern freigeben), Rückläufer- und Konfliktbeispiele der Demos (D-04). Voraussetzung: keine; Grundlage (Baseline, Reservierung, Rückprüfung, Merge) steht.
+Umgesetzt: Cockpit (Empfänger, Auftrag, Frist, Fortschritt, Status, überfällig), Auswahl nach Themenblock oder Sprint, Abschließen, Widerruf (sperrt Rückgabe, schließt Reservierung), Teilrückgabe, Historie der Statuswechsel, Roundtrip über die Mastervorlage (`23-delegationsarchitektur.md`).
+Offen: wiederverwendbare Delegationsprofile (Feldmodi speichern und anwenden), Teams als eigene Stammdaten, mehrere Empfänger je Objekt, Konflikt-Übersicht je Delegation im Cockpit, Oberfläche für Reservierungen (einsehen, schließen, verfallene Nummern freigeben), Rückläufer- und Konfliktbeispiele der Demos (D-04). Voraussetzung: keine; Grundlage (Baseline, Reservierung, Rückprüfung, Merge) steht.
 
 ## Phase M – Planung und Visualisierung
 Offen: PSP-Grafik, Netzplan, Gantt, Baseline, Ist-Termine, Prognose, Neuplanung, Fristabgleich mit Prozessschritten. Voraussetzung: Zeichen-Komponente für SVG im Renderer (barrierefreie Alternative als Tabelle bleibt Pflicht).
