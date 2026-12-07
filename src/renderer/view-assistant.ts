@@ -2,6 +2,7 @@
 import { openProject, pt, run, state, status } from './context.js';
 import { button, field, h, select, table } from './dom.js';
 import { markdown } from './markdown.js';
+import { returnPanel } from './view-delegate.js';
 import { officeText } from './xlsx-read.js';
 
 type Message = { role: string; content: string };
@@ -20,9 +21,10 @@ let about: { uuid: string; name: string } | null = null;
 const used = { input: 0, output: 0, requests: 0 };
 const reset = () => { messages = []; tools.length = 0; plan = null; about = null; offered = null; chatId = ''; Object.assign(used, { input: 0, output: 0, requests: 0 }); };
 
-export async function assistantView(root: HTMLElement) {
+/** `redraw` renders this view again; the side panel passes its own. */
+export async function assistantView(root: HTMLElement, redraw: () => unknown = () => state.render()) {
   const s = await pt['aiStatus']!();
-  const kind = select([['foundry', 'Microsoft Foundry'], ['openai', 'OpenAI'], ['gemini', 'Google Gemini']], s.kind ?? 'foundry');
+  const kind = select([['foundry', 'Microsoft Foundry'], ['openai', 'OpenAI'], ['gemini', 'Google Gemini'], ['vertex', 'Google Vertex AI']], s.kind ?? 'foundry');
   const endpoint = h('input', { type: 'url', value: s.endpoint ?? '', placeholder: 'https://<name>.services.ai.azure.com/api/projects/<projekt>' });
   const type = select([['key', 'API-Schlüssel'], ['token', 'Entra-ID-Zugriffstoken (läuft ab)']], s.type ?? 'key');
   const project = h('input', { type: 'text', value: s.project ?? '' });
@@ -32,17 +34,20 @@ export async function assistantView(root: HTMLElement) {
   const models = h('datalist', { id: 'ai-models' });
   const consent = h('input', { type: 'checkbox', checked: !!s.configured });
   const result = h('p', { className: 'muted', role: 'status' });
+  const strong = h('input', { type: 'text', value: s.strong ?? '' }), vision = h('input', { type: 'text', value: s.vision ?? '' });
+  const cloud = h('input', { type: 'text', value: s.kind === 'vertex' ? s.project ?? '' : '' }), region = h('input', { type: 'text', value: s.region ?? '', placeholder: 'europe-west3' });
+  const vertex = [field('Google-Cloud-Projekt-ID', cloud), field('Region', region)];
   const foundry = [field('Projekt-Endpunkt', endpoint), field('Art der Anmeldung', type)], openai = field('OpenAI-Projekt-ID (optional)', project);
-  const show = () => { foundry.forEach((f) => { f.hidden = kind.value !== 'foundry'; }); openai.hidden = kind.value !== 'openai'; };
+  const show = () => { foundry.forEach((f) => { f.hidden = kind.value !== 'foundry'; }); openai.hidden = kind.value !== 'openai'; vertex.forEach((f) => { f.hidden = kind.value !== 'vertex'; }); };
   kind.onchange = show;
   show();
-  const save = () => pt['aiSave']!({ kind: kind.value, endpoint: endpoint.value, type: type.value, project: project.value, key: key.value, model: model.value, consent: consent.checked });
+  const save = () => pt['aiSave']!({ kind: kind.value, endpoint: endpoint.value, type: type.value, project: kind.value === 'vertex' ? cloud.value : project.value, region: region.value, strong: strong.value, vision: vision.value, key: key.value, model: model.value, consent: consent.checked });
   const setup = h('details', { className: 'group', open: !s.configured }, h('summary', {}, 'Anbieter einrichten'),
     h('p', {}, 'Beim Fragen werden Ihre Frage, der Gesprächsverlauf und die dafür gelesenen Projektdaten an den gewählten Anbieter übertragen. Dabei können Kosten entstehen.'),
-    h('div', { className: 'two' }, field('Anbieter', kind), ...foundry, openai, field('Schlüssel', key), field('Modell oder Deployment', model)), models,
+    h('div', { className: 'two' }, field('Anbieter', kind), ...foundry, openai, ...vertex, field('Schlüssel', key), field('Modell oder Deployment', model), field('Modell für gründliche Antworten (optional)', strong), field('Modell für Bilder und PDF (optional)', vision)), models,
     h('label', {}, consent, ' Ich stimme dieser Übertragung zu.'),
     h('div', { className: 'toolbar' },
-      button('Speichern', () => run(async () => { await save(); await state.render(); }, '✓ Anbieter gespeichert'), { className: 'primary' }),
+      button('Speichern', () => run(async () => { await save(); await redraw(); }, '✓ Anbieter gespeichert'), { className: 'primary' }),
       button('Verbindung prüfen', () => run(async () => {
         result.textContent = 'Prüfen …';
         try {
@@ -63,7 +68,7 @@ export async function assistantView(root: HTMLElement) {
           result.textContent = note + (test ? ` · ${model.value} antwortet, Werkzeugaufrufe: ${test.tools ? 'ja' : 'nein (für den Assistenten ungeeignet)'}` : '');
         } catch (e) { result.textContent = ''; throw e; }
       })),
-      s.configured ? button('Zugang entfernen', () => run(async () => { await pt['aiForget']!(); reset(); await state.render(); }, '✓ Zugang entfernt')) : null),
+      s.configured ? button('Zugang entfernen', () => run(async () => { await pt['aiForget']!(); reset(); await redraw(); }, '✓ Zugang entfernt')) : null),
     result);
 
   const log = h('div', { role: 'log', 'aria-label': 'Gespräch' });
@@ -168,13 +173,13 @@ export async function assistantView(root: HTMLElement) {
       const found = await pt['aiChat']!(id);
       chatId = id; messages = found.messages; about = found.about; plan = found.plan; Object.assign(used, found.usage);
     } else await pt['aiDiscard']!();
-    await state.render();
+    await redraw();
   });
   const remove = button('Gespräch löschen', () => run(async () => {
     await pt['aiChatDelete']!(chatId);
     await pt['aiDiscard']!();
     reset();
-    await state.render();
+    await redraw();
   }, '✓ Gespräch gelöscht'), { disabled: true });
   await drawChats();
   const question = h('textarea', { rows: 3, maxLength: 4000 });
@@ -200,6 +205,22 @@ export async function assistantView(root: HTMLElement) {
   // the answer while it is being written
   const live = h('p', { className: 'card pre', hidden: true });
   pt.onAiText((text) => { live.hidden = false; live.textContent += text; });
+  const mode = select([['', 'Standard'], ['deep', 'Gründlich (zweites Modell)'], ['web', 'Im Internet suchen (nur Foundry)']], '');
+  const webNote = h('p', { className: 'muted', hidden: true }, 'Nur Ihre Frage wird gesendet, ohne Verlauf und Projektdaten. Die Websuche kann zusätzliche Kosten verursachen, und die Anfrage kann die Azure-Compliance-Grenze verlassen.');
+  mode.onchange = () => { webNote.hidden = mode.value !== 'web'; };
+  // drag and drop or paste a file instead of choosing it
+  const take = (files: FileList | undefined | null, e: Event) => {
+    if (!files?.length) return;
+    e.preventDefault();
+    const one = new DataTransfer();
+    one.items.add(files[0]!);
+    attach.files = one.files;
+    status('Anhang gewählt: ' + files[0]!.name);
+  };
+  question.ondragover = (e) => e.preventDefault();
+  question.ondrop = (e) => take(e.dataTransfer?.files, e);
+  question.onpaste = (e) => take(e.clipboardData?.files, e);
+  const returns = h('div');
   const send = button('Fragen', () => run(async () => {
     if (busy || !question.value.trim()) return;
     busy = true;
@@ -207,7 +228,7 @@ export async function assistantView(root: HTMLElement) {
     live.textContent = '';
     status('Der Assistent arbeitet …');
     try {
-      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId, await readAttachment());
+      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId, await readAttachment(), mode.value);
       attach.value = '';
       chatId = turn.chat;
       used.input += turn.usage.input; used.output += turn.usage.output; used.requests += turn.usage.requests;
@@ -227,6 +248,10 @@ export async function assistantView(root: HTMLElement) {
   draw();
   root.append(h('section', {}, setup), h('section', {}, h('h2', {}, 'Fragen zu Ihren Projekten'),
     h('p', { className: 'muted' }, 'Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'),
-    h('div', { className: 'toolbar' }, chats, remove), context, log, live, proposal, download, field('Ihre Frage', question), field('Anhang (Bild, PDF, Office oder Text, optional)', attach),
-    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), infoButton, location.hash === '#assistant' ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!()))), info));
+    h('div', { className: 'toolbar' }, chats, remove), context, log, live, proposal, download, field('Ihre Frage', question), field('Anhang (Bild, PDF, Office oder Text, optional)', attach), field('Art der Antwort', mode), webNote,
+    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), infoButton, location.hash === '#assistant' ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!())),
+      button('Delegations-Rücklauf einlesen', () => {
+        if (!state.open) return status('Bitte zuerst das Projekt öffnen, aus dem delegiert wurde.');
+        returnPanel(returns);
+      })), returns, info));
 }

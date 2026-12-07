@@ -4,12 +4,13 @@ import type { ProjectData } from '../model.js';
 import { addColumn, addObject, applyRules, hasConditionalCycle } from '../schema-ops.js';
 import { validate } from '../validate.js';
 import { recomputeRow, withDefaults } from './definitions.js';
+import { addAgile, addDefinitions, addLayout } from './extend-setup.js';
 import { COST_KINDS } from './management.js';
 import { validDate } from './schedule.js';
 import { emptyTracking } from './tracking.js';
 import { emptyRelations, hasCycle, REL_LIMITS, type Relations } from './relations.js';
 
-export interface ExtensionLine { kind: 'Feld' | 'Regel' | 'Arbeitspaket' | 'Vorgänger' | 'Ressource' | 'Zuordnung' | 'Meilenstein' | 'Kosten' | 'Hinweis'; object: string; text: string }
+export interface ExtensionLine { kind: 'Feld' | 'Regel' | 'Arbeitspaket' | 'Vorgänger' | 'Ressource' | 'Zuordnung' | 'Meilenstein' | 'Kosten' | 'Feldtyp' | 'Layout' | 'Board' | 'Sprint' | 'Hinweis'; object: string; text: string }
 export const EXTEND_LIMITS = { tasks: 200, assignments: 500 };
 const fail = (m: string): never => { throw new Error('Erweiterung: ' + m); };
 const text = (v: unknown, name: string, max: number): string => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : fail(`${name} fehlt oder ist länger als ${max} Zeichen`));
@@ -90,8 +91,8 @@ function numbering(used: Set<string>): () => string {
 }
 
 export function extendProject(source: ProjectData, input: unknown, today: string): { data: ProjectData; lines: ExtensionLine[] } {
-  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs', 'fields', 'rules', 'workdays'], 'Angaben');
-  const x = input as { tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown; fields?: unknown; rules?: unknown; workdays?: unknown };
+  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs', 'fields', 'rules', 'workdays', 'definitions', 'layout', 'board', 'sprints'], 'Angaben');
+  const x = input as { tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown; fields?: unknown; rules?: unknown; workdays?: unknown; definitions?: unknown; layout?: unknown; board?: unknown; sprints?: unknown };
   const tasks = array(x.tasks, 'Arbeitspakete', EXTEND_LIMITS.tasks), assignments = array(x.assignments, 'Zuordnungen', EXTEND_LIMITS.assignments);
   if (tasks.length && source.defs?.fields.some((f) => f.col === source.id && f.counter)) fail('Dieses Projekt vergibt Objekt-IDs aus einem Nummernkreis; neue Objekte bitte unter „Objekte“ anlegen.');
   let data = source;
@@ -104,6 +105,7 @@ export function extendProject(source: ProjectData, input: unknown, today: string
     data = addColumn({ ...data, rel: undefined }, name, f.role);
     lines.push({ kind: 'Feld', object: '', text: f.role === 'step' ? `${name} als Pflichtschritt: steht bei allen Objekten auf „Offen“ und senkt den Fortschritt` : `${name} als Datenfeld` });
   }
+  data = addLayout(addDefinitions({ ...data, rel: undefined }, x.definitions, lines), x.layout, lines);
   const rules = array(x.rules, 'Regeln', 100);
   if (rules.length) {
     const col = (v: unknown) => { const i = data.headers.indexOf(String(v)); return i < 0 ? fail(`Feld ${String(v)} gibt es nicht`) : i; };
@@ -190,6 +192,7 @@ export function extendProject(source: ProjectData, input: unknown, today: string
     if (!rel.plan) fail('Das Projekt hat noch keine Terminplanung; bitte zuerst unter „Termine“ anlegen.');
     if (rel.plan!.workdays.join() !== days.join()) { rel.plan!.workdays = days; lines.push({ kind: 'Regel', object: '', text: 'Arbeitstage: ' + dayNames(days) }); }
   }
+  addAgile(data, rel, x, resolve, lines);
   if (linked && hasCycle(rel.links)) fail('Die Vorgänger bilden einen Kreis');
   if (!lines.some((l) => l.kind !== 'Hinweis')) fail('Nichts Neues: Es gäbe keine Änderung.');
   const used = rel.blocks.length || rel.links.length || rel.mgmt || rel.tracking || source.rel;

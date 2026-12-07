@@ -69,6 +69,25 @@ async function showHealth() {
 }
 setInterval(() => void showHealth(), 3000);
 
+// The assistant beside the other views. It is rendered when opened and keeps its input while you move through the application.
+const dock = h('aside', { id: 'dock', hidden: true, 'aria-label': 'Assistent im Seitenfeld' });
+const dockToggle = button('Assistent im Seitenfeld', () => run(async () => { if (dock.hidden) await openDock(); else closeDock(); }), { id: 'dock-toggle' });
+dockToggle.setAttribute('aria-expanded', 'false');
+function closeDock() {
+  dock.hidden = true;
+  dock.replaceChildren();
+  document.body.classList.remove('docked');
+  dockToggle.setAttribute('aria-expanded', 'false');
+}
+async function openDock() {
+  const root = h('div');
+  await assistantView(root, openDock);
+  dock.replaceChildren(h('div', { className: 'toolbar' }, h('h2', {}, 'Assistent'), button('Schließen', closeDock)), root);
+  dock.hidden = false;
+  document.body.classList.add('docked');
+  dockToggle.setAttribute('aria-expanded', 'true');
+}
+
 let generation = 0;
 state.render = async () => {
   const mine = ++generation;
@@ -89,6 +108,9 @@ state.render = async () => {
     onclick: () => { setSimple(!simple); void state.render(); } }, 'Einfache Ansicht: ' + (simple ? 'an' : 'aus')), h('p', { className: 'mode-hint' }, simple ? 'Zeigt nur Projekte, Objekte, Dashboard, Delegationen, Sicherungen und Hilfe.' : 'Schaltet auf das Nötigste um.'));
   document.getElementById('title')!.textContent = title;
   document.getElementById('current')!.textContent = state.open ? 'Projekt: ' + state.open.name : 'Kein Projekt geöffnet';
+  const id = VIEW_DEFS[state.view]!.id;
+  if (id === 'assistant') closeDock();
+  dockToggle.hidden = id === 'assistant' || !viewVisible('assistant');
   const root = h('div');
   void showHealth();
   try {
@@ -136,6 +158,10 @@ setInterval(() => {
 await run(async () => applyAppearance(await pt['settings']!()));
 // the assistant's own window shows only the assistant
 const solo = location.hash === '#assistant';
+if (!solo) {
+  document.getElementById('current')!.after(dockToggle);
+  document.getElementById('shell')!.append(dock);
+}
 if (solo) { document.body.classList.add('solo'); state.view = viewIndex('assistant'); }
 await state.render();
 // Store build, first start: ask where the backups should go, because uninstalling deletes the program data.

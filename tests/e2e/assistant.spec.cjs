@@ -112,5 +112,12 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await page.getByLabel('Preis je 1 Mio. Eingabe-Token').fill('1');
   await page.getByLabel('Preis je 1 Mio. Ausgabe-Token').fill('2');
   await expect(page.getByText('Geschätzte Kosten')).toContainText('16 Eingabe- und 8 Ausgabe-Token');
+  // side panel: beside another view, gone in the assistant view
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Projekte' }).click();
+  await button(page, 'Assistent im Seitenfeld').click();
+  const dock = page.getByRole('complementary', { name: 'Assistent im Seitenfeld' });
+  await expect(dock.getByLabel('Ihre Frage')).toBeVisible();
+  await button(dock, 'Schließen').click();
+  await expect(dock).toBeHidden();
   await app.close();
 });

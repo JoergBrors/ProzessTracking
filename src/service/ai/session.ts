@@ -1,11 +1,11 @@
 // Calls of the assistant inside the data service. Nothing here runs unless the user has set up a provider and asks.
 import type { AppService } from '../app-service.js';
-import { ask, type Attachment } from './assistant.js';
+import { ask, type Attachment, type Turn } from './assistant.js';
 import { randomUUID } from 'node:crypto';
 import { createMcpServer, type FileOffer, type Proposal } from './mcp.js';
-import { listModels, testModel, type Fetch, type Message, type Profile, type Secret } from './providers.js';
+import { listModels, research, testModel, type Fetch, type Message, type Profile, type Secret } from './providers.js';
 
-type Connection = { profile: Profile; secret: Secret; model: string };
+type Connection = { profile: Profile; secret: Secret; model: string; /** optional models for special tasks */ strong?: string; vision?: string };
 
 /** Stands in for a provider in tests of the user interface: calls one tool and repeats the project names. */
 const fake: Fetch = async (url, init) => {
@@ -69,7 +69,7 @@ export function createAssistant(service: AppService, version: string, simulated:
   return {
     models: (c: Connection) => listModels(fetcher, c.profile, c.secret, AbortSignal.timeout(30_000)),
     test: (c: Connection) => testModel(fetcher, c.profile, c.secret, c.model),
-    async ask(c: Connection, history: Message[], question: string, about?: unknown, chat?: unknown, attached?: unknown) {
+    async ask(c: Connection, history: Message[], question: string, about?: unknown, chat?: unknown, attached?: unknown, mode?: unknown) {
       if (running) throw Error('Es läuft bereits eine Anfrage.');
       if (!c.model) throw Error('Bitte zuerst ein Modell eintragen.');
       if (!question.trim() || question.length > 4000 || !Array.isArray(history) || JSON.stringify(history).length > 500_000) throw Error('Die Frage ist leer oder der Verlauf zu lang. Bitte neu beginnen.');
@@ -81,7 +81,16 @@ export function createAssistant(service: AppService, version: string, simulated:
       offer = null;
       const timer = setTimeout(() => running?.abort(), 180_000);
       try {
-        const turn = await ask({ fetcher, ...c, mcp, signal: running.signal, onText, ...(attachment ? { attachment } : {}), ...(focus ? { focus: { uuid: focus.uuid, name: focus.name } } : {}) }, history, question.trim());
+        const model = (attachment?.image || attachment?.pdf) && c.vision ? c.vision : mode === 'deep' && c.strong ? c.strong : c.model;
+        let turn: Turn;
+        if (mode === 'web') {
+          if (attachment) throw Error('Die Internetrecherche nimmt keine Anhänge mit.');
+          const found = await research(fetcher, c.profile, c.secret, model, question.trim(), running.signal, onText);
+          turn = {
+            text: found.text, messages: [...history, { role: 'user', content: question.trim() }, { role: 'assistant', content: found.text }],
+            used: [{ tool: 'Internetrecherche', ok: true }], tokens: found.tokens, usage: { input: found.input, output: found.output, requests: 1 }, stopped: 'answer',
+          };
+        } else turn = await ask({ fetcher, profile: c.profile, secret: c.secret, model, mcp, signal: running.signal, onText, ...(attachment ? { attachment } : {}), ...(focus ? { focus: { uuid: focus.uuid, name: focus.name } } : {}) }, history, question.trim());
         const former = service.chat(chat);
         const id = former?.id ?? randomUUID();
         service.saveChat({
@@ -124,8 +133,13 @@ export function createAssistant(service: AppService, version: string, simulated:
     /** Suggested file name of the offered file. */
     file(id: unknown) {
       if (!offer || offer.id !== id) throw Error('Dieses Dateiangebot ist nicht mehr gültig.');
-      const ext = offer.kind === 'package' ? 'zip' : 'xlsx';
+      const ext = offer.kind === 'package' ? 'zip' : offer.kind === 'pdf' ? 'pdf' : 'xlsx';
       return { name: `ProzessTracking-${offer.label.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/-+$/, '')}.${ext}`, kind: offer.kind };
+    },
+    /** The page that the main process prints, for an offered PDF. */
+    html(id: unknown) {
+      if (!offer || offer.id !== id || offer.kind !== 'pdf') throw Error('Dieses Dateiangebot ist nicht mehr gültig.');
+      return service.reportHtml(offer.project, offer.profile);
     },
     /** Writes the offered file to the path the user chose in the save dialog. */
     write(id: unknown, path: string) {

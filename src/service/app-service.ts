@@ -33,9 +33,10 @@ import { validateRelations } from '../domain/v2/relations.js';
 import { doubtfulValue, history, olderReturn, acceptsReturn, overview, selectObjects, type Selection } from '../domain/v2/delegations.js';
 import { checkMaster, FORMAT_VERSION, type Sheets } from '../domain/v2/contract.js';
 import { extendProject } from '../domain/v2/extend.js';
+import { SECTIONS } from '../domain/v2/relations.js';
 import { buildDraft } from '../domain/v2/draft.js';
 import { masterSheets, projectFromMaster, workColumnTypes } from '../domain/v2/master.js';
-import { excelRows, workbook, xlsx, zip } from './xlsx.js';
+import { escape, excelRows, workbook, xlsx, zip } from './xlsx.js';
 import { Repository } from './repository.js';
 
 const MAX_JSON = 50_000_000; // deliberately above the PoC's 10 MB (finding B4)
@@ -516,6 +517,18 @@ export class AppService {
     const audience = data.rel?.audiences?.find((a) => a.id === audienceId);
     if (!audience) throw Error('Dieses Profil gibt es nicht.');
     this.writeSheets(path, reportOf(data, audience, info.name, todayKey()));
+  }
+
+  /** A report as a printable page; without a profile with all sections and fields. The main process prints it to PDF. */
+  reportHtml(uuid: unknown, audienceId: unknown) {
+    const id = text(uuid, 36), data = this.repo.data(id), info = this.repo.info(id);
+    const audience = data.rel?.audiences?.find((a) => a.id === audienceId)
+      ?? (audienceId ? undefined : { id: 'all', name: 'Gesamt', sections: [...SECTIONS], fields: data.headers.map((_, i) => i) });
+    if (!audience) throw Error('Dieses Profil gibt es nicht.');
+    const sheets = reportOf(data, audience, info.name, todayKey());
+    return '<!doctype html><meta charset="utf-8"><style>body{font:10px Segoe UI,sans-serif}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:2px 4px;text-align:left;vertical-align:top}h2{margin-top:14px}</style>'
+      + `<h1>${escape(info.name)}</h1><p>Stand ${todayKey().split('-').reverse().join('.')}, Revision ${info.revision}, Profil ${escape(audience.name)}</p>`
+      + sheets.map((s) => `<h2>${escape(s.name)}</h2><table>${s.rows.map((r, i) => '<tr>' + r.map((c) => (i ? `<td>${escape(c)}</td>` : `<th>${escape(c)}</th>`)).join('') + '</tr>').join('')}</table>`).join('');
   }
 
   /** V2: the portfolio overview as one Excel sheet. */

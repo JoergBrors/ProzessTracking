@@ -70,6 +70,7 @@ export const INVENTORY: Record<string, Availability> = {
   // files the user saves through a dialog
   exportReport: tool('file_offer'),
   exportPortfolio: tool('file_offer'),
+  reportHtml: tool('file_offer'),
   exportPackage: tool('file_offer'),
   exportDelegation: tool('file_offer'),
   exportProject: tool('file_offer'),

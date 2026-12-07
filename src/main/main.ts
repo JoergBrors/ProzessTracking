@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, utilityProcess, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { VIEW_DEFS, viewIndex } from '../domain/views.js';
 import * as ai from './ai.js';
-import { mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -98,7 +98,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
     aiForget: () => ai.forget(),
     aiModels: () => service('ai:models', ai.connection()),
     aiTest: () => service('ai:test', ai.connection()),
-    aiAsk: (history: unknown, question: string, about?: string, chat?: string, attachment?: unknown) => service('ai:ask', ai.connection(), history, question, about, chat, attachment),
+    aiAsk: (history: unknown, question: string, about?: string, chat?: string, attachment?: unknown, mode?: string) => service('ai:ask', ai.connection(), history, question, about, chat, attachment, mode),
     aiWindow: () => openChatWindow(),
     aiChats: () => service('ai:chats'),
     aiChat: (id: string) => service('ai:chat', id),
@@ -114,7 +114,8 @@ function registerIpc(service: ReturnType<typeof startService>) {
       const offered = await service('ai:file', id) as { name: string; kind: string };
       const path = await pickSave('save_ai_' + offered.kind, offered.name);
       if (!path) return false;
-      await service('ai:write', id, path);
+      if (offered.kind === 'pdf') writeFileSync(path, await printPdf(await service('ai:html', id) as string));
+      else await service('ai:write', id, path);
       return true;
     },
     backupNow: (key: string) => service('backup', key),
@@ -246,6 +247,15 @@ function buildMenu() {
     ] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+/** Prints a page of our own to PDF in a hidden window without scripts. */
+async function printPdf(html: string): Promise<Buffer> {
+  const page = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, nodeIntegration: false, contextIsolation: true } });
+  try {
+    await page.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    return await page.webContents.printToPDF({ landscape: true, printBackground: true });
+  } finally { page.destroy(); }
 }
 
 function openChatWindow() {

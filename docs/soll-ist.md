@@ -155,3 +155,7 @@ Stand 08.12.2026, Branch `feature/v3-ai-assistant`. Zeichen wie oben, zusätzlic
 | Handbuch, ADRs, Grenzen, Prüfberichte | TL | Hilfe, ADR 0024/0025, diese Tabelle |
 
 Außerhalb der Definition of Done fehlen unter anderem: Internetrecherche mit Quellen, Anforderungs- und Annahmenmodell, Einfügen aus der Zwischenablage und Ziehen von Dateien, PDF im Paket.
+
+### V3-Nachtrag (nach Issue 19)
+Gebaut: Internetrecherche über Microsoft Foundry, Auswertung als PDF, Delegations-Rücklauf im Assistenten, Vorschläge für Feldtypen/Wertelisten/Muster/Formeln/Nummernkreise/Eingabegruppen/Board/Sprints, Seitenfeld, Modell je Aufgabe, Dateien ziehen oder einfügen, Google Vertex AI (Zugriffstoken).
+Nicht mit echtem Anbieter geprüft: Internetrecherche, Modell je Aufgabe und Vertex AI.

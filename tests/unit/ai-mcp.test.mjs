@@ -234,3 +234,25 @@ test('delegation file offer: checked against the project, saving records the del
   service.exportDelegation(uuid, join(dir, 'd.xlsx'), rows, modes, undefined, { recipient });
   assert.equal(service.delegations(uuid).length, 1);
 });
+
+test('extension adds field types, lists, formulas, board and sprints; a report can be printed', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-setup-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const uuid = service.createDraft({ name: 'Muster', goal: 'Ziel', tasks: [{ key: 'a', title: 'Eins', phase: 'P', days: 2 }] });
+  const input = {
+    fields: [{ name: 'Gewerk', role: 'data' }, { name: 'Doppelt', role: 'data' }],
+    definitions: [
+      { field: 'Gewerk', type: 'Einzelauswahl', values: ['Maler', 'Elektro'] },
+      { field: 'Doppelt', type: 'Formel', formula: '[Dauer (AT)] * 2' },
+    ],
+    layout: [{ field: 'Gewerk', group: 'Ausführung' }],
+    board: { statusField: 'Status', columns: [{ name: 'Offen' }, { name: 'Erledigt', done: true }] },
+    sprints: [{ goal: 'Start', start: '2030-01-07', end: '2030-01-18', tasks: ['AP-001'] }],
+  };
+  const plan = service.planExtension(uuid, input);
+  for (const kind of ['Feldtyp', 'Layout', 'Board', 'Sprint']) assert.ok(plan.lines.some((l) => l.kind === kind), kind);
+  await service.applyExtension(uuid, plan.revision, input);
+  assert.match(service.reportHtml(uuid), /<h1>Muster<\/h1>/);
+  assert.throws(() => service.planExtension(uuid, { board: input.board }), /bereits ein Board/);
+});

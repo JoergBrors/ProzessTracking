@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { AppService } from '../../dist/service/app-service.js';
 import { createMcpServer } from '../../dist/service/ai/mcp.js';
 import { ask, LIMITS } from '../../dist/service/ai/assistant.js';
-import { chat, baseUrl, listModels, testModel } from '../../dist/service/ai/providers.js';
+import { chat, baseUrl, listModels, testModel, research } from '../../dist/service/ai/providers.js';
 
 const FOUNDRY = { kind: 'foundry', endpoint: 'https://example.services.ai.azure.com/api/projects/demo' };
 const KEY = { value: 'erfundener-schluessel', type: 'key' };
@@ -96,4 +96,23 @@ test('streamed answers are passed on piece by piece; attachments travel with the
   await chat(fetcher, { kind: 'openai' }, { value: 'x', type: 'key' }, 'm', pdf, [], undefined, () => {});
   assert.equal(sent.input[0].content[1].type, 'input_file');
   await assert.rejects(chat(fetcher, { kind: 'gemini' }, { value: 'x', type: 'key' }, 'm', pdf, []), /PDF/);
+});
+
+test('web research sends only the question and lists the sources', async () => {
+  const sent = [];
+  const fetcher = async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ output: [{ type: 'web_search_call' }, { type: 'message', content: [{ type: 'output_text', text: 'Antwort', annotations: [{ type: 'url_citation', url: 'https://example.org/a', title: 'Quelle A' }] }] }] }));
+  };
+  const profile = { kind: 'foundry', endpoint: 'https://muster.services.ai.azure.com/api/projects/p' };
+  const reply = await research(fetcher, profile, { value: 'x', type: 'key' }, 'm', 'Was gilt?');
+  assert.equal(sent[0].input, 'Was gilt?');
+  assert.deepEqual(sent[0].tools, [{ type: 'web_search' }]);
+  assert.match(reply.text, /Quelle A: https:\/\/example\.org\/a/);
+  await assert.rejects(research(fetcher, { kind: 'openai' }, { value: 'x', type: 'key' }, 'm', 'f'), /nur über Microsoft Foundry/);
+});
+
+test('Vertex AI address is built from project and region only', () => {
+  assert.equal(baseUrl({ kind: 'vertex', project: 'muster-projekt', region: 'europe-west3' }), 'https://europe-west3-aiplatform.googleapis.com/v1/projects/muster-projekt/locations/europe-west3/endpoints/openapi');
+  assert.throws(() => baseUrl({ kind: 'vertex', project: 'muster-projekt', region: 'a.example.org/x' }));
 });
