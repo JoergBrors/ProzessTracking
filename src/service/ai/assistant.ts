@@ -25,7 +25,7 @@ export async function ask(
     if (signal?.aborted) throw new ProviderError('ABORTED', 'Abgebrochen.');
     const reply = await chat(fetcher, profile, secret, model, [{ role: 'system', content: SYSTEM }, ...messages], tools, signal);
     tokens += reply.tokens;
-    messages.push({ role: 'assistant', content: reply.text, ...(reply.toolCalls.length ? { toolCalls: reply.toolCalls } : {}) });
+    messages.push({ role: 'assistant', content: reply.text, ...(reply.toolCalls.length ? { toolCalls: reply.toolCalls } : {}), ...(reply.items ? { items: reply.items } : {}) });
     if (!reply.toolCalls.length) return { text: reply.text, messages, used, tokens, stopped: 'answer' };
     for (const call of reply.toolCalls) {
       let content: string, ok = false;

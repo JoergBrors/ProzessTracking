@@ -1,4 +1,5 @@
-// Provider gateway (ADR 0025). Foundry, OpenAI and Gemini all offer the OpenAI chat completions format, so there is one adapter.
+// Provider gateway (ADR 0025). Foundry and OpenAI are called through the Responses API (newer models need it for tools),
+// Gemini through its OpenAI compatible chat completions.
 // The key is handed in per call and appears in no result and no error. Redirects are refused, so it reaches the configured host only.
 
 export type ProviderKind = 'foundry' | 'openai' | 'gemini';
@@ -43,7 +44,13 @@ async function call(fetcher: Fetch, url: string, init: RequestInit): Promise<any
     throw new ProviderError('NETWORK', 'Der Anbieter ist nicht erreichbar.');
   }
   // the body of an error is not passed on: it can repeat parts of the request
-  if (!response.ok) { const [code, message] = TEXT[response.status] ?? ['RESPONSE', `Der Anbieter meldet Fehler ${response.status}.`]; throw new ProviderError(code, message); }
+  if (!response.ok) {
+    const [code, message] = TEXT[response.status] ?? ['RESPONSE', `Der Anbieter meldet Fehler ${response.status}.`];
+    // only the short identifiers of the error, which name the cause without repeating any content
+    let detail: string[] = [];
+    try { const e = (await response.json())?.error; detail = [e?.code, e?.param].filter((v) => typeof v === 'string' && /^[A-Za-z0-9_.[\]]{1,60}$/.test(v)); } catch { /* no readable body */ }
+    throw new ProviderError(code, detail.length ? `${message} (Anbieter: ${detail.join(', ')})` : message);
+  }
   try { return await response.json(); } catch { throw new ProviderError('RESPONSE', 'Die Antwort des Anbieters ist nicht lesbar.'); }
 }
 
@@ -63,11 +70,38 @@ export async function listModels(fetcher: Fetch, profile: Profile, secret: Secre
 }
 
 export interface ToolCall { id: string; name: string; arguments: string }
-export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string }
+export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string; /** output items of the Responses API, sent back unchanged */ items?: unknown[] }
 export interface ToolSpec { name: string; description: string; inputSchema: object }
-export interface Reply { text: string; toolCalls: ToolCall[]; tokens: number }
+export interface Reply { text: string; toolCalls: ToolCall[]; tokens: number; items?: unknown[] }
+
+/** Responses API. Nothing is stored at the provider (`store: false`), so the conversation including reasoning items travels with each call. */
+async function respond(fetcher: Fetch, profile: Profile, secret: Secret, model: string, messages: Message[], tools: ToolSpec[], signal?: AbortSignal): Promise<Reply> {
+  const input = messages.flatMap((m): unknown[] => {
+    if (m.role === 'tool') return [{ type: 'function_call_output', call_id: m.toolCallId, output: m.content }];
+    if (m.items) return m.items;
+    return [{ role: m.role, content: m.content }];
+  });
+  const body = {
+    model, input, store: false,
+    // strict would demand that every parameter is given
+    ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.inputSchema, strict: false })) } : {}),
+  };
+  const send = (extra: object) => call(fetcher, baseUrl(profile) + '/responses', { method: 'POST', headers: headers(profile, secret), body: JSON.stringify({ ...body, ...extra }), ...(signal ? { signal } : {}) });
+  let result: any;
+  // reasoning models need their encrypted reasoning back; models without reasoning refuse to be asked for it
+  try { result = await send({ include: ['reasoning.encrypted_content'] }); } catch (e) {
+    if (!(e instanceof ProviderError && e.code === 'CAPABILITY')) throw e;
+    result = await send({});
+  }
+  const output: any[] = Array.isArray(result?.output) ? result.output : [];
+  const text = output.filter((o) => o.type === 'message').flatMap((o) => o.content ?? []).map((c: any) => c.text ?? c.refusal ?? '').join('');
+  const toolCalls = output.filter((o) => o.type === 'function_call').map((o) => ({ id: String(o.call_id), name: String(o.name), arguments: String(o.arguments ?? '{}') }));
+  if (!text && !toolCalls.length) throw new ProviderError('RESPONSE', 'Die Antwort enthält keine Nachricht.');
+  return { text, toolCalls, tokens: Number(result.usage?.total_tokens) || 0, items: output };
+}
 
 export async function chat(fetcher: Fetch, profile: Profile, secret: Secret, model: string, messages: Message[], tools: ToolSpec[], signal?: AbortSignal): Promise<Reply> {
+  if (profile.kind !== 'gemini') return respond(fetcher, profile, secret, model, messages, tools, signal);
   const body = {
     model,
     messages: messages.map((m) => ({

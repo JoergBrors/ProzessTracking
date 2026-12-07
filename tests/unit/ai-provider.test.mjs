@@ -13,7 +13,9 @@ const FOUNDRY = { kind: 'foundry', endpoint: 'https://example.services.ai.azure.
 const KEY = { value: 'erfundener-schluessel', type: 'key' };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const fake = (...answers) => { const seen = []; const fn = async (url, init) => { seen.push({ url, init }); return answers[Math.min(seen.length, answers.length) - 1]; }; fn.seen = seen; return fn; };
-const says = (content, calls) => json({ choices: [{ message: { content, ...(calls ? { tool_calls: calls.map(([name, args], i) => ({ id: 'c' + i, function: { name, arguments: args } })) } : {}) } }], usage: { total_tokens: 10 } });
+const says = (text, calls) => json({ output: calls
+  ? [{ type: 'reasoning', encrypted_content: 'x' }, ...calls.map(([name, args], i) => ({ type: 'function_call', call_id: 'c' + i, name, arguments: args }))]
+  : [{ type: 'message', content: [{ type: 'output_text', text }] }], usage: { total_tokens: 10 } });
 
 test('endpoints: only the intended hosts get the key', () => {
   assert.equal(baseUrl(FOUNDRY), FOUNDRY.endpoint + '/openai/v1');
@@ -53,11 +55,27 @@ test('assistant: reads through MCP, refuses what does not exist, stays within li
   assert.equal(turn.text, 'Ein Projekt.');
   assert.deepEqual(turn.used.map((u) => u.ok), [true, false, false]);
   const second = JSON.parse(f.seen[1].init.body);
-  assert.ok(second.messages.some((m) => m.role === 'tool' && m.content.includes('Musterprojekt')));
+  assert.ok(f.seen[0].url.endsWith('/openai/v1/responses'));
+  assert.equal(second.store, false);
+  assert.ok(second.input.some((m) => m.type === 'function_call_output' && m.output.includes('Musterprojekt')));
+  assert.ok(second.input.some((m) => m.type === 'reasoning'), 'reasoning items are sent back');
+  assert.ok(second.tools.every((x) => x.strict === false && x.name));
   assert.ok(!f.seen.some((s) => s.init.body.includes(KEY.value)), 'the key is never part of the conversation');
 
   const endless = await ask({ ...options, fetcher: async () => says('', [['project_list', '{}']]), limits: { ...LIMITS, rounds: 3 } }, [], 'x');
   assert.equal(endless.stopped, 'limit');
   assert.equal(endless.used.length, 3);
   await assert.rejects(ask({ ...options, fetcher: f, signal: AbortSignal.abort() }, [], 'x'), { code: 'ABORTED' });
+});
+
+test('Gemini uses chat completions; a rejected include is repeated without; the error names only identifiers', async () => {
+  const g = fake(json({ choices: [{ message: { content: 'hallo' } }] }));
+  assert.deepEqual(await testModel(g, { kind: 'gemini' }, KEY, 'm'), { chat: true, tools: false });
+  assert.ok(g.seen[0].url.endsWith('/chat/completions'));
+  const f = fake(json({ error: { code: 'unsupported_parameter', param: 'include' } }, 400), says('ok'));
+  assert.deepEqual(await testModel(f, FOUNDRY, KEY, 'm'), { chat: true, tools: false });
+  assert.equal(JSON.parse(f.seen[1].init.body).include, undefined);
+  const refused = () => json({ error: { code: 'model_x', param: 'mit Leerzeichen und Inhalt' } }, 400);
+  await assert.rejects(testModel(fake(refused(), refused()), FOUNDRY, KEY, 'm'),
+    (e) => e.message.includes('(Anbieter: model_x)') && !e.message.includes('Inhalt'));
 });

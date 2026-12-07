@@ -9,12 +9,12 @@ type Connection = { profile: Profile; secret: Secret; model: string };
 /** Stands in for a provider in tests of the user interface: calls one tool and repeats the project names. */
 const fake: Fetch = async (url, init) => {
   const reply = (body: object) => new Response(JSON.stringify(body));
-  if (!url.endsWith('/chat/completions')) return reply({ value: [{ name: 'test-modell' }] });
+  if (!url.endsWith('/responses')) return reply({ value: [{ name: 'test-modell' }] });
   const body = JSON.parse(String(init.body));
-  const result = body.messages.find((m: any) => m.role === 'tool')?.content;
-  const tool = body.tools?.[0]?.function.name;
-  const message = result ? { content: 'Projekte: ' + JSON.parse(result).map((p: any) => p.name).join(', ') } : { content: '', tool_calls: [{ id: '1', function: { name: tool, arguments: '{}' } }] };
-  return reply({ choices: [{ message }], usage: { total_tokens: 1 } });
+  const result = body.input.find((m: any) => m.type === 'function_call_output')?.output;
+  const output = result ? [{ type: 'message', content: [{ type: 'output_text', text: 'Projekte: ' + JSON.parse(result).map((p: any) => p.name).join(', ') }] }]
+    : [{ type: 'function_call', call_id: '1', name: body.tools?.[0]?.name, arguments: '{}' }];
+  return reply({ output, usage: { total_tokens: 1 } });
 };
 
 export function createAssistant(service: AppService, version: string, simulated: boolean) {
