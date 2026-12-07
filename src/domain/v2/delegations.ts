@@ -1,5 +1,14 @@
 // Delegation management (Phase L): object selection, derived status, overdue, progress. Pure rules, no I/O.
-import type { Issued, ProjectData } from '../model.js';
+import type { Interim, Issued, ProjectData } from '../model.js';
+
+/** Adds one read-back to the log; the number and length of lines are limited. */
+export function logInterim(list: Interim[] | undefined, at: string, applied: string[], open: string[]): Interim[] {
+  const cut = (lines: string[]) => {
+    const short = lines.map((l) => l.slice(0, 200));
+    return short.length > 50 ? [...short.slice(0, 49), `… und ${short.length - 49} weitere`] : short;
+  };
+  return [...(list ?? []), { at, applied: cut(applied), open: cut(open) }].slice(-100);
+}
 
 export type DerivedStatus = 'Vorbereitet' | 'Fehlgeschlagen' | 'Offen' | 'Teilweise zurück' | 'Vollständig zurück' | 'Abgeschlossen' | 'Widerrufen';
 
@@ -47,9 +56,9 @@ export function acceptsReturn(i: Issued): string | undefined {
   return undefined;
 }
 
-export interface DelegationRow { id: string; at: string; recipient: string; description: string; due: string; status: DerivedStatus; overdue: boolean; total: number; returned: number; profile: string }
+export interface DelegationRow { id: string; at: string; recipient: string; description: string; due: string; status: DerivedStatus; overdue: boolean; total: number; returned: number; profile: string; interims: Interim[] }
 
 export function overview(data: ProjectData, today: string): DelegationRow[] {
-  return (data.issued ?? []).map((i) => ({ id: i.id, at: i.at, recipient: i.recipient ?? '', description: i.description ?? '', due: i.due ?? '', status: derive(i), overdue: isOverdue(i, today), ...progress(i), profile: i.profile ?? '' }))
+  return (data.issued ?? []).map((i) => ({ id: i.id, at: i.at, recipient: i.recipient ?? '', description: i.description ?? '', due: i.due ?? '', status: derive(i), overdue: isOverdue(i, today), ...progress(i), profile: i.profile ?? '', interims: i.interims ?? [] }))
     .sort((a, b) => b.at.localeCompare(a.at));
 }

@@ -1,3 +1,4 @@
+import { waiting } from '../../dist/domain/rules.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -107,7 +108,9 @@ test('Delegationsdatei: Deckblatt mit Erklärungen und Beispiel, nur Eingabezell
   const entry = file.split('<worksheet')[2];
   const styles = [...entry.matchAll(/<c r="([A-Z]+)(\d+)" s="(\d)"/g)];
   const unlocked = styles.filter((m) => m[3] === '2').map((m) => m[1] + m[2]);
-  assert.equal(unlocked.length, 2, 'one writable column, two objects: ' + unlocked);
+  const demo = service.open(a).data, col = demo.headers.indexOf('Montage');
+  const fillable = [1, 3].filter((r) => !waiting(demo, demo.rows[r], col)).length;
+  assert.equal(unlocked.length, fillable, 'one writable column, only objects whose predecessor is done: ' + unlocked);
   assert.ok(!entry.includes('Musterstadt'), 'omitted fields are not handed over');
   assert.equal(revision(service, a), 2, 'delegating does not change the project');
 });
@@ -255,4 +258,20 @@ test('Ausgabe: Fehler an jedem Unterbrechungspunkt verliert keine Baseline und v
     assert.ok(fresh.from > burnt || point === 'after-file', point + ': no overlap with burnt numbers');
     assert.equal(data().issued.at(-1).state, 'issued');
   }
+});
+
+test('Zwischenstände: dieselbe Datei erneut zurücklesen, auch mit zurückgesetztem Wert', async (t) => {
+  const service = setup(t);
+  const a = service.createDemo('A');
+  const first = returned(service, a, ['Ort'], { Ort: 'Zwischenstand' });
+  const original = first.original[0][1];
+  const apply = async (file) => service.applyDelegation(a, file, service.previewDelegation(a, file).filter((c) => c.state === 'apply').map((c) => c.key));
+  assert.equal((await apply(first)).applied, 1);
+  const second = { ...first, entry: [[first.entry[0][0], original]] };
+  assert.deepEqual(service.previewDelegation(a, second).map((c) => [c.after, c.state]), [[original, 'apply']]);
+  assert.equal((await apply(second)).applied, 1);
+  assert.equal(service.open(a).data.rows[1][2], original);
+  const log = service.delegations(a)[0].interims;
+  assert.deepEqual(log.map((z) => z.applied.length), [1, 1]);
+  assert.match(log[0].applied[0], /Ort: .* → Zwischenstand/);
 });

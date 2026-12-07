@@ -9,6 +9,16 @@ import { delegationExtras } from './view-mgmt.js';
 const ALL = '';
 const STATES: DerivedStatus[] = ['Offen', 'Teilweise zurück', 'Vollständig zurück', 'Abgeschlossen', 'Widerrufen', 'Vorbereitet', 'Fehlgeschlagen'];
 
+const when = (iso: string) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+
+function interimLog(r: DelegationRow) {
+  const last = r.interims[r.interims.length - 1];
+  if (!last) return '–';
+  return h('details', {}, h('summary', {}, `${r.interims.length} eingelesen, zuletzt ${when(last.at)}`),
+    ...[...r.interims].reverse().map((z) => h('div', {}, h('strong', {}, `${when(z.at)}: ${z.applied.length} übernommen, ${z.open.length} nicht übernommen`),
+      h('ul', {}, ...z.applied.map((l) => h('li', {}, l)), ...z.open.map((l) => h('li', { className: 'muted' }, 'Nicht übernommen: ' + l))))));
+}
+
 export async function delegationsView(root: HTMLElement) {
   const open = state.open!, { data } = open;
   const rows: DelegationRow[] = await pt['delegations']!(open.uuid);
@@ -23,8 +33,8 @@ export async function delegationsView(root: HTMLElement) {
     const overdue = rows.filter((r) => r.overdue).length;
     list.replaceChildren(
       h('p', { role: 'status' }, `${rows.length} Delegation(en), davon ${overdue} überfällig.`),
-      shown.length ? table(['Datum', 'Empfänger', 'Auftrag', 'Frist', 'Fortschritt', 'Status', 'Aktionen'], shown.map((r) => [
-        r.at.slice(0, 10), r.recipient || '–', r.description || '–', r.due ? r.due + (r.overdue ? ' (überfällig)' : '') : '–', `${r.returned} von ${r.total}`, pill(r.status),
+      shown.length ? table(['Datum', 'Empfänger', 'Auftrag', 'Frist', 'Fortschritt', 'Status', 'Zwischenstände', 'Aktionen'], shown.map((r) => [
+        r.at.slice(0, 10), r.recipient || '–', r.description || '–', r.due ? r.due + (r.overdue ? ' (überfällig)' : '') : '–', `${r.returned} von ${r.total}`, pill(r.status), interimLog(r),
         h('span', { className: 'toolbar' },
           ...(r.status === 'Abgeschlossen' || r.status === 'Widerrufen'
             ? [button('Wieder öffnen', () => run(async () => { await pt['setDelegationStatus']!(open.uuid, r.id, 'open'); await reload(); }), { 'aria-label': 'Delegation wieder öffnen ' + (r.recipient || r.id) })]

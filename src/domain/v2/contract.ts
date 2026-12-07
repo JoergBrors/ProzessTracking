@@ -12,7 +12,7 @@ export const FORMAT_VERSION = 2;
 /** Required sheets with their exact column headers, in order. Optional sheets are checked when present. */
 /** Optional trailing columns that are accepted after the fixed header (older files without them stay valid). */
 import { MGMT_SHEETS, managementProblems } from './management.js';
-export const TAIL: Record<string, string[]> = { 'Adressaten': ['ID'], 'Historie': ['Zeitpunkt', 'Feld', 'Vorher', 'Nachher'], 'Listen': ['Art'], 'Delegation-Baseline': ['Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben'] };
+export const TAIL: Record<string, string[]> = { 'Adressaten': ['ID'], 'Historie': ['Zeitpunkt', 'Feld', 'Vorher', 'Nachher'], 'Listen': ['Art'], 'Delegation-Baseline': ['Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben', 'Zwischenstände'] };
 export const SHEETS: Record<string, { required: boolean; columns: string[] }> = {
   'Projekt': { required: true, columns: ['Projekt-ID', 'Name', 'Methode', 'Revision', 'Formatversion'] },
   'Arbeitspakete': { required: true, columns: [] }, // columns come from Felddefinitionen
@@ -181,6 +181,7 @@ export function checkMaster(sheets: Sheets): Finding[] {
     if (d['Verwaltungsstatus'] && !['open', 'closed', 'revoked'].includes(d['Verwaltungsstatus'])) out.push(find('Delegation-Baseline', 'baseline-status', `${d['Delegations-ID']}: Verwaltungsstatus „${d['Verwaltungsstatus']}“ ist unbekannt (open, closed, revoked).`));
     if (d['Frist'] && !/^\d{4}-\d{2}-\d{2}$/.test(d['Frist'])) out.push(find('Delegation-Baseline', 'baseline-due', `${d['Delegations-ID']}: Frist „${d['Frist']}“ ist kein Datum (JJJJ-MM-TT).`));
     if (d['Zurückgegeben']) { try { if (!Array.isArray(JSON.parse(d['Zurückgegeben']))) throw 0; } catch { out.push(find('Delegation-Baseline', 'baseline-json', `${d['Delegations-ID']}: „Zurückgegeben“ ist keine Liste.`)); } }
+    if (d['Zwischenstände']) { try { if (!Array.isArray(JSON.parse(d['Zwischenstände']))) throw 0; } catch { out.push(find('Delegation-Baseline', 'baseline-json', `${d['Delegations-ID']}: „Zwischenstände“ ist keine Liste.`)); } }
   }
   unique('Delegation-Baseline', 'Delegations-ID', T('Delegation-Baseline').rows.map((d) => d['Delegations-ID']!));
   // project configuration, field help and gates refer to fields by their names

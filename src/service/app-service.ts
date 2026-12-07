@@ -26,7 +26,7 @@ import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
 import { PORTFOLIO_HEAD, portfolioCells, portfolioRow, reportOf } from '../domain/v2/reporting.js';
 import { moveProblem } from '../domain/v2/agile.js';
 import { validateRelations } from '../domain/v2/relations.js';
-import { acceptsReturn, overview, selectObjects, type Selection } from '../domain/v2/delegations.js';
+import { logInterim, acceptsReturn, overview, selectObjects, type Selection } from '../domain/v2/delegations.js';
 import { checkMaster, FORMAT_VERSION, type Sheets } from '../domain/v2/contract.js';
 import { masterSheets, projectFromMaster, workColumnTypes } from '../domain/v2/master.js';
 import { excelRows, workbook, xlsx } from './xlsx.js';
@@ -570,9 +570,20 @@ export class AppService {
     if (result.applied) {
       const next = this.repo.replace(id, info.name, { ...data, rows: result.rows, ...(result.defs ? { defs: result.defs } : {}) }, info.revision);
       this.log(id, result.changes.filter((c) => accept.includes(c.key) && c.state !== 'rejected').map((c) => entry(next.revision, 'Delegation übernommen', c.objectId, c.column, c.before, c.after)));
-      const touched = new Set(result.changes.filter((c) => accept.includes(c.key) && c.state !== 'rejected').map((c) => c.objectId));
+      const taken = result.changes.filter((c) => accept.includes(c.key) && c.state !== 'rejected');
+      const touched = new Set(taken.map((c) => c.objectId));
+      // What was read in becomes the new comparison state: the same file can be returned again with the next interim state, even with a value set back.
+      const read = new Map(taken.map((c) => [c.key, c.after]));
       const list = this.repo.data(id).issued ?? [];
-      if (list.some((i) => i.id === given.delegation)) this.repo.saveIssued(id, list.map((i) => (i.id === given.delegation ? { ...i, returned: [...new Set([...(i.returned ?? []), ...i.objects.filter((o) => touched.has(o))])] } : i)));
+      if (list.some((i) => i.id === given.delegation)) this.repo.saveIssued(id, list.map((i) => (i.id === given.delegation ? { ...i, values: i.values.map((line, o) => line.map((v, c) => read.get(i.objects[o] + ' ' + i.columns[c]) ?? v)), returned: [...new Set([...(i.returned ?? []), ...i.objects.filter((o) => touched.has(o))])] } : i)));
+      this.changed(id);
+    }
+    const handouts = this.repo.data(id).issued ?? [];
+    if (handouts.some((i) => i.id === given.delegation)) {
+      const done = result.changes.filter((c) => accept.includes(c.key) && c.state !== 'rejected');
+      const line = (c: (typeof done)[number]) => `${c.objectId} ${c.column}: ${c.before || '–'} → ${c.after || '–'}`;
+      this.repo.saveIssued(id, handouts.map((i) => (i.id === given.delegation ? { ...i, interims: logInterim(i.interims, new Date().toISOString(), done.map(line),
+        result.changes.filter((c) => !done.includes(c)).map((c) => line(c) + (c.reason ? ' (' + c.reason + ')' : ' (nicht angehakt)'))) } : i)));
       this.changed(id);
     }
     return { applied: result.applied, rejected: result.changes.filter((c) => accept.includes(c.key) && c.state === 'rejected') };

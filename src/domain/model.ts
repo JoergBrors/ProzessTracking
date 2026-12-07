@@ -54,7 +54,10 @@ export interface Issued {
   status?: DelegationStatus;
   /** Objects already returned (applied) at least once. */
   returned?: string[];
+  /** One entry per read-back, oldest first: the documented interim states. */
+  interims?: Interim[];
 }
+export interface Interim { at: string; applied: string[]; open: string[] }
 export type DelegationStatus = 'open' | 'closed' | 'revoked';
 export const DELEGATION_STATUS: DelegationStatus[] = ['open', 'closed', 'revoked'];
 export const STATUS = ['Offen', 'In Bearbeitung', 'Erledigt', 'Nicht erforderlich'];

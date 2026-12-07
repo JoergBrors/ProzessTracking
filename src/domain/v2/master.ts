@@ -63,6 +63,13 @@ function milestones(data: ProjectData): string[][] {
   return plan.rows.filter((r) => r.endIndex === r.startIndex).map((r) => [r.id, plan.labels[r.id] ?? '', col == null ? '' : rowOf.get(r.id)?.[col] ?? '', r.start, '']);
 }
 
+/** An Excel cell holds at most 32767 characters: the oldest entries are left out first. */
+function interimCell(list: unknown[] | undefined): string {
+  let rest = list ?? [];
+  while (rest.length && JSON.stringify(rest).length > 32000) rest = rest.slice(1);
+  return rest.length ? JSON.stringify(rest) : '';
+}
+
 export function masterSheets(data: ProjectData, meta: MasterMeta, history: HistoryEntry[] = []): Sheets {
   const defs = data.defs;
   const defOf = (col: number) => defs?.fields.find((f) => f.col === col);
@@ -117,7 +124,7 @@ export function masterSheets(data: ProjectData, meta: MasterMeta, history: Histo
     'Historie': [HISTORY_HEADER, ...historyRows(history)],
     'Eingabelayout': [['Feld-ID', 'Gruppe', 'Reihenfolge', 'Breite'], ...layout],
     ...(defs?.lists.length ? { 'Listen': [['Listen-ID', 'Name', 'Art'], ...defs.lists.map((l) => [l.id, l.name, l.kind ?? ''])] } : {}),
-    ...(data.issued?.length ? { 'Delegation-Baseline': [['Delegations-ID', 'Zeitpunkt', 'Revision', 'Status', 'Nummernkreis', 'Reservierung', 'Spalten', 'Objekte', 'Werte', 'Projekt-ID', 'Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben'], ...data.issued.map((i) => [i.id, i.at, String(i.revision), i.state ?? 'issued', i.reservation?.counter ?? '', i.reservation?.delegation ?? '', JSON.stringify(i.columns), JSON.stringify(i.objects), JSON.stringify(i.values), i.project ?? '', i.recipient ?? '', i.description ?? '', i.due ?? '', i.profile ?? '', i.status ?? '', i.returned?.length ? JSON.stringify(i.returned) : ''])] } : {}),
+    ...(data.issued?.length ? { 'Delegation-Baseline': [['Delegations-ID', 'Zeitpunkt', 'Revision', 'Status', 'Nummernkreis', 'Reservierung', 'Spalten', 'Objekte', 'Werte', 'Projekt-ID', 'Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben', 'Zwischenstände'], ...data.issued.map((i) => [i.id, i.at, String(i.revision), i.state ?? 'issued', i.reservation?.counter ?? '', i.reservation?.delegation ?? '', JSON.stringify(i.columns), JSON.stringify(i.objects), JSON.stringify(i.values), i.project ?? '', i.recipient ?? '', i.description ?? '', i.due ?? '', i.profile ?? '', i.status ?? '', i.returned?.length ? JSON.stringify(i.returned) : '', interimCell(i.interims)])] } : {}),
     'Projektkonfiguration': config,
     ...(data.help?.fields.length ? { 'Feldhilfe': [['Feld', 'Text', 'Werte'], ...data.help.fields.map((f) => [data.headers[f.col]!, f.text, f.values])] } : {}),
     ...(gates.length ? { 'Prozess-Gates': [['Feld', 'Nr', 'Quelle', 'Operator', 'Erwartet', 'Vergleichsfeld', 'Datumsfeld', 'Tage'], ...gates] } : {}),
@@ -248,10 +255,10 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
     blockOf: Object.fromEntries(body('Themenblöcke').flatMap(([bid, , , objects]) => (objects ?? '').split(';').map((o) => o.trim()).filter(Boolean).map((o) => [o, bid!]))),
     links: body('Abhängigkeiten').map(([from, to, type, lag]) => ({ from: from!, to: to!, type: type!, lag: Number(lag) })),
   };
-  const issued = body('Delegation-Baseline').map(([iid, at, revision, state, counter, delegation, columns, objects, values, origin, recipient, description, due, profile, mstatus, returned]) => ({
+  const issued = body('Delegation-Baseline').map(([iid, at, revision, state, counter, delegation, columns, objects, values, origin, recipient, description, due, profile, mstatus, returned, interims]) => ({
     id: iid!, ...(origin ? { project: origin } : {}), at: at!, revision: Number(revision), objects: JSON.parse(objects!) as string[], columns: JSON.parse(columns!) as string[], values: JSON.parse(values!) as string[][],
     ...(counter && delegation ? { reservation: { delegation, counter } } : {}), state: state as 'prepared' | 'issued' | 'failed',
-    ...(recipient ? { recipient } : {}), ...(description ? { description } : {}), ...(due ? { due } : {}), ...(profile ? { profile } : {}),
+    ...(interims ? { interims: JSON.parse(interims) } : {}), ...(recipient ? { recipient } : {}), ...(description ? { description } : {}), ...(due ? { due } : {}), ...(profile ? { profile } : {}),
     ...(mstatus ? { status: mstatus as 'open' | 'closed' | 'revoked' } : {}), ...(returned ? { returned: JSON.parse(returned) as string[] } : {}),
   }));
   const data = validate({

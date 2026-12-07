@@ -33,6 +33,7 @@ export function validate(input: unknown): ProjectData {
     || (i.status !== undefined && !['open', 'closed', 'revoked'].includes(i.status))
     || [i.recipient, i.description, i.due, i.profile].some((x) => x !== undefined && (typeof x !== 'string' || x.length > 500))
     || (i.due !== undefined && i.due !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(i.due))
+    || (i.interims !== undefined && (!Array.isArray(i.interims) || i.interims.length > 100 || i.interims.some((z) => !z || typeof z.at !== 'string' || [z.applied, z.open].some((l) => !Array.isArray(l) || l.length > 200 || l.some((x) => typeof x !== 'string' || x.length > 500)))))
     || (i.returned !== undefined && (!Array.isArray(i.returned) || i.returned.length > 100000 || i.returned.some((o) => typeof o !== 'string'))) || (i.reservation !== undefined && (typeof i.reservation?.delegation !== 'string' || typeof i.reservation.counter !== 'string'))))) throw Error('Ungültige Delegationsstände.');
   if (s.defs !== undefined) validateDefinitions(s.defs, s.headers);
   if (s.rel !== undefined) validateRelations(s.rel, s.rows.map((r) => String(r?.[s.id] ?? '').trim()), s.headers.length);

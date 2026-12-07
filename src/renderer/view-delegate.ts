@@ -2,7 +2,7 @@
 import { META_SHEET, parseReturned } from '../domain/delegation.js';
 import { viewIndex } from '../domain/views.js';
 import { fieldGuide } from '../domain/guide.js';
-import { pt, reload, run, state, status } from './context.js';
+import { showError, pt, reload, run, state, status } from './context.js';
 import { button, field, h, select, table } from './dom.js';
 import { saveMgmt } from './view-mgmt.js';
 import { editExplanations } from './view-template.js';
@@ -94,7 +94,7 @@ export function returnPanel(root: HTMLElement) {
         root.replaceChildren();
         await reload();
         status('✓ ' + result.applied + ' Änderung(en) übernommen');
-        if (result.rejected.length) throw Error('Nicht übernommen: ' + result.rejected.map((c: any) => c.objectId + ' ' + c.column + ' (' + c.reason + ')').join(', '));
+        if (result.rejected.length) showError(Error('Nicht übernommen: ' + result.rejected.map((c: any) => c.objectId + ' ' + c.column + ' (' + c.reason + ')').join(', ')));
       }), { className: 'primary' }));
   });
   root.replaceChildren(h('section', { 'aria-label': 'Delegation zurücklesen' },

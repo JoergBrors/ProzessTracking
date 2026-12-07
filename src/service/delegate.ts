@@ -4,6 +4,7 @@ import { colName } from '../domain/columns.js';
 import { MARKER, META_SHEET } from '../domain/delegation.js';
 import { fieldGuide } from '../domain/guide.js';
 import type { ProjectData } from '../domain/model.js';
+import { waiting } from '../domain/rules.js';
 import { escape, zip } from './xlsx.js';
 
 /** Per column: not handed over, shown locked, or open for input. */
@@ -72,7 +73,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     ...(data.help?.intro ? [[cell('Über dieses Projekt', HEAD)], [cell(data.help.intro, WRAP)], []] : []),
     [cell('So füllen Sie die Datei aus', HEAD)],
     [cell('1. Wechseln Sie auf das Blatt „Erfassung“.')],
-    [cell('2. Füllen Sie nur die gelben Felder. Graue Felder sind gesperrt.')],
+    [cell('2. Füllen Sie nur die gelben Felder. Graue Felder sind gesperrt. Gesperrt sind auch Schritte, deren Vorgänger beim Ausgeben noch nicht erledigt war; sie bleiben offen.')],
     [cell('3. Lassen Sie Objekt-ID, Spalten und Zeilen unverändert.')],
     ...(reserved ? [[cell(`Neue Objekte: Die letzten ${reserved.ids.length} Zeilen haben eine reservierte Nummer (${reserved.ids[0]} bis ${reserved.ids[reserved.ids.length - 1]}). Füllen Sie nur so viele Zeilen aus, wie Sie brauchen; leere Zeilen verfallen.`)]] : []),
     [cell('4. Speichern Sie die Datei als .xlsx und senden Sie sie zurück. Sie kann personenbezogene Daten enthalten.')],
@@ -91,7 +92,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
 
   const entry: Cell[][] = [
     guides.map((g) => cell(g.guide.name, HEAD)),
-    ...rowIndices.map((r) => guides.map((g) => cell(data.rows[r]![g.col]!, g.mode === 'write' ? INPUT : LOCKED))),
+    ...rowIndices.map((r) => guides.map((g) => cell(data.rows[r]![g.col]!, g.mode === 'write' && !waiting(data, data.rows[r]!, g.col, today) ? INPUT : LOCKED))),
     ...(reserved?.ids ?? []).map((id) => guides.map((g) => (g.col === data.id ? cell(id, LOCKED) : cell('', g.mode === 'write' ? INPUT : LOCKED)))),
   ];
   const validations = guides.flatMap((g, i) => (g.mode === 'write' && g.guide.choices.length
