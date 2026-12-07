@@ -85,6 +85,14 @@ jobs:
         run: npx playwright install chromium
       - if: inputs.run_tests
         run: npm test
+      - name: Keep traces of failed tests
+        if: failure() && inputs.run_tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: traces-${{ matrix.platform }}-${{ matrix.kind }}-${{ matrix.arch }}-${{ github.run_number }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
       - run: npm run build
 
       - name: Windows EXE (NSIS)
@@ -149,7 +157,7 @@ jobs:
       - name: Collect packages and checksums
         shell: bash
         run: |
-          gh run download "$GITHUB_RUN_ID" -D dl
+          gh run download "$GITHUB_RUN_ID" -D dl -p 'test-*'
           mkdir out
           find dl -type f ! -name SHA256SUMS.txt -exec cp {} out/ \;
           (cd out && sha256sum * > ../SHA256SUMS.txt) && mv SHA256SUMS.txt out/

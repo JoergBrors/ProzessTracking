@@ -26,3 +26,22 @@ Dreiwege-Vergleich: Ausgangsstand (Werte beim letzten Master-Export, Meta `maste
 
 ## Grenzen
 Offen (Phase L, `19-rest-roadmap.md`): mehrere Empfänger je Objekt, Konfliktübersicht je Delegation. Teams und Profile: `29-phasen-l-bis-o.md`. Excel-Blattschutz ist keine Sicherheitsgrenze; vertrauliche Felder werden weggelassen, nicht nur gesperrt.
+
+## Zwischenstände und Rückläufer
+- **Zwei Stände:** `issued.values` ist der ausgegebene Stand und wird nie geändert. `issued.base` ist der fortgeschriebene Vergleichsstand (übernommene Werte und Zellen, in denen Datei und Projekt übereinstimmen). Das ersetzt die Teilrückgabe-Beschreibung oben.
+- **Versionen:** jede Rückgabe mit Änderungen erhält eine laufende Nummer, Zeitpunkt, Prüfsumme der eingegebenen Werte und den Zeitstempel der Datei. Die Liste wird nie gekürzt.
+- **Älterer Rückläufer:** gleicher Inhalt wie eine frühere (nicht die letzte) Rückgabe, oder früher gespeichert als eine schon eingelesene Datei. Dann ist keine Änderung vorausgewählt. Nicht erkennbar: eine alte, nie eingelesene Kopie mit neuerem Zeitstempel. Ein bewusstes Zurücksetzen aller Werte auf einen früheren Stand wird ebenfalls gemeldet und muss angehakt werden.
+- **Transaktion:** Werte, Vergleichsstand, Rückgabehistorie und Änderungshistorie entstehen in einer SQLite-Transaktion (vorher Sicherung).
+- **Master-Excel:** Blatt `Delegationshistorie` (eine Zeile je Änderung); Texte über 30 000 Zeichen stehen geteilt in `Delegation-Daten`.
+- **Altbestand der Testpakete:** Delegationen, die mit `testbuild-run2`/`run3` zurückgelesen wurden, haben in `values` bereits fortgeschriebene Werte; ihr ursprünglicher Ausgabestand ist nicht mehr herstellbar. Das Protokoll wird übernommen.
+
+## Regeln in der Delegationsdatei
+| Regel | In Excel |
+|---|---|
+| Vorgänger, „erledigt“ | Formel (Auswahlliste, Grau) |
+| „ausgefüllt“, „gleich“, „größer 0“ | Formel; in echtem Excel geprüft |
+| Pflichtschritt | „Nicht erforderlich“ wird nicht angeboten |
+| Datumsreihenfolge, fristabhängige Regel | nicht abgebildet; auf dem Deckblatt gekennzeichnet |
+| Quelle nicht zum Ausfüllen mitgegeben und Regel unerfüllt | Zelle gesperrt |
+
+Beim Einlesen prüft die App alle Regeln verbindlich; Kopieren und Einfügen umgeht die Excel-Prüfung.

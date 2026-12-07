@@ -11,7 +11,7 @@ Abschluss der Entwicklung auf `feature/v2-completion`: alle Phasen A bis P sind 
 7. **Datenmodelländerungen:** nur neue `meta`-Schlüssel (`hist:`, `master_base:`, `master_origin:`, `excel_profile`), Feld `kind` an Listen (`21-datenmodell.md`).
 8. **Migration:** keine nötig; ältere Projekte und Master-Dateien bleiben gültig (`27-migration-und-recovery.md`).
 9. **Excel-Formatänderungen:** optionale Endspalten `Historie` (4), `Listen` (`Art`); Hilfsblatt `Auswahllisten`; native Zellformate und Datenüberprüfungen (`22-excel-formatvertrag.md`, `16-excel-kompatibilitaet.md`).
-10. bis 12. **Tests:** `18-testbericht.md`. Letzter Gesamtlauf `npm test` auf dem Abschlussstand: Unit 200 Tests (199 bestanden, 1 übersprungen, 0 fehlgeschlagen), E2E 74 bestanden (1 übersprungen, 0 fehlgeschlagen).
+10. bis 12. **Tests:** `18-testbericht.md`. Letzter Gesamtlauf `npm test` auf dem Abschlussstand: Unit 207 Tests (206 bestanden, 1 übersprungen, 0 fehlgeschlagen), E2E 77 bestanden (1 übersprungen, 0 fehlgeschlagen).
 13. **Performance:** `26-performance.md`; empfohlen bis 5 000 Objekte je Projekt ohne Wartezeit, bis 20 000 mit einigen Sekunden bei Sicherung und Export.
 14. **Sicherheit:** Delegationsrückgabe wird gegen den gespeicherten Ausgangsstand geprüft, nicht gegen die Datei; ZIP- und XML-Grenzen; Zielordner dürfen nicht das Datenverzeichnis sein; Master-Datei wird vor dem Veröffentlichen geprüft; Beispieldateien überschreiben nie. Kein externer Penetrationstest.
 15. **Screenshots:** `src/renderer/help/*.png`, aus der laufenden App erzeugt (`npm run help:screenshots`), im Handbuch enthalten.
@@ -21,7 +21,7 @@ Abschluss der Entwicklung auf `feature/v2-completion`: alle Phasen A bis P sind 
 19. **Commits:** siehe `git log feature/v2-completion` (Commits mit „refs #5“).
 20. **Pull Request:** #16 (`feature/v2-completion` → `main`, Entwurf). Die Stapel-Pull-Requests #6 bis #15 sind darin enthalten und werden nicht einzeln gemergt.
 21. **Bekannte Einschränkungen:** `13-offene-punkte.md` Abschnitt 7 und `19-rest-roadmap.md`.
-22. **Externe Abnahmeaufgaben:** Excel-Praxistest, macOS, Store, Screenreader/Zoom/Tastatur (`15-abnahmekriterien.md`).
+22. **Externe Abnahmeaufgaben:** manueller Excel-Praxistest (automatisierter Roundtrip in echtem Excel ist erfolgt, siehe `18-testbericht.md`), macOS, Store, Screenreader/Zoom/Tastatur (`15-abnahmekriterien.md`).
 23. **Übernahme:** ein Merge von #16 nach `main` nach grünen Tests und Freigabe des Eigentümers; Nichts wurde gemergt.
 24. **Release-Empfehlung:** **kein Release vor** Excel-Praxistest und macOS-Prüfung. Versionsnummer unverändert 0.9.2. Releases entstehen nur durch einen vom Eigentümer gesetzten Tag. Testpakete auf Abruf: `docs/release.md`.
 

@@ -853,6 +853,7 @@ test('Eingabelayout legt Standardansicht und Tabellenspalten fest; eigene Wahl u
   await expect(page.locator('#status')).toContainText('Tabellenlayout gespeichert');
   await page.getByLabel('Planung in der Tabelle anzeigen').uncheck();
   await expect(page.getByLabel('Planung in der Tabelle anzeigen')).not.toBeChecked();
+  await expect(page.getByLabel('Planung Spalte nach links')).toBeDisabled();
   await page.getByLabel('Abnahme Spalte nach links').click();
   await expect(page.getByRole('region', { name: 'Tabellenspalten' }).getByRole('row').nth(2)).toContainText('Abnahme');
 
@@ -1017,7 +1018,8 @@ test('Details: Feldliste getrennt von der Listenansicht; Prozessverlauf bleibt s
   const strip = diagram.locator('.flowstrip');
   await expect(strip.getByRole('button')).toHaveCount(13);
   await expect(strip).toContainText('Rechnung erstellt');
-  expect(await diagram.evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBeLessThanOrEqual(2);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect.poll(() => diagram.evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBeLessThanOrEqual(2);
   await strip.getByRole('button', { name: /^Montagetermin/ }).click();
   await expect(fields.getByLabel('Montagetermin für NE4-001')).toBeFocused();
   // Unfold again; both views are remembered.

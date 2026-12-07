@@ -8,7 +8,7 @@ Grundlage: Release-Abnahmecheckliste, Abschnitt 62 des Auftrags (`14-chatgptprom
 | 2 | Alle offenen Punkte aus 13-offene-punkte.md bearbeitet | Teilweise implementiert | Teilweise; Stand in `13` und `20` |
 | 3 | Review-Befunde F01 bis F07 behoben und getestet | Implementiert und getestet | `17-review-findings.md`, `delegation.test.mjs`, `v2-master.test.mjs` |
 | 4 | Vollständige Wiederherstellung allein aus Excel möglich | Implementiert und getestet | `v2-roundtrip.test.mjs` (Datei wird nicht von echtem Excel gelesen) |
-| 5 | Kein Verlust von Gates, Regeln, IDs oder Konfigurationen | Implementiert und getestet | Roundtrip-Test; Blätter `Prozess-Gates`, `Projektkonfiguration`, `Historie`, `Listen` |
+| 5 | Kein Verlust von Gates, Regeln, IDs oder Konfigurationen | Implementiert und getestet | Roundtrip-Test; Blätter `Prozess-Gates`, `Projektkonfiguration`, `Historie`, `Listen`, `Delegationshistorie`; Roundtrip in echtem Excel (`18-testbericht.md`) |
 | 6 | Nummernkreise vollständig wiederherstellbar | Implementiert und getestet | `Nummernkreis-Zustand`, Roundtrip-Test |
 | 7 | Reservierte Nummernbereiche sicher verwaltet | Implementiert und getestet | F03/F07; keine Oberfläche zum Einsehen/Schließen (L) |
 | 8 | Automatische Master-Excel-Aktualisierung implementiert | Implementiert und getestet | `master-export.test.mjs`, e2e |
@@ -18,7 +18,7 @@ Grundlage: Release-Abnahmecheckliste, Abschnitt 62 des Auftrags (`14-chatgptprom
 | 12 | Statische und dynamische Wertelisten implementiert | Implementiert, externe Prüfung offen | Benannte Bereiche + Blatt `Auswahllisten`; echtes Excel nicht geprüft |
 | 13 | Abhängige Dropdowns implementiert | Implementiert, externe Prüfung offen | `INDIRECT`/`MATCH` über benannte Bereiche; echtes Excel nicht geprüft |
 | 14 | Konfiguration direkt über Excel möglich | Teilweise implementiert | Werte, neue Objekte per Merge; Konfigurationsblätter werden beim Merge nicht übernommen, nur beim Import als neues Projekt |
-| 15 | Vertrauenswürdige Delegationsbaseline implementiert | Implementiert und getestet | F01, `delegation.test.mjs` |
+| 15 | Vertrauenswürdige Delegationsbaseline implementiert | Implementiert und getestet | F01, `delegation.test.mjs`; unveränderter Ausgabestand, versionierte Rückgaben (`23-delegationsarchitektur.md`) |
 | 16 | Delegation kompletter Themenblöcke möglich | Umgesetzt | Ansicht „Delegationen“: Themenblock oder Sprint wählen (`selectObjects`, Test `delegation-management.test.mjs`) |
 | 17 | Delegationsprofile, Historie und Rückgabefristen vorhanden | Umgesetzt | Fristen, Status, Historie der Statuswechsel und Werte, wiederverwendbare Profile und Teams (`29-phasen-l-bis-o.md`) |
 | 18 | Vollständige Validierung sämtlicher Bearbeitungswege vorhanden | Implementiert und getestet | Eingabe, Delegationsrückgabe, Master-Import, Merge: eine Prüfpipeline (`checkCell`) |

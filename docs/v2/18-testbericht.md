@@ -1,11 +1,11 @@
 # V2: Testbericht
 
-Alle Angaben stammen aus tatsächlich ausgeführten Läufen auf dem Entwicklungsrechner (Windows 11, Node 24.22.3, Electron 45.6.1, 8 Kerne, 16 GB). Es gibt keine CI-Ergebnisse: GitHub Actions laufen nach Vorgabe des Eigentümers nur bei einem gepushten Tag `v*`.
+Alle Angaben stammen aus tatsächlich ausgeführten Läufen auf dem Entwicklungsrechner (Windows 11, Node 24.22.3, Electron 45.6.1, 8 Kerne, 16 GB). Ergebnisse aus GitHub Actions stammen nur aus dem manuell gestarteten Workflow „Test packages“ (Abschnitt Plattformen).
 
 ## Ausgeführte Befehle und Ergebnis (letzter Lauf, Branch `feature/v2-completion`)
 | Befehl | Ergebnis |
 |---|---|
-| `npm test` (= `npm run test:unit` + `npm run test:e2e`) | Unit: 200 Tests, 199 bestanden, 0 fehlgeschlagen, 1 übersprungen. E2E (Playwright, echte Electron-App) auf dem Abschlussstand: 74 bestanden, 0 fehlgeschlagen, 1 übersprungen (visuelle Referenzen nur auf den CI-Runnern), Dauer 2,0 min |
+| `npm test` (= `npm run test:unit` + `npm run test:e2e`) | Unit: 207 Tests, 206 bestanden, 0 fehlgeschlagen, 1 übersprungen. E2E (Playwright, echte Electron-App) auf dem Abschlussstand: 77 bestanden, 0 fehlgeschlagen, 1 übersprungen (visuelle Referenzen nur auf den CI-Runnern), Dauer 2,3 min |
 | `node scripts/perf-v2.mjs 1000,5000,20000` | Messtabelle in `26-performance.md` |
 | `npm run help:screenshots`, `npm run handbook` | Screenshots aus der laufenden App und Handbuch neu erzeugt; PDF/HTML liegen unter `build.noindex/handbook` (nicht im Repository) |
 
@@ -40,4 +40,28 @@ Der übersprungene E2E-Test ist der Vergleich der visuellen Referenzbilder (`PT_
 | – | – | – | noch nicht ausgeführt |
 
 ## Plattformen
+Workflow „Test packages“, Lauf 47830433744, Commit 029eab5, `target=all`, `arch=both`, Tests an, ohne Veröffentlichung:
+
+| Job | Ergebnis |
+|---|---|
+| macOS Intel (x64), macOS Apple Silicon (arm64) | bestanden (Tests und Paketbau) |
+| Windows x64 und ARM64 (je EXE, MSI, MSIX) | `npm test` fehlgeschlagen, keine Pakete; Unit-Tests 206 bestanden, E2E 75 bis 76 von 77 |
+
+Fehlschläge unter Windows:
+- „Prozessverlauf bleibt sichtbar“ (alle sechs Jobs): Testfehler bei niedrigem Fenster, lokal nachgestellt, auch auf dem Stand davor (2f24392). Test korrigiert.
+- „Eingabelayout … Tabellenspalten“ (ein Job): Der Test klickte, bevor die Tabelle neu gezeichnet war (aus dem Code geschlossen, nicht nachgestellt). Test korrigiert.
+- „Mastervorlage exportieren und importieren“ (drei Jobs): hängt bis zur Zeitgrenze, sonst rund 2 s. **Ursache offen**; lokal in 40 Läufen nicht nachstellbar. Der Workflow sichert jetzt die Traces.
 Nur Windows. macOS, Windows-Installer und Store: nicht geprüft in dieser Arbeit.
+
+## Zeitüberschreitungen am 07.12.2026
+- Ein Lauf dauerte 10,8 statt rund 2 Minuten; „Struktur“ und „Termine“ überschritten die Zeitgrenze (ein Test „lief“ 7,7 Minuten).
+- Ursache laut Windows-Systemprotokoll: Der Rechner war während des Laufs im Modern Standby (Ereignisse 506/507, 12:30:00 bis 12:41:18, mit kurzem Aufwachen um 12:33:37). Beide Tests liefen danach je zehnmal in 2,7 bis 3,9 s durch.
+- Nicht erklärt: Der unmittelbar folgende Lauf dauerte 5,7 Minuten (grün, kein Standby protokolliert). Ein früherer einzelner Fehlschlag desselben Tages und ein Timeout im Test „Mastervorlage“ wurden nicht untersucht, weil keine Protokolle vorliegen.
+- Für lange Testläufe: Standby verhindern.
+
+## Echtes Microsoft Excel (Windows)
+- Master-Datei (22 Blätter, zwei Delegationen, eine mit 3 000 Objekten) in Excel geöffnet, gespeichert, geschlossen und über die Oberfläche neu importiert: Objektwerte, Ausgabestand, Vergleichsstand und Historie identisch.
+- Delegationsdatei: Auswahlprüfung für Vorgänger, „größer 0“, „gleich“ und „ausgefüllt“ verhält sich wie in der App.
+- Nicht geprüft: Darstellung und Bedienung von Hand, Excel für Mac, Excel im Web, Bearbeiten der Master-Datei in Excel mit anschließendem Merge.
+
+## Plattformen
