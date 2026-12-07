@@ -77,3 +77,8 @@ Nur Windows. macOS, Windows-Installer und Store: nicht geprüft in dieser Arbeit
 - `npm test`: Unit 244 (243 bestanden, 1 übersprungen), E2E 78 bestanden, 1 übersprungen (visuelle Referenzen nur auf CI).
 - Echtes Excel: Master mit allen Modulen (41 Blätter, 35 Tabellen) geöffnet, gespeichert und über die Oberfläche identisch zurückgelesen; Datumsregeln mit unmöglichen Daten, Schaltjahr und Leerzeichen.
 - Nicht vorhanden: Migrationstests mit echten Dateien früherer Versionen.
+
+## Nach dem zweiten Review (07.12.2026)
+- Lokal unter Windows: Unit 256 bestanden, 1 übersprungen; E2E 78 bestanden, 1 übersprungen.
+- Echtes Excel: Master mit allen Modulen (43 Blätter, 37 Tabellen) gespeichert und ohne Abweichung zurückgelesen.
+- CI-Testpakete, Lauf 47858700391 auf 944415a, ohne Veröffentlichung: alle acht Ziele erfolgreich. `win-msix-x64` erst in der Wiederholung; im ersten Versuch lief ein Oberflächentest (`help.spec.cjs:96`) in die 5-Sekunden-Zeitgrenze.
