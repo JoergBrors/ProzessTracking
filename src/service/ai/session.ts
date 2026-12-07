@@ -2,7 +2,7 @@
 import type { AppService } from '../app-service.js';
 import { ask } from './assistant.js';
 import { randomUUID } from 'node:crypto';
-import { createMcpServer, type Plan } from './mcp.js';
+import { createMcpServer, type Proposal } from './mcp.js';
 import { listModels, testModel, type Fetch, type Message, type Profile, type Secret } from './providers.js';
 
 type Connection = { profile: Profile; secret: Secret; model: string };
@@ -18,7 +18,11 @@ const fake: Fetch = async (url, init) => {
   const asked = String(body.input.filter((m: any) => m.role === 'user').at(-1)?.content ?? '');
   // "ändere <Objekt>|<Feld>|<Wert>" proposes a change
   const change = /^ändere (.+)\|(.+)\|(.*)$/.exec(asked);
-  const output = !results.length ? call('project_list', {})
+  // "entwirf <Name>" proposes a project
+  const wanted = /^entwirf (.+)$/.exec(asked);
+  const draft = { name: wanted?.[1], goal: 'Testziel', tasks: [{ key: 'a', title: 'Aufmaß nehmen', phase: 'Planung', days: 1 }, { key: 'b', title: 'Material bestellen', phase: 'Beschaffung', dependsOn: ['a'] }] };
+  const output = wanted ? (results.length ? say('Der Entwurf liegt vor.') : call('project_draft', draft))
+    : !results.length ? call('project_list', {})
     : change && results.length === 1 ? call('change_propose', { project: JSON.parse(results[0])[0].uuid, changes: [{ object: change[1], field: change[2], value: change[3] }] })
       : say(change ? 'Der Vorschlag liegt vor.' : '**Projekte:** ' + JSON.parse(results[0]).map((p: any) => p.name).join(', '));
   return reply({ output, usage: { total_tokens: 1 } });
@@ -26,7 +30,7 @@ const fake: Fetch = async (url, init) => {
 
 export function createAssistant(service: AppService, version: string, simulated: boolean) {
   const fetcher: Fetch = simulated ? fake : (url, init) => fetch(url, init);
-  let plan: (Plan & { id: string }) | null = null;
+  let plan: (Proposal & { id: string }) | null = null;
   const mcp = createMcpServer(service, version, (p) => { plan = { ...p, id: randomUUID() }; });
   let running: AbortController | null = null;
   return {
@@ -37,11 +41,12 @@ export function createAssistant(service: AppService, version: string, simulated:
       if (!c.model) throw Error('Bitte zuerst ein Modell eintragen.');
       if (!question.trim() || question.length > 4000 || !Array.isArray(history) || JSON.stringify(history).length > 500_000) throw Error('Die Frage ist leer oder der Verlauf zu lang. Bitte neu beginnen.');
       running = new AbortController();
-      plan = null;
+      // a draft stays until it is replaced, confirmed or discarded; a value preview belongs to its question
+      if (plan?.kind !== 'draft') plan = null;
       const timer = setTimeout(() => running?.abort(), 180_000);
       try {
         const turn = await ask({ fetcher, ...c, mcp, signal: running.signal }, history, question.trim());
-        return { ...turn, plan: plan as (Plan & { id: string }) | null };
+        return { ...turn, plan: plan as (Proposal & { id: string }) | null };
       } finally {
         clearTimeout(timer);
         running = null;
@@ -51,9 +56,11 @@ export function createAssistant(service: AppService, version: string, simulated:
     /** The user confirms the proposal that was shown. The plan is taken from here, not from the window, and can be used once. */
     async apply(id: unknown) {
       if (!plan || plan.id !== id) throw Error('Dieser Vorschlag ist nicht mehr gültig.');
-      const { project, revision, changes } = plan;
+      const confirmed = plan;
       plan = null;
-      return service.applyChanges(project, revision, changes);
+      if (confirmed.kind === 'draft') return { created: service.createDraft(confirmed.draft) };
+      await service.applyChanges(confirmed.project, confirmed.revision, confirmed.changes);
+      return {};
     },
     discard() { plan = null; },
   };

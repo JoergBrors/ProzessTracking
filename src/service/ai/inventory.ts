@@ -38,6 +38,8 @@ export const INVENTORY: Record<string, Availability> = {
   backupFile: excluded('Liefert einen Pfad des Rechners.'),
   // writes, only through a change plan with approval
   planChanges: tool('change_propose'),
+  planDraft: tool('project_draft'),
+  createDraft: excluded('Legt ein Projekt an; das tut nur der Benutzer.'),
   applyChanges: excluded('Übernimmt eine Vorschau; das tut nur der Benutzer.'),
   createDemo: planned('write'),
   createExample: planned('write'),

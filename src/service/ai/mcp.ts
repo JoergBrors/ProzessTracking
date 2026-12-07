@@ -12,10 +12,12 @@ export const PROTOCOL_VERSION = '2025-06-18';
 const PAGE = 50, PAGE_MAX = 200;
 
 type Args = Record<string, unknown>;
-type Property = { type: 'string' | 'integer' | 'array'; description: string; items?: object };
+type Property = { type: 'string' | 'integer' | 'array'; description: string; items?: object; /** checked by the domain code */ free?: true };
 type Schema = { type: 'object'; properties: Record<string, Property>; required: string[]; additionalProperties: false };
 export interface Plan { project: string; name: string; revision: number; changes: { object: string; field: string; value: string }[]; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
-interface Tool { name: string; description: string; inputSchema: Schema; run(service: AppService, args: Args, propose: (plan: Plan) => void): unknown }
+/** A proposal waiting for the user: value changes or a new project. */
+export type Proposal = ({ kind: 'change' } & Plan) | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
+interface Tool { name: string; description: string; inputSchema: Schema; run(service: AppService, args: Args, propose: (plan: Proposal) => void): unknown }
 
 export class ToolError extends Error {
   constructor(public code: 'INVALID_ARGUMENT' | 'NOT_FOUND' | 'FAILED', message: string) { super(message); }
@@ -23,6 +25,10 @@ export class ToolError extends Error {
 
 const schema = (properties: Schema['properties'] = {}, required: string[] = []): Schema => ({ type: 'object', properties, required, additionalProperties: false });
 const CHANGE = { type: 'object', properties: { object: { type: 'string' }, field: { type: 'string' }, value: { type: 'string' } }, required: ['object', 'field', 'value'], additionalProperties: false };
+const strings = { type: 'array', items: { type: 'string' } };
+const object = (properties: object, required: string[]) => ({ type: 'object', properties, required, additionalProperties: false });
+const TASK = object({ key: { type: 'string' }, title: { type: 'string' }, phase: { type: 'string' }, days: { type: 'integer' }, dependsOn: strings }, ['key', 'title', 'phase']);
+const RISK = object({ risk: { type: 'string' }, probability: { type: 'string', enum: ['Niedrig', 'Mittel', 'Hoch'] }, impact: { type: 'string', enum: ['Niedrig', 'Mittel', 'Hoch'] }, measure: { type: 'string' } }, ['risk', 'probability', 'impact']);
 const PROJECT = { project: { type: 'string' as const, description: 'UUID des Projekts aus project_list' } };
 const PAGING = { offset: { type: 'integer' as const, description: 'Erster Treffer, ab 0' }, limit: { type: 'integer' as const, description: `Höchstens ${PAGE_MAX}, Standard ${PAGE}` } };
 
@@ -72,11 +78,14 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    name: 'object_search', description: 'Objekte eines Projekts, optional nach Text in einem beliebigen Feld.', inputSchema: schema({ ...PROJECT, query: { type: 'string', description: 'Suchtext' }, ...PAGING }, ['project']),
+    name: 'object_search', description: 'Objekte eines Projekts mit Status und nächstem Schritt, optional nach Text in einem beliebigen Feld.', inputSchema: schema({ ...PROJECT, query: { type: 'string', description: 'Suchtext' }, ...PAGING }, ['project']),
     run: (s, a) => {
       const { info, data } = project(s, a), q = String(a['query'] ?? '').toLocaleLowerCase('de-DE');
       const hits = data.rows.filter((r) => !q || r.some((v) => v.toLocaleLowerCase('de-DE').includes(q)));
-      return { revision: info.revision, ...page(hits, a), items: page(hits, a).items.map((r) => ({ id: r[data.id], label: r[data.label], ...status(data, r) })) };
+      return { revision: info.revision, ...page(hits, a), items: page(hits, a).items.map((r) => {
+        const next = nextStep(data, r, todayKey());
+        return { id: r[data.id], label: r[data.label], ...status(data, r), next: next && { field: next.name, state: next.state } };
+      }) };
     },
   },
   {
@@ -107,8 +116,23 @@ export const TOOLS: Tool[] = [
       const { info } = project(s, a);
       const changes = a['changes'] as Plan['changes'];
       const { name, revision, lines } = s.planChanges(info.uuid, changes);
-      propose({ project: info.uuid, name, revision, changes, lines });
+      propose({ kind: 'change', project: info.uuid, name, revision, changes, lines });
       return { applied: false, note: lines.every((l) => l.ok) ? 'Vorschau liegt dem Benutzer zur Bestätigung vor. Noch ist nichts geändert.' : 'Nicht übernehmbar. Korrigiere die abgelehnten Zeilen und schlage erneut vor.', lines };
+    },
+  },
+  {
+    name: 'project_draft', description: 'Entwurf für ein neues Projekt: Arbeitspakete mit Phase, geschätzter Dauer in Arbeitstagen (0 = Meilenstein, weglassen wenn unbekannt) und Vorgängern, dazu Risiken, offene Fragen und Annahmen. Legt nichts an: Der Benutzer sieht die Vorschau und bestätigt sie selbst. Für Änderungen den ganzen Entwurf erneut senden.',
+    inputSchema: schema({
+      name: { type: 'string', description: 'Projektname' }, goal: { type: 'string', description: 'Ziel des Projekts' },
+      tasks: { type: 'array', description: '1 bis 200 Arbeitspakete', items: TASK, free: true }, risks: { type: 'array', description: 'Risiken', items: RISK, free: true },
+      questions: { type: 'array', description: 'Offene Fragen', items: { type: 'string' }, free: true }, assumptions: { type: 'array', description: 'Getroffene Annahmen', items: { type: 'string' }, free: true },
+    }, ['name', 'goal', 'tasks']),
+    run: (s, a, propose) => {
+      let built: ReturnType<AppService['planDraft']>;
+      try { built = s.planDraft(a); } catch (e) { throw new ToolError('INVALID_ARGUMENT', (e as Error).message); }
+      const { data, ...preview } = built;
+      propose({ kind: 'draft', draft: a, preview });
+      return { created: false, note: 'Vorschau liegt dem Benutzer zur Bestätigung vor. Noch ist nichts angelegt.', workPackages: data.rows.length, dependencies: data.rel!.links.length, phases: data.rel!.blocks.length, questions: preview.questions };
     },
   },
   { name: 'portfolio_overview', description: 'Eine Zeile je aktivem Projekt.', inputSchema: schema(), run: (s) => s.portfolio() },
@@ -122,14 +146,14 @@ function checkArgs(tool: Tool, args: Args) {
     const p = Object.hasOwn(properties, name) ? properties[name] : undefined;
     if (!p) throw new ToolError('INVALID_ARGUMENT', `Unbekannte Angabe: ${name}`);
     const change = (x: any) => !!x && typeof x === 'object' && Object.keys(x).sort().join() === 'field,object,value' && Object.values(x).every((v) => typeof v === 'string' && v.length <= 2000);
-    const valid = p.type === 'string' ? typeof value === 'string' && value.length <= 200 : p.type === 'integer' ? Number.isInteger(value) : Array.isArray(value) && value.length >= 1 && value.length <= 50 && value.every(change);
+    const valid = p.free ? Array.isArray(value) : p.type === 'string' ? typeof value === 'string' && value.length <= (name === 'goal' ? 1000 : 200) : p.type === 'integer' ? Number.isInteger(value) : Array.isArray(value) && value.length >= 1 && value.length <= 50 && value.every(change);
     if (!valid) throw new ToolError('INVALID_ARGUMENT', `Ungültige Angabe: ${name}`);
   }
 }
 
 export interface Request { jsonrpc: '2.0'; id?: number | string; method: string; params?: { name?: string; arguments?: Args } }
 
-export function createMcpServer(service: AppService, version: string, propose: (plan: Plan) => void = () => {}) {
+export function createMcpServer(service: AppService, version: string, propose: (plan: Proposal) => void = () => {}) {
   return function handle(request: Request): object | null {
     if (request.id === undefined) return null; // a notification gets no answer
     const reply = (result: object) => ({ jsonrpc: '2.0', id: request.id, result });

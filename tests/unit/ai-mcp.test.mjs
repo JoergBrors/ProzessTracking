@@ -35,7 +35,7 @@ test('MCP server: handshake, tools, structured errors, no writes', (t) => {
   const found = call('object_search', { project: uuid, limit: 2 });
   assert.equal(found.body.items.length, 2);
   assert.ok(found.body.total >= 2);
-  const readers = TOOLS.filter((x) => x.name !== 'change_propose');
+  const readers = TOOLS.filter((x) => !['change_propose', 'project_draft'].includes(x.name));
   for (const tool of readers) {
     const args = { ...(tool.inputSchema.required.includes('project') ? { project: uuid } : {}), ...(tool.inputSchema.required.includes('object') ? { object: found.body.items[0].id } : {}) };
     assert.equal(call(tool.name, args).error, false, tool.name);
@@ -73,4 +73,22 @@ test('change plan: preview writes nothing; applying is all or nothing and bound 
   assert.equal(service.open(uuid).data.rows[0][col], 'neu');
   assert.equal(service.history(uuid).at(-1).event, 'Assistent bestätigt');
   await assert.rejects(service.applyChanges(uuid, info.revision, plans[0].changes), /inzwischen geändert/);
+});
+
+test('project draft: preview creates nothing, bad drafts are refused, a confirmed one becomes a project', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-draft-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const draft = { name: 'Gartenhausboden', goal: 'Boden mit Kunststoffdielen', tasks: [
+    { key: 'mass', title: 'Aufmaß', phase: 'Planung', days: 1 }, { key: 'uk', title: 'Unterkonstruktion', phase: 'Bau', dependsOn: ['mass'] }],
+    risks: [{ risk: 'Frost', probability: 'Mittel', impact: 'Hoch' }] };
+  const built = service.planDraft(draft);
+  assert.equal(service.overview().projects.length, 0);
+  assert.deepEqual(built.data.rel.links, [{ from: 'AP-001', to: 'AP-002', type: 'EA', lag: 0 }]);
+  assert.ok(built.questions.some((q) => q.includes('Dauer fehlt')));
+  assert.throws(() => service.planDraft({ ...draft, tasks: [{ key: 'a', title: 'A', phase: 'P', dependsOn: ['a'] }] }), /Kreis/);
+  assert.throws(() => service.planDraft({ ...draft, tasks: [{ key: 'a', title: 'A', phase: 'P', dependsOn: ['x'] }] }), /gibt es nicht/);
+  const { data } = service.open(service.createDraft(draft));
+  assert.equal(data.rows.length, 2);
+  assert.equal(data.rel.risks[0].owner, 'offen');
 });

@@ -12,3 +12,6 @@ Status: angenommen für Etappe 1 und den lesenden Teil von Etappe 2 (Epic #19).
 
 ## Nachtrag: Schreiben mit Freigabe (Etappe 3, erster Teil)
 Das Werkzeug `change_propose` prüft bis zu 50 Wertänderungen mit derselben Prüfung wie die Eingabe von Hand und schreibt nichts. Übernehmen kann nur der Benutzer; dafür gibt es kein Werkzeug. Übernommen wird der im Dienst gemerkte Plan, einmalig, revisionsgebunden, nach Sicherung, in einer Transaktion und mit Verlaufseintrag. Neue Objekte, Felder und Regeln sind noch nicht vorschlagbar.
+
+## Nachtrag: Project Builder (erster Teil)
+`project_draft` nimmt einen typisierten Entwurf an. `src/domain/v2/draft.ts` baut daraus deterministisch ein Projekt (Arbeitspakete, Phasen als Themenblöcke, Ende-Anfang-Vorgänger, Risiken ohne benannten Verantwortlichen, Planung ab dem Erstellungstag) und prüft es; der Dienst prüft zusätzlich den Weg über die Blätter der Master-Excel (nicht die XLSX-Datei). Angelegt wird nur durch den Benutzer. Kosten, Ressourcen, Termin-Meilensteine, eigene Felder und Dateipakete sind noch nicht enthalten.

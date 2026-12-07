@@ -31,6 +31,7 @@ import { moveProblem } from '../domain/v2/agile.js';
 import { validateRelations } from '../domain/v2/relations.js';
 import { doubtfulValue, history, olderReturn, acceptsReturn, overview, selectObjects, type Selection } from '../domain/v2/delegations.js';
 import { checkMaster, FORMAT_VERSION, type Sheets } from '../domain/v2/contract.js';
+import { buildDraft } from '../domain/v2/draft.js';
 import { masterSheets, projectFromMaster, workColumnTypes } from '../domain/v2/master.js';
 import { excelRows, workbook, xlsx } from './xlsx.js';
 import { Repository } from './repository.js';
@@ -165,6 +166,18 @@ export class AppService {
   }
 
   private created(uuid: string) { this.changed(uuid); return uuid; }
+
+  /** Preview of a project draft: builds and checks it, writes nothing. */
+  planDraft(draft: unknown) {
+    const built = buildDraft(draft, todayKey());
+    // the draft must survive the way through the master workbook sheets (the XLSX file itself is not written here)
+    const again = projectFromMaster(masterSheets(built.data, { id: 'draft', name: built.name, revision: 1 })).data;
+    const core = (d: ProjectData) => JSON.stringify([d.headers, d.rows, d.rel?.blockOf, d.rel?.links, d.rel?.risks]);
+    if (core(again) !== core(built.data)) throw Error('Entwurf: Er übersteht den Weg über die Master-Excel nicht unverändert.');
+    return built;
+  }
+  /** Creates the project of a confirmed draft. */
+  createDraft(draft: unknown) { const built = this.planDraft(draft); return this.created(this.repo.create(built.name, built.data).uuid); }
 
   createDemo(name: unknown) { return this.created(this.repo.create(text(name), demoData()).uuid); }
 

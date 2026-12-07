@@ -53,5 +53,14 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await button(page, 'Änderungen übernehmen').click();
   await expect(page.locator('#status')).toContainText('Änderungen übernommen');
   expect(await value()).toBe('Neuer Wert');
+  await button(page, 'Neues Gespräch').click();
+  await page.getByLabel('Ihre Frage').fill('entwirf Gartenhausboden');
+  await button(page, 'Fragen').click();
+  await expect(page.getByRole('region', { name: 'Projektentwurf' })).toContainText('Material bestellen');
+  const count = () => page.evaluate(async () => (await window.pt.overview()).projects.length);
+  const had = await count();
+  await button(page, 'Projekt anlegen').click();
+  await expect(page.locator('#status')).toContainText('Projekt angelegt');
+  expect(await count()).toBe(had + 1);
   await app.close();
 });
