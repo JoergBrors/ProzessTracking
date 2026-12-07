@@ -124,3 +124,21 @@ test('extension: adds work packages and resources, writes only when applied, bou
   assert.ok(more.lines.some((l) => l.kind === 'Vorgänger' && l.text === 'zusätzlich nach AP-003'));
   assert.throws(() => service.planExtension(uuid, { links: [{ object: 'AP-001', dependsOn: ['AP-002'] }] }), /Kreis/);
 });
+
+test('milestones and costs need date and amount; the analysis reports the computed values', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-an-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const draft = { name: 'N', goal: 'Z', tasks: [{ key: 'a', title: 'A', phase: 'P', days: 2, resources: ['Jörg'] }],
+    milestones: [{ name: 'Fertig', due: '2027-03-01', tasks: ['a'] }], costs: [{ name: 'Dielen', planned: 500, kind: 'Material', task: 'a' }] };
+  assert.throws(() => service.planDraft({ ...draft, milestones: [{ name: 'X', due: 'bald', tasks: ['a'] }] }), /Datum/);
+  assert.throws(() => service.planDraft({ ...draft, costs: [{ name: 'X' }] }), /Betrag/);
+  const uuid = service.createDraft(draft);
+  const server = createMcpServer(service, '0');
+  const call = (name) => JSON.parse(server({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { project: uuid } } }).result.content[0].text);
+  const a = call('project_analysis');
+  assert.equal(a.costs.planned, 500);
+  assert.equal(a.milestones[0].name, 'Fertig');
+  assert.deepEqual(a.schedule.critical, ['AP-001']);
+  assert.equal(call('object_search').items[0].days, '2');
+});

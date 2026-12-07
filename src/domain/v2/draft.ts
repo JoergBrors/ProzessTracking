@@ -2,12 +2,12 @@
 // What the draft does not say stays empty or is listed as an assumption. Pure domain code.
 import type { ProjectData } from '../model.js';
 import { validate } from '../validate.js';
-import { assignResources } from './extend.js';
+import { addPlanning, assignResources, type ExtensionLine } from './extend.js';
 import { defaultPlan, emptyRelations, hasCycle, LEVELS, REL_LIMITS, type Relations } from './relations.js';
 
 export interface DraftTask { key: string; title: string; phase: string; /** working days; 0 = milestone; missing = unknown */ days?: number; dependsOn?: string[]; resources?: string[] }
 export interface DraftRisk { risk: string; probability: string; impact: string; measure?: string }
-export interface Draft { name: string; goal: string; tasks: DraftTask[]; risks?: DraftRisk[]; questions?: string[]; assumptions?: string[] }
+export interface Draft { name: string; goal: string; tasks: DraftTask[]; risks?: DraftRisk[]; questions?: string[]; assumptions?: string[]; milestones?: unknown[]; costs?: unknown[] }
 export const DRAFT_LIMITS = { tasks: 200, risks: 50, notes: 30, days: 365 };
 
 const fail = (m: string): never => { throw new Error('Entwurf: ' + m); };
@@ -30,11 +30,13 @@ export interface BuiltDraft {
   name: string; goal: string; data: ProjectData;
   tasks: { id: string; title: string; phase: string; days: string; after: string[]; resources: string[] }[];
   risks: { risk: string; probability: string; impact: string; measure: string }[];
+  /** milestones and cost lines in words */
+  planning: ExtensionLine[];
   questions: string[]; assumptions: string[];
 }
 
 export function buildDraft(input: unknown, today: string): BuiltDraft {
-  only(input, ['name', 'goal', 'tasks', 'risks', 'questions', 'assumptions'], 'Projekt');
+  only(input, ['name', 'goal', 'tasks', 'risks', 'questions', 'assumptions', 'milestones', 'costs'], 'Projekt');
   const d = input as Draft;
   const name = text(d.name, 'Name', 120), goal = text(d.goal, 'Ziel', 1000);
   const tasks = list(d.tasks, 'Arbeitspakete', DRAFT_LIMITS.tasks, 1) as DraftTask[];
@@ -75,11 +77,13 @@ export function buildDraft(input: unknown, today: string): BuiltDraft {
   const unknown = shown.filter((t) => !t.days).length;
   if (unknown) questions.push(`Dauer fehlt bei ${unknown} Arbeitspaketen; die Planung rechnet dort mit 1 Arbeitstag.`);
   assumptions.push(`Planbeginn ${today.split('-').reverse().join('.')} (Tag der Erstellung), Arbeitstage Montag bis Freitag ohne Feiertage.`);
+  const planning: ExtensionLine[] = [];
+  addPlanning(rel, d, (v) => ids.get(String(v).trim()) ?? fail(`Arbeitspaket ${String(v)} gibt es nicht`), today, planning);
   rel.plan = { ...defaultPlan(today), durationCol: 2 };
   const section = (title: string, items: string[]) => (items.length ? `\n\n${title}:\n` + items.map((x) => '- ' + x).join('\n') : '');
   const data = validate({
     version: 1, headers: ['Objekt-ID', 'Arbeitspaket', 'Dauer (AT)', 'Status'], id: 0, label: 1, steps: [{ col: 3, required: true, deps: [] }], rows, rel,
     help: { intro: (goal + section('Offene Fragen', questions) + section('Annahmen', assumptions)).slice(0, 8000), fields: [{ col: 2, text: 'Geschätzte Dauer in Arbeitstagen. 0 steht für einen Meilenstein.', values: '' }] },
   });
-  return { name, goal, data, tasks: shown, risks, questions, assumptions };
+  return { name, goal, data, tasks: shown, risks, planning, questions, assumptions };
 }

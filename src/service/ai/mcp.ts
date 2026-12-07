@@ -6,6 +6,10 @@ import type { ProjectData } from '../../domain/model.js';
 import { metrics, violations } from '../../domain/rules.js';
 import { todayKey } from '../../domain/values.js';
 import { definitionImpact } from '../../domain/v2/definitions.js';
+import { budgetOf, loads } from '../../domain/v2/management.js';
+import { planOf } from '../../domain/v2/planning.js';
+import { riskLevel } from '../../domain/v2/reporting.js';
+import { milestonesOf } from '../../domain/v2/tracking.js';
 import type { AppService } from '../app-service.js';
 
 export const PROTOCOL_VERSION = '2025-06-18';
@@ -30,6 +34,12 @@ const object = (properties: object, required: string[]) => ({ type: 'object', pr
 const TASK = object({ key: { type: 'string' }, title: { type: 'string' }, phase: { type: 'string' }, days: { type: 'integer' }, dependsOn: strings, resources: strings }, ['key', 'title', 'phase']);
 const ADDED = object({ key: { type: 'string' }, title: { type: 'string' }, phase: { type: 'string' }, days: { type: 'integer' }, dependsOn: strings, resources: strings }, ['key', 'title']);
 const LINK = object({ object: { type: 'string' }, dependsOn: strings }, ['object', 'dependsOn']);
+const MILESTONE = object({ name: { type: 'string' }, due: { type: 'string', description: 'JJJJ-MM-TT, nur ein vom Benutzer genannter Termin' }, tasks: strings }, ['name', 'due', 'tasks']);
+const COST = object({ name: { type: 'string' }, planned: { type: 'number' }, kind: { type: 'string', enum: ['Material', 'Extern', 'Sonstiges'] }, task: { type: 'string' } }, ['name', 'planned']);
+const PLANNING = {
+  milestones: { type: 'array' as const, description: 'Meilensteine mit vom Benutzer genanntem Termin', items: MILESTONE, free: true as const },
+  costs: { type: 'array' as const, description: 'Kostenpositionen, nur mit vom Benutzer genannten oder bestätigten Beträgen', items: COST, free: true as const },
+};
 const ASSIGN = object({ object: { type: 'string' }, resources: strings }, ['object', 'resources']);
 const RISK = object({ risk: { type: 'string' }, probability: { type: 'string', enum: ['Niedrig', 'Mittel', 'Hoch'] }, impact: { type: 'string', enum: ['Niedrig', 'Mittel', 'Hoch'] }, measure: { type: 'string' } }, ['risk', 'probability', 'impact']);
 const PROJECT = { project: { type: 'string' as const, description: 'UUID des Projekts aus project_list' } };
@@ -98,7 +108,9 @@ export const TOOLS: Tool[] = [
       const hits = data.rows.filter((r) => !q || r.some((v) => v.toLocaleLowerCase('de-DE').includes(q)));
       return { revision: info.revision, ...page(hits, a), items: page(hits, a).items.map((r) => {
         const next = nextStep(data, r, todayKey());
-        return { id: r[data.id], label: r[data.label], ...status(data, r), next: next && { field: next.name, state: next.state }, ...structure(data, r[data.id]!) };
+        return { id: r[data.id], label: r[data.label], ...status(data, r), next: next && { field: next.name, state: next.state }, ...structure(data, r[data.id]!),
+          // the duration is needed to repeat or move work; 0 marks a milestone
+          ...(data.rel?.plan?.durationCol != null ? { days: r[data.rel.plan.durationCol] } : {}) };
       }) };
     },
   },
@@ -140,6 +152,7 @@ export const TOOLS: Tool[] = [
       name: { type: 'string', description: 'Projektname' }, goal: { type: 'string', description: 'Ziel des Projekts' },
       tasks: { type: 'array', description: '1 bis 200 Arbeitspakete', items: TASK, free: true }, risks: { type: 'array', description: 'Risiken', items: RISK, free: true },
       questions: { type: 'array', description: 'Offene Fragen', items: { type: 'string' }, free: true }, assumptions: { type: 'array', description: 'Getroffene Annahmen', items: { type: 'string' }, free: true },
+      ...PLANNING,
     }, ['name', 'goal', 'tasks']),
     run: (s, a, propose) => {
       let built: ReturnType<AppService['planDraft']>;
@@ -151,7 +164,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'project_extend', description: 'Ergänzt ein bestehendes Projekt: neue Arbeitspakete (Vorgänger als Objekt-ID oder Kennung eines neuen Pakets) und Ressourcen mit Zuordnung zu Objekten. Entfernt und überschreibt nichts. Ändert noch nichts: Der Benutzer bestätigt die Vorschau.',
-    inputSchema: schema({ ...PROJECT, tasks: { type: 'array', description: 'Neue Arbeitspakete', items: ADDED, free: true }, assignments: { type: 'array', description: 'Ressourcen je bestehendem Objekt', items: ASSIGN, free: true }, links: { type: 'array', description: 'Zusätzliche Vorgänger für bestehende Objekte (auch Kennungen neuer Pakete)', items: LINK, free: true } }, ['project']),
+    inputSchema: schema({ ...PROJECT, tasks: { type: 'array', description: 'Neue Arbeitspakete', items: ADDED, free: true }, assignments: { type: 'array', description: 'Ressourcen je bestehendem Objekt', items: ASSIGN, free: true }, links: { type: 'array', description: 'Zusätzliche Vorgänger für bestehende Objekte (auch Kennungen neuer Pakete)', items: LINK, free: true }, ...PLANNING }, ['project']),
     run: (s, a, propose) => {
       const { info } = project(s, a), { project: _, ...input } = a;
       let plan: ReturnType<AppService['planExtension']>;
@@ -159,6 +172,20 @@ export const TOOLS: Tool[] = [
       const { name, revision, lines } = plan;
       propose({ kind: 'extend', project: info.uuid, name, revision, input, lines });
       return { applied: false, note: 'Vorschau liegt dem Benutzer zur Bestätigung vor. Noch ist nichts geändert.', lines };
+    },
+  },
+  {
+    name: 'project_analysis', description: 'Berechnete Auswertung eines Projekts: Termine und kritischer Pfad, Meilensteine, Kosten, Auslastung der Ressourcen und Risiken. Zahlen nicht selbst rechnen, sondern hier lesen.', inputSchema: schema(PROJECT, ['project']),
+    run: (s, a) => {
+      const { info, data } = project(s, a), plan = planOf(data), rel = data.rel;
+      return {
+        revision: info.revision,
+        schedule: plan && { projectEnd: plan.projectEnd, critical: plan.critical.slice(0, 100), problems: plan.problems.slice(0, 20), objects: plan.rows.slice(0, 100).map(({ id, start, end, float }) => ({ id, start, end, float })) },
+        milestones: milestonesOf(data).slice(0, 50).map((m) => ({ name: m.milestone.name, due: m.milestone.due, forecast: m.forecast, state: m.state, missing: m.missing.slice(0, 10) })),
+        costs: rel?.mgmt ? budgetOf(data) : null,
+        resources: loads(rel?.mgmt).map((l) => ({ name: l.resource.name, hours: l.hours, capacity: l.capacity, over: l.over, cost: l.cost, objects: l.objects.length })),
+        risks: (rel?.risks ?? []).slice(0, 100).map((r) => ({ ...r, level: riskLevel(r) })),
+      };
     },
   },
   { name: 'portfolio_overview', description: 'Eine Zeile je aktivem Projekt.', inputSchema: schema(), run: (s) => s.portfolio() },

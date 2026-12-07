@@ -18,3 +18,6 @@ Das Werkzeug `change_propose` pr체ft bis zu 50 Wert채nderungen mit derselben Pr�
 
 ## Nachtrag: Erg채nzen und Ressourcen
 `project_extend` f체gt Arbeitspakete, Vorg채nger, Ressourcen und Zuordnungen hinzu und entfernt oder 체berschreibt nichts. Vorschau, Revisionsbindung, Sicherung und Freigabe wie bei Wert채nderungen. Bei Objekt-IDs aus einem Nummernkreis werden keine Pakete angelegt.
+
+## Nachtrag: Meilensteine, Kosten, Auswertung
+Meilensteine nur mit Datum, Kostenpositionen nur mit Betrag; ob beides vom Benutzer stammt, kann der Code nicht pr체fen, die Vorschau zeigt es zur Best채tigung. `project_analysis` liefert die berechneten Werte des Regelkerns, begrenzt je Liste.

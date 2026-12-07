@@ -4,9 +4,12 @@ import type { ProjectData } from '../model.js';
 import { addObject } from '../schema-ops.js';
 import { validate } from '../validate.js';
 import { recomputeRow, withDefaults } from './definitions.js';
+import { COST_KINDS } from './management.js';
+import { validDate } from './schedule.js';
+import { emptyTracking } from './tracking.js';
 import { emptyRelations, hasCycle, REL_LIMITS, type Relations } from './relations.js';
 
-export interface ExtensionLine { kind: 'Arbeitspaket' | 'Vorgänger' | 'Ressource' | 'Zuordnung' | 'Hinweis'; object: string; text: string }
+export interface ExtensionLine { kind: 'Arbeitspaket' | 'Vorgänger' | 'Ressource' | 'Zuordnung' | 'Meilenstein' | 'Kosten' | 'Hinweis'; object: string; text: string }
 export const EXTEND_LIMITS = { tasks: 200, assignments: 500 };
 const fail = (m: string): never => { throw new Error('Erweiterung: ' + m); };
 const text = (v: unknown, name: string, max: number): string => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : fail(`${name} fehlt oder ist länger als ${max} Zeichen`));
@@ -37,6 +40,37 @@ export function assignResources(rel: Relations, object: string, names: unknown, 
   });
 }
 
+const german = (iso: string) => iso.split('-').reverse().join('.');
+/** Milestones need a stated date and cost lines a stated amount; neither is made up here. `resolve` turns a key or id into an object id. */
+export function addPlanning(rel: Relations, input: { milestones?: unknown; costs?: unknown }, resolve: (v: unknown) => string, today: string, lines: ExtensionLine[] = []) {
+  for (const m of array(input.milestones, 'Meilensteine', 100)) {
+    only(m, ['name', 'due', 'tasks'], 'Meilenstein');
+    const name = text(m.name, 'Meilenstein', 200), due = String(m.due ?? '');
+    if (!validDate(due)) fail(`Meilenstein ${name}: Datum als JJJJ-MM-TT; ohne genannten Termin ein Arbeitspaket mit Dauer 0 anlegen`);
+    const objects = array(m.tasks, 'Pakete des Meilensteins', 500).map(resolve);
+    if (!objects.length) fail(`Meilenstein ${name}: mindestens ein Arbeitspaket`);
+    const list = (rel.tracking ??= emptyTracking(today)).milestones;
+    if (list.some((k) => k.name === name)) fail(`Meilenstein ${name} gibt es schon`);
+    let n = list.length + 1;
+    while (list.some((k) => k.id === 'M' + n)) n++;
+    list.push({ id: 'M' + n, name, owner: '', due, baseline: due, objects, blocks: [], steps: [] });
+    lines.push({ kind: 'Meilenstein', object: '', text: `${name} bis ${german(due)} (${objects.join(', ')})` });
+  }
+  for (const c of array(input.costs, 'Kosten', 200)) {
+    only(c, ['name', 'planned', 'kind', 'task'], 'Kosten');
+    const name = text(c.name, 'Kostenposition', 200);
+    if (!(typeof c.planned === 'number' && c.planned >= 0 && c.planned <= 1e12)) fail(`${name}: Betrag fehlt oder ist ungültig`);
+    if (c.kind !== undefined && !COST_KINDS.includes(c.kind)) fail(`${name}: Art ist ${COST_KINDS.join(', ')}`);
+    const list = ((rel.mgmt ??= {}).budget ??= []);
+    if (list.some((k) => k.name === name)) fail(`Kostenposition ${name} gibt es schon`);
+    let n = list.length + 1;
+    while (list.some((k) => k.id === 'K' + n)) n++;
+    const object = c.task === undefined ? undefined : resolve(c.task);
+    list.push({ id: 'K' + n, name, planned: c.planned, actual: 0, ...(c.kind ? { kind: c.kind } : {}), ...(object ? { object } : {}) });
+    lines.push({ kind: 'Kosten', object: object ?? '', text: `${name}: ${c.planned.toLocaleString('de-DE')} geplant` });
+  }
+}
+
 /** Continues the numbering of the project's object ids (AP-026 → AP-027); without a common pattern N-001, N-002 … */
 function numbering(used: Set<string>): () => string {
   const parts = [...used].map((id) => /^(.*?)(\d+)$/.exec(id));
@@ -46,9 +80,9 @@ function numbering(used: Set<string>): () => string {
   return () => { let id: string; do id = prefix + String(++n).padStart(width, '0'); while (used.has(id)); used.add(id); return id; };
 }
 
-export function extendProject(source: ProjectData, input: unknown): { data: ProjectData; lines: ExtensionLine[] } {
-  only(input, ['tasks', 'assignments', 'links'], 'Angaben');
-  const x = input as { tasks?: unknown; assignments?: unknown; links?: unknown };
+export function extendProject(source: ProjectData, input: unknown, today: string): { data: ProjectData; lines: ExtensionLine[] } {
+  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs'], 'Angaben');
+  const x = input as { tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown };
   const tasks = array(x.tasks, 'Arbeitspakete', EXTEND_LIMITS.tasks), assignments = array(x.assignments, 'Zuordnungen', EXTEND_LIMITS.assignments);
   if (tasks.length && source.defs?.fields.some((f) => f.col === source.id && f.counter)) fail('Dieses Projekt vergibt Objekt-IDs aus einem Nummernkreis; neue Objekte bitte unter „Objekte“ anlegen.');
   let data = source;
@@ -106,8 +140,9 @@ export function extendProject(source: ProjectData, input: unknown): { data: Proj
     for (const from of added) { rel.links.push({ from, to, type: 'EA', lag: 0 }); linked = true; }
     if (added.length) lines.push({ kind: 'Vorgänger', object: to, text: 'zusätzlich nach ' + added.join(', ') });
   }
+  addPlanning(rel, x, resolve, today, lines);
   if (linked && hasCycle(rel.links)) fail('Die Vorgänger bilden einen Kreis');
   if (!lines.some((l) => l.kind !== 'Hinweis')) fail('Nichts Neues: Es gäbe keine Änderung.');
-  const used = rel.blocks.length || rel.links.length || rel.mgmt || source.rel;
+  const used = rel.blocks.length || rel.links.length || rel.mgmt || rel.tracking || source.rel;
   return { data: validate({ ...data, ...(used ? { rel } : {}) }), lines };
 }

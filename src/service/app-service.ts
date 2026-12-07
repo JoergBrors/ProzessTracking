@@ -173,7 +173,7 @@ export class AppService {
     const built = buildDraft(draft, todayKey());
     // the draft must survive the way through the master workbook sheets (the XLSX file itself is not written here)
     const again = projectFromMaster(masterSheets(built.data, { id: 'draft', name: built.name, revision: 1 })).data;
-    const core = (d: ProjectData) => JSON.stringify([d.headers, d.rows, d.rel?.blockOf, d.rel?.links, d.rel?.risks, d.rel?.mgmt?.resources?.map((r) => r.name), d.rel?.mgmt?.assignments?.map((a) => [a.object, a.resource])]);
+    const core = (d: ProjectData) => JSON.stringify([d.headers, d.rows, d.rel?.blockOf, d.rel?.links, d.rel?.risks, d.rel?.mgmt?.resources?.map((r) => r.name), d.rel?.mgmt?.assignments?.map((a) => [a.object, a.resource]), d.rel?.mgmt?.budget?.map((b) => [b.name, b.planned, b.object ?? '']), d.rel?.tracking?.milestones.map((m) => [m.name, m.due, m.objects])]);
     if (core(again) !== core(built.data)) throw Error('Entwurf: Er übersteht den Weg über die Master-Excel nicht unverändert.');
     return built;
   }
@@ -374,7 +374,7 @@ export class AppService {
   /** Preview of additions to a project (work packages, resources); writes nothing. */
   planExtension(uuid: unknown, input: unknown) {
     const id = text(uuid, 36), info = this.repo.info(id);
-    const { data, lines } = extendProject(this.repo.data(id), input);
+    const { data, lines } = extendProject(this.repo.data(id), input, todayKey());
     return { project: id, name: info.name, revision: info.revision, lines, data };
   }
 

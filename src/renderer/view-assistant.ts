@@ -10,7 +10,7 @@ let busy = false;
 type Plan = { id: string } & (
   | { kind: 'change'; project: string; name: string; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
   | { kind: 'extend'; project: string; name: string; lines: { kind: string; object: string; text: string }[] }
-  | { kind: 'draft'; preview: { name: string; goal: string; tasks: { id: string; title: string; phase: string; days: string; after: string[]; resources: string[] }[]; risks: { risk: string; probability: string; impact: string; measure: string }[]; questions: string[]; assumptions: string[] } });
+  | { kind: 'draft'; preview: { name: string; goal: string; tasks: { id: string; title: string; phase: string; days: string; after: string[]; resources: string[] }[]; risks: { risk: string; probability: string; impact: string; measure: string }[]; questions: string[]; assumptions: string[]; planning: { kind: string; object: string; text: string }[] } });
 let plan: Plan | null = null;
 /** The project taken over in this conversation; follow-up questions are about it. */
 let about: { uuid: string; name: string } | null = null;
@@ -100,6 +100,7 @@ export async function assistantView(root: HTMLElement) {
       return proposal.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Projektentwurf: ' + d.name), h('p', {}, d.goal),
         table(['ID', 'Phase', 'Arbeitspaket', 'Tage', 'Nach', 'Ressourcen'], d.tasks.map((t) => [t.id, t.phase, t.title, t.days || 'offen', t.after.join(', ') || '–', t.resources.join(', ') || '–']), 'Projektentwurf'),
         ...(d.risks.length ? [h('h4', {}, 'Risiken'), table(['Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme'], d.risks.map((r) => [r.risk, r.probability, r.impact, r.measure || '–']), 'Risiken des Entwurfs')] : []),
+        ...(d.planning.length ? [h('h4', {}, 'Meilensteine und Kosten'), table(['Art', 'Objekt', 'Angabe'], d.planning.map((l) => [l.kind, l.object || '–', l.text]), 'Meilensteine und Kosten')] : []),
         ...notes('Offene Fragen', d.questions), ...notes('Annahmen', d.assumptions),
         h('p', { className: 'muted' }, 'Noch ist nichts angelegt. Zum Ändern schreiben Sie, was anders sein soll.'),
         h('div', { className: 'toolbar' },
