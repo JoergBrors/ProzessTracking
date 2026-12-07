@@ -28,11 +28,23 @@ test('Testpakete: nur manueller Start mit Auswahl, nie automatisch', () => {
   assert.match(code, /run_tests:\n(?: {8}.*\n)*? {8}type: boolean/);
 });
 
-test('Testpakete: keine Store-Auslieferung, kein Release, keine Geheimnisse, nur Leserechte', () => {
+test('Testpakete: keine Store-Auslieferung, keine Geheimnisse, Bauen nur mit Leserechten', () => {
   assert.match(code, /^permissions:\n {2}contents: read\n/m);
-  assert.ok(!/^\s+(environment|permissions):/m.test(code.replace(/^permissions:\n {2}contents: read\n/m, '')), 'keine Umgebung (sie enthält die Store-Zugangsdaten), keine erweiterten Rechte');
+  const build = code.slice(0, code.indexOf('\n  prerelease:'));
+  assert.ok(!/^\s+(environment|permissions):/m.test(build.replace(/^permissions:\n {2}contents: read\n/m, '')), 'keine erweiterten Rechte beim Bauen');
+  assert.ok(!/^\s+environment:/m.test(code), 'keine Umgebung (sie enthält die Store-Zugangsdaten)');
   assert.ok(!/secrets\./.test(code), 'keine Secrets');
   assert.ok(!/microsoft-store|store-submit|store-deploy|scripts\/store|STORE_PUBLISH|vars\.STORE/i.test(code), 'keine Store-Verweise');
-  assert.ok(!/gh release|action-gh-release|--publish always|--publish onTag/.test(code), 'kein Release');
+  assert.ok(!/gh release|action-gh-release/.test(build), 'kein Release beim Bauen');
+  assert.ok(!/--publish always|--publish onTag/.test(code));
   assert.ok(/--publish never/.test(code));
+});
+
+test('Testpakete: Pre-Release nur auf Auswahl, nie als reguläres Release oder v-Tag', () => {
+  const job = code.slice(code.indexOf('\n  prerelease:'));
+  assert.match(code, /publish:\n(?: {8}.*\n)*? {8}default: false/);
+  assert.match(job, /needs: package/);
+  assert.match(job, /if: inputs\.publish\n/);
+  assert.match(job, /TAG: testbuild-run/);
+  assert.match(job, /gh release create "\$TAG" .*--prerelease --latest=false/);
 });

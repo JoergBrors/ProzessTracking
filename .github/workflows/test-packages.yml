@@ -1,6 +1,7 @@
 # Test packages on demand: the person who starts the run chooses the target (Windows EXE/MSI/MSIX, macOS DMG), the architecture and whether tests run first.
 # - Manual start only (workflow_dispatch): no run on push, pull request or tag. Nothing starts by itself.
-# - NO store deployment, NO release, NO signing, NO secrets: the job has read access to the repository and nothing else.
+# - NO store deployment, NO signing, NO secrets. Building has read access to the repository and nothing else.
+# - Only if "publish" is ticked, a last job creates a public GitHub PRE-release (tag testbuild-run<N>, never v*, never "latest").
 #   It does not use the environment microsoft-store-production, the store workflows or any Store variable; STORE_PUBLISH_ENABLED has no effect here.
 # - Packages are unsigned test builds (macOS: ad hoc signed so that the bundle starts) and are kept as workflow artifacts for 14 days.
 name: Test packages (manual, no Store)
@@ -27,6 +28,10 @@ on:
         options: [x64, arm64, both]
       run_tests:
         description: Run npm test before packaging (slower)
+        type: boolean
+        default: false
+      publish:
+        description: Publish the packages as a public pre-release
         type: boolean
         default: false
 permissions:
@@ -125,6 +130,39 @@ jobs:
         run: |
           {
             echo "### Test package ${{ matrix.platform }} ${{ matrix.kind }} ${{ matrix.arch }}"
-            echo "Commit ${{ github.sha }}. Unsigned test build, kept for 14 days. **Not uploaded to any Store, no release created.**"
+            echo "Commit ${{ github.sha }}. Unsigned test build, kept for 14 days. **Not uploaded to any Store.**"
             echo '```'; cat out/SHA256SUMS.txt; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  prerelease:
+    needs: package          # only if every selected package was built
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # create the pre-release and its tag
+      actions: read         # fetch the packages of this run
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: testbuild-run${{ github.run_number }}
+    steps:
+      - name: Collect packages and checksums
+        shell: bash
+        run: |
+          gh run download "$GITHUB_RUN_ID" -D dl
+          mkdir out
+          find dl -type f ! -name SHA256SUMS.txt -exec cp {} out/ \;
+          (cd out && sha256sum * > ../SHA256SUMS.txt) && mv SHA256SUMS.txt out/
+      - name: Pre-release
+        shell: bash
+        run: |
+          {
+            echo "**Test build, not an official release.** Unsigned packages (macOS: ad hoc signed, not notarized), not uploaded to any Store."
+            echo
+            echo "Run #$GITHUB_RUN_NUMBER, commit $GITHUB_SHA, branch $GITHUB_REF_NAME. Do not use real customer data."
+          } > notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" out/* --target "$GITHUB_SHA" --prerelease --latest=false --title "Test build (run #$GITHUB_RUN_NUMBER, unsigned)" --notes-file notes.md
+          fi
