@@ -464,7 +464,7 @@ export const TIPS = {
   counters: ['Nummernkreis', 'Vergibt Objekt-IDs nach einem Schema, zum Beispiel AP-2027-0001. Eine vergebene Nummer wird nie wieder verwendet.', 'fields'],
   deadline: ['Terminregel', 'Die Voraussetzung gilt erst ab einigen Tagen vor einem Datum (Kalendertage, oder Arbeitstage mit „Terminregeln zählen Arbeitstage statt Kalendertage“ unter „Termine“). Beispiel: zwei Tage vor der Montage muss ein Team zugeordnet sein.', 'deadlines'],
   compare: ['Vergleichsdatum', 'Nur für die Prüfung „Datum spätestens am Vergleichsdatum“.', 'deadlines'],
-  blocked: ['Blockiert', 'Eine Voraussetzung fehlt oder Daten widersprechen einer Regel.', 'objects'],
+  blocked: ['Blockiert', 'Eine Voraussetzung fehlt, ein Vorgänger-Objekt ist noch nicht abgeschlossen oder Daten widersprechen einer Regel. Wegen eines Vorgängers wird kein Feld gesperrt.', 'objects'],
   overdue: ['Überfällig', 'Eine Terminregel ist nicht erfüllt und ihr Datum liegt in der Vergangenheit.', 'dashboard'],
   position: ['Excel-Spaltenposition', 'In diese Spalte schreibt der Export den Wert, unabhängig vom Eingabelayout.', 'layout'],
   layout: ['Eingabelayout', 'Ändert nur die Maske, nicht Excel-Spalten, Werte oder Regeln.', 'layout'],

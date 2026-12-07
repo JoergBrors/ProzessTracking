@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { metrics, waitingFor } from '../../dist/domain/rules.js';
 import { buildDraft } from '../../dist/domain/v2/draft.js';
 import { AppService } from '../../dist/service/app-service.js';
 import { INVENTORY } from '../../dist/service/ai/inventory.js';
@@ -141,4 +142,17 @@ test('milestones and costs need date and amount; the analysis reports the comput
   assert.equal(a.milestones[0].name, 'Fertig');
   assert.deepEqual(a.schedule.critical, ['AP-001']);
   assert.equal(call('object_search').items[0].days, '2');
+});
+
+test('an object with an unfinished predecessor counts as blocked and is not locked', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-wait-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const uuid = service.createDraft({ name: 'N', goal: 'Z', tasks: [{ key: 'a', title: 'A', phase: 'P' }, { key: 'b', title: 'B', phase: 'P', dependsOn: ['a'] }] });
+  assert.equal(service.overview().projects[0].blockedSteps, 1);
+  const { data, info } = service.open(uuid);
+  assert.deepEqual(waitingFor(data, data.rows[1]), ['AP-001']);
+  assert.equal(metrics(data, data.rows[1]).status, 'Blockiert');
+  service.setValue(uuid, 0, 3, 'Erledigt');
+  assert.equal(service.overview().projects[0].blockedSteps, 0);
 });

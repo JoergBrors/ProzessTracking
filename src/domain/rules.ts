@@ -97,6 +97,20 @@ export function overdueSteps(s: ProjectData, r: Row, today = todayKey()): number
   })).map((t) => t.col);
 }
 
+const positions = new WeakMap<Row[], { size: number; at: Map<string, number> }>();
+/** Predecessor objects (end-to-start links) that are not finished yet. Only shown as "Blockiert"; it does not lock any field. */
+export function waitingFor(s: ProjectData, r: Row): string[] {
+  const id = r[s.id]?.trim(), links = s.rel?.links.filter((l) => l.to === id && l.type === 'EA');
+  if (!links?.length) return [];
+  let known = positions.get(s.rows);
+  if (!known || known.size !== s.rows.length) positions.set(s.rows, known = { size: s.rows.length, at: new Map(s.rows.map((x, i) => [x[s.id]!.trim(), i])) });
+  const required = s.steps.filter((t) => t.required), basis = required.length ? required : s.steps;
+  return links.map((l) => l.from).filter((from) => {
+    const row = s.rows[known!.at.get(from) ?? -1];
+    return !!row && !basis.every((t) => satisfied(s, row, t.col));
+  });
+}
+
 export function metrics(s: ProjectData, r: Row, today = todayKey()) {
   const req = s.steps.filter((t) => t.required);
   const basis = req.length ? req : s.steps;
@@ -104,7 +118,7 @@ export function metrics(s: ProjectData, r: Row, today = todayKey()) {
   const progress = Math.round((completed / basis.length) * 100);
   const remaining = basis.filter((t) => !satisfied(s, r, t.col));
   const errors = violations(s, r, today);
-  const blocked = errors.length > 0 || (remaining.length > 0 && remaining.every((t) => missingReasons(s, r, t, today).length > 0));
+  const blocked = errors.length > 0 || waitingFor(s, r).length > 0 || (remaining.length > 0 && remaining.every((t) => missingReasons(s, r, t, today).length > 0));
   const complete = completed === basis.length && !errors.length;
   const status = complete ? 'Abgeschlossen' : blocked ? 'Blockiert' : s.steps.some((t) => stepStatus(t, r[t.col]) !== 'Offen') ? 'In Bearbeitung' : 'Offen';
   return { progress, status };

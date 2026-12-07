@@ -9,7 +9,7 @@ import { merge, trusted, type Returned } from '../domain/delegation.js';
 import { demoData } from '../domain/demo.js';
 import type { ReturnLine, DelegationStatus, EntryLayout, Issued, ProjectData, Step } from '../domain/model.js';
 import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } from '../domain/schema-ops.js';
-import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations } from '../domain/rules.js';
+import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations, waitingFor } from '../domain/rules.js';
 import { validate } from '../domain/validate.js';
 import { checkCell, dependencyProblems, renameEntries, type Definitions, recomputeRow, validateDefinitions, withDefaults } from '../domain/v2/definitions.js';
 import { nextNumber } from '../domain/v2/numbering.js';
@@ -116,10 +116,11 @@ export class AppService {
         const m = data.rows.map((r) => metrics(data, r, today));
         let openSteps = 0, blockedSteps = 0, overdue = 0;
         for (const r of data.rows) {
+          const waits = waitingFor(data, r).length > 0;
           for (const t of data.steps) {
             if (!t.required || satisfied(data, r, t.col)) continue;
             openSteps++;
-            if (missingReasons(data, r, t, today).length) blockedSteps++;
+            if (waits || missingReasons(data, r, t, today).length) blockedSteps++;
           }
           overdue += overdueSteps(data, r, today).length;
         }

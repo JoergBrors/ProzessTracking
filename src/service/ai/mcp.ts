@@ -3,7 +3,7 @@
 import { fieldGuide } from '../../domain/guide.js';
 import { nextStep } from '../../domain/graph.js';
 import type { ProjectData } from '../../domain/model.js';
-import { metrics, violations } from '../../domain/rules.js';
+import { metrics, violations, waitingFor } from '../../domain/rules.js';
 import { todayKey } from '../../domain/values.js';
 import { definitionImpact } from '../../domain/v2/definitions.js';
 import { budgetOf, loads } from '../../domain/v2/management.js';
@@ -57,7 +57,7 @@ function project(service: AppService, args: Args) {
 }
 
 const values = (data: ProjectData, row: string[]) => Object.fromEntries(data.headers.map((h, i) => [h, row[i] ?? '']));
-const status = (data: ProjectData, row: string[]) => { const m = metrics(data, row, todayKey()); return { status: m.status, progress: m.progress }; };
+const status = (data: ProjectData, row: string[]) => { const m = metrics(data, row, todayKey()); return { status: m.status, progress: m.progress, ...(m.status === 'Blockiert' ? { waitingFor: waitingFor(data, row) } : {}) }; };
 
 /** Where an object stands in the structure: phase, predecessors and resources. Without this a model would have to guess them. */
 const structure = (data: ProjectData, id: string) => {
