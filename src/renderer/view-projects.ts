@@ -5,6 +5,7 @@ import { startTour, tip } from './help.js';
 import { TOUR_PROJECT } from './help-content.js';
 import { importPanel } from './view-import.js';
 import { wizardPanel } from './view-wizard.js';
+import { isSimple } from './simple.js';
 import { openWorkbook } from './xlsx-read.js';
 import { skippedProfiles } from '../domain/v2/master.js';
 
@@ -83,11 +84,11 @@ export async function projectsView(root: HTMLElement) {
   const importArea = h('div');
   root.append(h('section', {}, h('h2', {}, 'Neues Projekt'),
     h('div', { className: 'toolbar' }, field('Projektname', name),
-      button('Excel importieren …', () => importPanel(importArea, named, created), { className: 'primary' }),
-      button('Mastervorlage importieren …', () => masterPanel(importArea, named, created)),
-      button('Browser-Backup (JSON) übernehmen …', () => run(async () => created(await pt['importJson']!(named())))),
-      button('Import-Assistent …', () => wizardPanel(importArea, named, created))),
-    h('p', { className: 'muted' }, 'Demos, Übungsdaten und Vorlagen finden Sie unter „Beispiele & Vorlagen“.')), importArea);
+      ...(isSimple() ? [] : [button('Excel importieren …', () => importPanel(importArea, named, created), { className: 'primary' }),
+        button('Mastervorlage importieren …', () => masterPanel(importArea, named, created)),
+        button('Browser-Backup (JSON) übernehmen …', () => run(async () => created(await pt['importJson']!(named()))))]),
+      button('Import-Assistent …', () => wizardPanel(importArea, named, created), isSimple() ? { className: 'primary' } : {})),
+    h('p', { className: 'muted' }, isSimple() ? 'Der Import-Assistent führt Sie Schritt für Schritt zu einem neuen Projekt.' : 'Demos, Übungsdaten und Vorlagen finden Sie unter „Beispiele & Vorlagen“.')), importArea);
 
   const showArchived = h('input', { type: 'checkbox' });
   const list = h('div');
@@ -101,18 +102,18 @@ export async function projectsView(root: HTMLElement) {
         h('p', {}, `${p.objects} Objekte · ${p.progress} % Fortschritt · ${p.openSteps} offene, ${p.blockedSteps} blockierte, ${p.overdue} überfällige Schritte`),
         h('p', { className: 'muted' }, 'Letzte Sicherung: ' + date(p.lastBackupAt) + (p.backupRevision === p.revision ? '' : ' · Änderungen noch nicht gesichert') + (p.mirrorState ? ' · ' + p.mirrorState : '')),
         p.backupError ? h('p', { className: 'error' }, p.backupError) : null,
-        p.master?.enabled ? h('p', { className: p.master.error ? 'error' : 'muted', role: p.master.error ? 'alert' : 'status' }, 'Master-Excel: ' + p.master.text + (p.master.lastOkAt ? ' · zuletzt ' + date(p.master.lastOkAt) : '') + (p.master.file ? ' · ' + p.master.file : ''),
+        p.master?.enabled && !isSimple() ? h('p', { className: p.master.error ? 'error' : 'muted', role: p.master.error ? 'alert' : 'status' }, 'Master-Excel: ' + p.master.text + (p.master.lastOkAt ? ' · zuletzt ' + date(p.master.lastOkAt) : '') + (p.master.file ? ' · ' + p.master.file : ''),
           ' ', button('Excel jetzt aktualisieren', () => act(() => pt['exportMasterNow']!(p.uuid), '✓ Master-Excel geschrieben'), { 'aria-label': 'Master-Excel jetzt aktualisieren: ' + p.name })) : null,
         mergeArea,
         h('div', { className: 'toolbar' },
           button('Öffnen', () => switchTo(p.uuid), { className: 'primary', 'aria-label': p.name + ' öffnen' }),
-          state.open?.uuid === p.uuid ? button('Externe Änderungen aus Master-Excel prüfen …', () => mergePanel(mergeArea, p.uuid), { 'aria-label': 'Externe Änderungen prüfen: ' + p.name }) : null,
+          state.open?.uuid === p.uuid && !isSimple() ? button('Externe Änderungen aus Master-Excel prüfen …', () => mergePanel(mergeArea, p.uuid), { 'aria-label': 'Externe Änderungen prüfen: ' + p.name }) : null,
           newName, button('Umbenennen', renameIt),
-          p.demo && p.name !== TOUR_PROJECT ? button('Demo zurücksetzen …', () => {
+          p.demo && p.name !== TOUR_PROJECT && !isSimple() ? button('Demo zurücksetzen …', () => {
             if (!confirm(`„${p.name}“ auf den Ausgangszustand zurücksetzen? Der jetzige Stand wird vorher gesichert.`)) return;
             return act(async () => { await pt['resetExample']!(p.uuid); if (state.open?.uuid === p.uuid) await openProject(p.uuid); }, 'Zurückgesetzt');
           }) : null,
-          button('Duplizieren', () => act(() => pt['duplicate']!(p.uuid), 'Dupliziert')),
+          isSimple() ? '' : button('Duplizieren', () => act(() => pt['duplicate']!(p.uuid), 'Dupliziert')),
           button(p.archivedAt ? 'Reaktivieren' : 'Archivieren', () => act(() => pt['archive']!(p.uuid, !p.archivedAt), 'Gespeichert')),
           button('Löschen …', () => {
             if (!confirm(`Projekt „${p.name}“ löschen? Vorher wird eine Sicherung erstellt. Vorhandene Sicherungen bleiben erhalten.`)) return;

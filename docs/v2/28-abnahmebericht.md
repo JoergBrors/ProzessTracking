@@ -11,7 +11,7 @@ Abschluss der Entwicklung auf `feature/v2-completion`: alle Phasen A bis P sind 
 7. **Datenmodelländerungen:** nur neue `meta`-Schlüssel (`hist:`, `master_base:`, `master_origin:`, `excel_profile`), Feld `kind` an Listen (`21-datenmodell.md`).
 8. **Migration:** keine nötig; ältere Projekte und Master-Dateien bleiben gültig (`27-migration-und-recovery.md`).
 9. **Excel-Formatänderungen:** optionale Endspalten `Historie` (4), `Listen` (`Art`); Hilfsblatt `Auswahllisten`; native Zellformate und Datenüberprüfungen (`22-excel-formatvertrag.md`, `16-excel-kompatibilitaet.md`).
-10. bis 12. **Tests:** `18-testbericht.md`. Letzter Gesamtlauf `npm test` auf dem Abschlussstand: Unit 199 Tests (198 bestanden, 1 übersprungen, 0 fehlgeschlagen), E2E 73 bestanden (1 übersprungen, 0 fehlgeschlagen).
+10. bis 12. **Tests:** `18-testbericht.md`. Letzter Gesamtlauf `npm test` auf dem Abschlussstand: Unit 199 Tests (198 bestanden, 1 übersprungen, 0 fehlgeschlagen), E2E 74 bestanden (1 übersprungen, 0 fehlgeschlagen).
 13. **Performance:** `26-performance.md`; empfohlen bis 5 000 Objekte je Projekt ohne Wartezeit, bis 20 000 mit einigen Sekunden bei Sicherung und Export.
 14. **Sicherheit:** Delegationsrückgabe wird gegen den gespeicherten Ausgangsstand geprüft, nicht gegen die Datei; ZIP- und XML-Grenzen; Zielordner dürfen nicht das Datenverzeichnis sein; Master-Datei wird vor dem Veröffentlichen geprüft; Beispieldateien überschreiben nie. Kein externer Penetrationstest.
 15. **Screenshots:** `src/renderer/help/*.png`, aus der laufenden App erzeugt (`npm run help:screenshots`), im Handbuch enthalten.

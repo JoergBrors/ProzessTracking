@@ -14,6 +14,7 @@ import { bulkPanel, gridBehaviour, gridCell, listEditor } from './view-grid.js';
 import { matchesAll, opsFor, OP_LABELS, shownValue, sortRows, type FilterOp, type RowFilter } from '../domain/filter.js';
 import { flowDiagram, flowStrip } from './view-flow.js';
 import { fieldTip, tip, tipped } from './help.js';
+import { isSimple } from './simple.js';
 
 let selected = 0;
 let query = '';
@@ -194,10 +195,10 @@ export function objectsView(root: HTMLElement) {
       h('div', { className: 'toolbar' },
         button('Alle angezeigten auswählen', () => { rows.forEach(({ i }) => marked.add(i)); draw(); }),
         button('Auswahl aufheben', () => { marked.clear(); draw(); }),
-        button('Ausgewählte delegieren (' + marked.size + ') …', () => delegationPanel(delegation, [...marked].sort((a, b) => a - b)), { disabled: !marked.size, id: 'delegate' }),
+        ...(isSimple() ? [] : [button('Ausgewählte delegieren (' + marked.size + ') …', () => delegationPanel(delegation, [...marked].sort((a, b) => a - b)), { disabled: !marked.size, id: 'delegate' }),
         button('Delegation zurücklesen …', () => returnPanel(delegation)),
         button('Wert für Auswahl setzen (' + marked.size + ') …', () => bulkPanel(bulk, [...marked].sort((a, b) => a - b), () => afterSave(-1)), { disabled: !marked.size, id: 'bulk-open' }),
-        tip('delegate'),
+        tip('delegate')]),
         cards ? field('Sortieren nach', select([['', 'Reihenfolge im Projekt'], ['id', 'Objekt-ID'], ['progress', 'Fortschritt'], ['status', 'Status'], ...data.headers.map((n, c) => ['c' + c, n] as [string, string]).filter(([, n]) => n !== data.headers[data.id])], sortKey, {
           onchange: (e: Event) => { sortKey = (e.target as HTMLSelectElement).value; shown = STEP; draw(); },
         })) : null,
@@ -436,7 +437,7 @@ export function objectsView(root: HTMLElement) {
   root.append(h('section', {}, h('div', { className: 'toolbar' }, field('Objekt suchen', search), field('Statusfilter', states),
     tipped('Neue Objekt-ID', newId, 'objectid'), tipped('Anzeigename', newLabel, 'label'), button('+ Objekt', add))),
     data.help?.intro ? h('details', {}, h('summary', {}, 'Über dieses Projekt'), h('p', { className: 'pre' }, data.help.intro)) : '',
-    h('div', { className: 'toolbar' }, button('Hilfetexte zu den Feldern bearbeiten …', editExplanations), tip('projecthelp')), modeBar, options, delegation, bulk, listBox, detail);
+    isSimple() ? '' : h('div', { className: 'toolbar' }, button('Hilfetexte zu den Feldern bearbeiten …', editExplanations), tip('projecthelp')), modeBar, options, delegation, bulk, listBox, detail);
   drawFilters();
   drawColumns();
   draw();

@@ -8,6 +8,7 @@ import { projectsView } from './view-projects.js';
 import { applyAppearance, backupsView, settingsView } from './view-system.js';
 import { portfolioView } from './view-portfolio.js';
 import { reportsView } from './view-reports.js';
+import { isSimple, setSimple, viewVisible } from './simple.js';
 import { samplesView } from './view-samples.js';
 import { delegationsView } from './view-delegations.js';
 import { resourcesView } from './view-mgmt.js';
@@ -58,14 +59,18 @@ state.render = async () => {
   closeTip();
   const [title, view, needsProject] = VIEWS[state.view]!;
   const nav = document.getElementById('nav')!;
-  nav.replaceChildren(...NAV_GROUPS.map((group) => h('li', { className: 'nav-group' }, h('span', { id: 'nav-' + group, className: 'nav-title' }, group),
+  if (!viewVisible(VIEW_DEFS[state.view]!.id)) { state.view = viewIndex('projects'); return state.render(); }
+  nav.replaceChildren(...NAV_GROUPS.filter((group) => VIEW_DEFS.some((v) => v.group === group && viewVisible(v.id))).map((group) => h('li', { className: 'nav-group' }, h('span', { id: 'nav-' + group, className: 'nav-title' }, group),
     h('ul', { 'aria-labelledby': 'nav-' + group }, ...VIEW_DEFS.flatMap((v, i) => {
-      if (v.group !== group) return [];
+      if (v.group !== group || !viewVisible(v.id)) return [];
       const [label, , needs] = VIEWS[i]!;
       const item = button(label, () => go(i), { disabled: needs && !state.open, 'aria-current': i === state.view ? 'page' : 'false' });
       item.prepend(icon(ICONS[v.id]));
       return [h('li', {}, item)];
     })))));
+  const simple = isSimple();
+  document.getElementById('mode')!.replaceChildren(h('button', { type: 'button', id: 'simple-toggle', role: 'switch', 'aria-checked': String(simple), className: 'mode-switch',
+    onclick: () => { setSimple(!simple); void state.render(); } }, 'Einfache Ansicht: ' + (simple ? 'an' : 'aus')), h('p', { className: 'mode-hint' }, simple ? 'Zeigt nur Projekte, Objekte, Dashboard, Sicherungen und Hilfe.' : 'Schaltet auf das Nötigste um.'));
   document.getElementById('title')!.textContent = title;
   document.getElementById('current')!.textContent = state.open ? 'Projekt: ' + state.open.name : 'Kein Projekt geöffnet';
   const root = h('div');
@@ -87,7 +92,7 @@ state.render = async () => {
 
 let navigation = 0;
 async function go(view: number) {
-  if (VIEWS[view]![2] && !state.open) return;
+  if ((VIEWS[view]![2] && !state.open) || !viewVisible(VIEW_DEFS[view]!.id)) return;
   const mine = ++navigation;
   showError(null);
   state.view = view;

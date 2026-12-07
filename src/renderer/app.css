@@ -106,3 +106,4 @@ button[aria-pressed=true][data-mode]{background:var(--accent);color:var(--on-acc
 /* Store build: warning without a backup outside the package */
 .notice{border:2px solid var(--warn);background:var(--warn-bg);border-radius:.5rem;padding:.6rem 1rem;margin:0 0 1rem}.notice p{margin:.3rem 0 .6rem}
 @media(forced-colors:active){.notice{border:3px solid Highlight}}
+#mode{margin-top:1rem;padding:.5rem}.mode-switch{width:100%;text-align:left}.mode-switch[aria-checked=true]{font-weight:700}.mode-hint{font-size:.75rem;margin:.25rem 0 0;color:var(--on-nav)}

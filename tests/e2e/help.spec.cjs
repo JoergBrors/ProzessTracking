@@ -266,6 +266,33 @@ test('eigene Erklärungen schreiben, am Feld lesen und Objekte als Excel delegie
   await app.close();
 });
 
+test('Einfache Ansicht: nur das Nötigste, Rückkehr zur vollen Ansicht', async () => {
+  const { app, page, errors } = await launch();
+  const names = async () => (await page.locator('#nav button').allTextContents()).map((x) => x.trim());
+  await demo(page, 'NE4-Demo anlegen');
+  await expect(page.getByLabel('NE4-001 zum Delegieren auswählen')).toBeVisible();
+  await expect(button(page, 'Delegation zurücklesen …')).toBeVisible();
+  const toggle = page.getByRole('switch', { name: /Einfache Ansicht/ });
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  expect(await names()).toEqual(['Projekte', 'Dashboard', 'Objekte', 'Sicherungen', 'Hilfe & Anleitung']);
+  await expect(button(page, 'Delegation zurücklesen …')).toHaveCount(0);
+  await expect(button(page, 'Hilfetexte zu den Feldern bearbeiten …')).toHaveCount(0);
+  await expect(page.getByLabel('NE4-001 zum Delegieren auswählen')).toBeVisible();
+  await nav(page, 'Projekte');
+  await expect(button(page, 'Import-Assistent …')).toBeVisible();
+  await expect(button(page, 'Mastervorlage importieren …')).toHaveCount(0);
+  await expect(button(page, 'Excel importieren …')).toHaveCount(0);
+  await expect(button(page, 'Duplizieren')).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  expect((await names()).length).toBeGreaterThan(10);
+  await expect(button(page, 'Mastervorlage importieren …')).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
 test('Import-Assistent: Datei mit Titel-, Typ- und Wichtigkeitszeilen in sechs Schritten zum Projekt', async () => {
   const { app, page, errors, dir } = await launch();
   const { workbook } = await import(require('node:url').pathToFileURL(path.join(root, 'dist/service/xlsx.js')).href);
