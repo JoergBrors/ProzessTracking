@@ -14,6 +14,7 @@ import { DEMOS, practiceSheets, type DemoKey } from '../domain/demos.js';
 import { delegationWorkbook, type Mode, type Reserved } from './delegate.js';
 import { format as formatNumber, reserve as reserveNumbers } from '../domain/v2/numbering.js';
 import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
+import { masterFileName, publishMaster } from './master-export.js';
 import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
 import { PORTFOLIO_HEAD, portfolioCells, portfolioRow, reportOf } from '../domain/v2/reporting.js';
@@ -65,11 +66,14 @@ export class AppService {
 
   get backupRoot() { return this.repo.meta('backup_root') ?? this.defaultRoot; }
 
+  /** Folder of the automatic master workbooks, or null while the function is off. */
+  get masterRoot() { return this.repo.meta('master_root') || null; }
+
   get mirrorRoot() { return this.repo.meta('mirror_root') || null; }
 
   settings() {
     const theme = this.repo.meta('theme') ?? 'system';
-    return { theme, fontScale: Number(this.repo.meta('font_scale') ?? 100), backupRoot: this.backupRoot, mirrorRoot: this.mirrorRoot, formerRoots: this.formerRoots(), store: this.store, dataLoss: this.dataLoss() };
+    return { theme, fontScale: Number(this.repo.meta('font_scale') ?? 100), backupRoot: this.backupRoot, mirrorRoot: this.mirrorRoot, masterRoot: this.masterRoot, formerRoots: this.formerRoots(), store: this.store, dataLoss: this.dataLoss() };
   }
   /** Store build only: true while every backup lies inside the app's own data folder, which the uninstall deletes. */
   private dataLoss() {
@@ -108,9 +112,22 @@ export class AppService {
           openSteps, blockedSteps, overdue,
           backupError: this.error(info.uuid),
           mirrorState: this.mirrorState(info.uuid),
+          master: this.masterState(info.uuid),
         };
       }),
     };
+  }
+
+  /** State of the automatic master workbook of one project. A local save is never reported as a confirmed cloud synchronisation. */
+  masterState(uuid: string): { enabled: boolean; file: string | null; lastOkAt: string | null; current: boolean; error: string | null; text: string } {
+    if (!this.masterRoot) return { enabled: false, file: null, lastOkAt: null, current: false, error: null, text: 'Automatischer Excel-Export ist aus' };
+    const info = this.repo.info(uuid), error = this.error('master:' + uuid);
+    const lastOkAt = this.repo.meta('master_at:' + uuid) || null, current = this.repo.meta('master_rev:' + uuid) === String(info.revision) && !error;
+    const file = this.repo.meta('master_file:' + uuid) || null;
+    const text = error ? '⚠ Excel-Stand nicht aktuell: ' + error
+      : current ? 'Excel-Datei aktuell (lokal geschrieben, Synchronisierung nicht prüfbar)'
+        : lastOkAt ? 'Excel-Datei folgt gleich (Änderungen noch nicht geschrieben)' : 'Excel-Datei noch nicht geschrieben';
+    return { enabled: true, file, lastOkAt, current, error, text };
   }
 
   private mirrorState(uuid: string): string | null {
@@ -483,12 +500,81 @@ export class AppService {
 
   /** Debounced from the first unsaved change, so continuous typing cannot postpone the backup. */
   private changed(uuid?: string) {
+    if (uuid && this.masterRoot) this.scheduleMaster(uuid);
     for (const key of uuid ? [uuid, 'full'] : ['full']) {
       if (this.timers.has(key)) continue;
       const timer = setTimeout(() => { this.timers.delete(key); void this.backup(key).catch(() => {}); }, this.debounceMs);
       timer.unref();
       this.timers.set(key, timer);
     }
+  }
+
+  // --- automatic master workbook ---------------------------------------------
+
+  /** Test hook: interruption points of publishing a master workbook. */
+  masterFault?: (point: string) => void;
+  /** Wait between attempts while Excel (or the sync client) holds the file. Overridable for tests. */
+  masterRetryMs = 400;
+  private masterQueue: Promise<unknown> = Promise.resolve();
+
+  private scheduleMaster(uuid: string) {
+    const key = 'master:' + uuid;
+    if (this.timers.has(key)) return; // debounced from the first unsaved change, like the backup
+    const timer = setTimeout(() => { this.timers.delete(key); void this.exportMaster(uuid).catch(() => {}); }, this.debounceMs);
+    timer.unref();
+    this.timers.set(key, timer);
+  }
+
+  /**
+   * Writes the master workbook of one project now. The data and the revision are read in one step, so the file always belongs to exactly one
+   * revision. On any failure the last valid file stays untouched, the error is stored and shown ("Excel-Stand nicht aktuell"), and flush() retries.
+   */
+  exportMaster(uuid: unknown): Promise<void> {
+    const id = text(uuid, 36);
+    const run = this.masterQueue.then(async () => {
+      const root = this.masterRoot;
+      if (!root) return;
+      clearTimeout(this.timers.get('master:' + id)); this.timers.delete('master:' + id);
+      const info = this.repo.info(id), data = this.repo.data(id);
+      try {
+        const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision });
+        const problems = checkMaster(sheets).filter((f) => f.severity === 'error');
+        if (problems.length) throw Error('Die Daten verletzen den Excel-Vertrag: ' + problems.slice(0, 2).map((f) => f.message).join('; '));
+        const file = workbook(Object.entries(sheets).map(([name, rows]) => ({ name, rows, ...(name === 'Arbeitspakete' ? { types: workColumnTypes(data) } : {}) })));
+        const name = masterFileName(info.name, info.uuid);
+        await publishMaster(file, root, name, { delayMs: this.masterRetryMs, ...(this.masterFault ? { fault: this.masterFault } : {}) });
+        const former = this.repo.meta('master_file:' + id);
+        if (former && former !== name) rmSync(join(root, former), { force: true }); // the project was renamed: one file per project
+        this.repo.setMeta('master_file:' + id, name);
+        this.repo.setMeta('master_rev:' + id, String(info.revision));
+        this.repo.setMeta('master_at:' + id, new Date().toISOString());
+        this.setError('master:' + id, null);
+      } catch (e) {
+        this.setError('master:' + id, explain(e, root) + ' Neuer Versuch folgt.');
+        throw e;
+      }
+    });
+    this.masterQueue = run.catch(() => {});
+    return run;
+  }
+
+  /** Chooses (or switches off) the folder. The live database must never be inside it. */
+  async setMasterRoot(path: string | null) {
+    if (path) {
+      const folded = (p: string) => (process.platform === 'win32' ? resolve(p).toLowerCase() : resolve(p));
+      if ((folded(path) + sep).startsWith(folded(this.dataDir) + sep) || folded(this.dataDir).startsWith(folded(path) + sep) || folded(path) === folded(this.dataDir)) {
+        throw Error('Das Datenverzeichnis der App (mit der aktiven Datenbank) und sein Umfeld sind als Ziel nicht zulässig.');
+      }
+    }
+    this.repo.setMeta('master_root', path ? resolve(path) : '');
+    for (const p of this.repo.list()) { for (const k of ['master_rev:', 'master_at:', 'master_file:']) this.repo.setMeta(k + p.uuid, ''); this.setError('master:' + p.uuid, null); }
+    if (path) for (const p of this.repo.list()) await this.exportMaster(p.uuid).catch(() => {});
+  }
+
+  /** Manual immediate update of one project (or all projects). Reports the failure instead of hiding it. */
+  async exportMasterNow(uuid?: unknown) {
+    if (!this.masterRoot) throw Error('Bitte zuerst einen Zielordner für den automatischen Excel-Export wählen.');
+    for (const p of uuid ? [this.repo.info(text(uuid, 36))] : this.repo.list()) await this.exportMaster(p.uuid);
   }
 
   /** Runs backups one after another and records failures so they stay visible. */
@@ -541,6 +627,7 @@ export class AppService {
   /** On project switch, quit and periodically: backs up what changed and creates the daily restore point. */
   async flush(): Promise<string[]> {
     this.retryMirror();
+    if (this.masterRoot) for (const p of this.repo.list()) if (this.repo.meta('master_rev:' + p.uuid) !== String(p.revision)) await this.exportMaster(p.uuid).catch(() => {});
     this.applyRetention();
     const today = todayKey();
     const stale = (at: string | null) => !at || todayKey(new Date(at)) !== today;

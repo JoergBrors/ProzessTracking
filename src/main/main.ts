@@ -134,6 +134,14 @@ function registerIpc(service: ReturnType<typeof startService>) {
       return path;
     },
     clearMirrorRoot: () => service('setMirrorRoot', null),
+    chooseMasterRoot: async () => {
+      const path = await pickFolder('masterRoot', 'Ordner für die automatische Master-Excel-Datei wählen');
+      if (!path) return null;
+      await service('setMasterRoot', path); // the service refuses the data folder of the app
+      return path;
+    },
+    clearMasterRoot: () => service('setMasterRoot', null),
+    exportMasterNow: (uuid?: string) => service('exportMasterNow', uuid),
     addBackupRoot: async () => {
       const path = await pickFolder('addRoot', 'Vorhandenen Sicherungsordner hinzufügen');
       if (path) await service('addBackupRoot', path);

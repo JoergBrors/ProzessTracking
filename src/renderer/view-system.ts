@@ -100,6 +100,10 @@ export async function settingsView(root: HTMLElement) {
     h('section', {}, h('h2', {}, 'Lokaler Sicherungsordner ', tip('backuproot')), h('p', {}, s.backupRoot),
       button('Ordner wählen …', () => act(() => pt['chooseBackupRoot']!())),
       h('p', { className: 'muted' }, 'Sicherungen entstehen nur bei laufender App: spätestens 60 Sekunden nach Änderungen, beim Projektwechsel, beim Beenden und als Tagesstand (heute und vier Tage davor). Frühere Ordner bleiben unter „Sicherungen“ sichtbar.')),
+    h('section', { id: 'master-export' }, h('h2', {}, 'Automatische Master-Excel-Datei'), h('p', {}, s.masterRoot ?? 'Nicht eingerichtet'),
+      h('div', { className: 'toolbar' }, button('Master-Ordner wählen …', () => act(() => pt['chooseMasterRoot']!())), button('Master-Export beenden', () => act(() => pt['clearMasterRoot']!()), { disabled: !s.masterRoot }),
+        button('Alle Master-Dateien jetzt aktualisieren', () => act(() => pt['exportMasterNow']!()), { disabled: !s.masterRoot })),
+      h('p', { className: 'muted' }, 'Je Projekt entsteht eine vollständige Excel-Datei mit gleichbleibendem Namen, die ohne ProzessTracking lesbar und wiederherstellbar ist. Sie wird kurz nach bestätigten Änderungen geschrieben, vorher geprüft und erst dann an die Stelle der alten gesetzt. Ist die Datei in Excel geöffnet, wird mehrfach versucht; gelingt es nicht, steht beim Projekt „Excel-Stand nicht aktuell“. Der Ordner darf nicht das Datenverzeichnis der App sein. Ob ein Cloud-Dienst synchronisiert hat, kann die App nicht prüfen. Dateien sind unverschlüsselt.')),
     h('section', {}, h('h2', {}, 'Zusätzlicher Zielordner (z. B. OneDrive) ', tip('mirror')), h('p', {}, s.mirrorRoot ?? 'Nicht eingerichtet'),
       h('div', { className: 'toolbar' }, button('Ordner wählen …', () => act(() => pt['chooseMirrorRoot']!())), button('Nicht mehr verwenden', () => act(() => pt['clearMirrorRoot']!()), { disabled: !s.mirrorRoot })),
       h('p', { className: 'muted' }, 'Je Projekt gleichbleibende Dateinamen. Ob OneDrive synchronisiert hat, kann die App nicht prüfen. Dateien sind unverschlüsselt; die Versionsaufbewahrung bestimmt Ihre Organisation.')));

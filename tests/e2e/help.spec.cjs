@@ -960,6 +960,33 @@ test('Mastervorlage importieren: Profile mit unbekanntem Geltungsbereich werden 
   await app.close();
 });
 
+test('Automatische Master-Excel-Datei: Ordner wählen, Datei entsteht, Änderung wird nachgezogen, Status sichtbar', async () => {
+  const { app, page, errors, paths } = await launch({ masterRoot: 'master-ordner' });
+  await button(page, 'Demo B anlegen').click();
+  await expect(page.locator('#title')).toHaveText('Objekte');
+  await nav(page, 'Einstellungen');
+  await expect(page.getByText('Nicht eingerichtet').first()).toBeVisible();
+  await button(page, 'Master-Ordner wählen …').click();
+  await expect(page.locator('#master-export')).toContainText(paths.masterRoot);
+  await nav(page, 'Projekte');
+  const line = page.getByText(/^Master-Excel: Excel-Datei aktuell/);
+  await expect(line).toBeVisible();
+  await expect(line).toContainText('.master.xlsx');
+  const [name] = fs.readdirSync(paths.masterRoot);
+  expect(name).toMatch(/\.master\.xlsx$/);
+  expect(fs.statSync(path.join(paths.masterRoot, name)).size).toBeGreaterThan(2000);
+  // a change makes the file stale; the manual button brings it up to date at once
+  await page.evaluate(async () => { const id = (await window.pt.overview()).projects[0].uuid; await window.pt.setValue(id, 0, 2, 'Geändert im Test'); });
+  await nav(page, 'Objekte');
+  await nav(page, 'Projekte');
+  await page.getByRole('button', { name: /^Master-Excel jetzt aktualisieren/ }).click();
+  await expect(page.locator('#status')).toContainText('Master-Excel geschrieben');
+  expect(fs.readFileSync(path.join(paths.masterRoot, name)).toString('utf8')).toContain('Geändert im Test');
+  expect(fs.readdirSync(paths.masterRoot)).toEqual([name]);
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
 test('Delegation mit reservierten Nummern: reservieren, neues Objekt aus der Rückgabe übernehmen', async () => {
   const { app, page, errors, dir, paths } = await launch({ save_delegation: 'd.xlsx' });
   await button(page, 'Demo B anlegen').click();
