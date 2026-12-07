@@ -65,3 +65,5 @@ Nur Windows. macOS, Windows-Installer und Store: nicht geprüft in dieser Arbeit
 - Nicht geprüft: Darstellung und Bedienung von Hand, Excel für Mac, Excel im Web, Bearbeiten der Master-Datei in Excel mit anschließendem Merge.
 
 ## Plattformen
+
+**Abschluss:** Lauf 47835843081 (Commit 350e771): alle sechs Windows-Jobs (x64 und ARM64, je EXE, MSI, MSIX) mit Tests bestanden, ohne Veröffentlichung. Die macOS-Ergebnisse stammen von 029eab5; seither wurden nur Tests, Workflow und Dokumente geändert, kein Anwendungscode. Geprüft ist damit: automatische Tests und Paketbau. Nicht geprüft: Installation und Bedienung der Pakete auf echten Geräten.
