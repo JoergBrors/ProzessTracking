@@ -1,11 +1,14 @@
 // Assistant: set up one provider, then ask questions about the projects. Read-only; the conversation is kept until the app closes.
-import { pt, run, state, status } from './context.js';
-import { button, field, h, select } from './dom.js';
+import { openProject, pt, run, state, status } from './context.js';
+import { button, field, h, select, table } from './dom.js';
+import { markdown } from './markdown.js';
 
 type Message = { role: string; content: string };
 let messages: Message[] = [];
 const tools: string[] = [];
 let busy = false;
+type Plan = { id: string; project: string; name: string; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] };
+let plan: Plan | null = null;
 
 export async function assistantView(root: HTMLElement) {
   const s = await pt['aiStatus']!();
@@ -34,20 +37,47 @@ export async function assistantView(root: HTMLElement) {
         result.textContent = 'Prüfen …';
         try {
           await save();
-          const list = await pt['aiModels']!();
-          models.replaceChildren(...list.models.map((m: string) => h('option', { value: m })));
+          let note: string;
+          try {
+            const list = await pt['aiModels']!();
+            models.replaceChildren(...list.models.map((m: string) => h('option', { value: m })));
+            note = !list.manual ? list.models.length + ' Modelle gefunden: ' + list.models.slice(0, 10).join(', ')
+              : kind.value === 'foundry' && !endpoint.value.includes('/api/projects/') ? 'Deployments lassen sich nur mit dem Projekt-Endpunkt (…/api/projects/<projekt>) abfragen: bitte diesen oder den Namen eintragen.'
+                : 'Die Modelle lassen sich nicht abfragen: bitte den Namen eintragen.';
+          } catch (e) {
+            // some services refuse the list but answer with the named model
+            if (!model.value) throw e;
+            note = 'Die Liste ist nicht abrufbar (' + (e as Error).message + ')';
+          }
           const test = model.value ? await pt['aiTest']!() : null;
-          result.textContent = (list.manual ? 'Die Modelle lassen sich nicht abfragen: bitte den Namen eintragen.' : list.models.length + ' Modelle gefunden: ' + list.models.slice(0, 10).join(', '))
-            + (test ? ` · ${model.value} antwortet, Werkzeugaufrufe: ${test.tools ? 'ja' : 'nein (für den Assistenten ungeeignet)'}` : '');
+          result.textContent = note + (test ? ` · ${model.value} antwortet, Werkzeugaufrufe: ${test.tools ? 'ja' : 'nein (für den Assistenten ungeeignet)'}` : '');
         } catch (e) { result.textContent = ''; throw e; }
       })),
-      s.configured ? button('Zugang entfernen', () => run(async () => { await pt['aiForget']!(); messages = []; tools.length = 0; await state.render(); }, '✓ Zugang entfernt')) : null),
+      s.configured ? button('Zugang entfernen', () => run(async () => { await pt['aiForget']!(); messages = []; tools.length = 0; plan = null; await state.render(); }, '✓ Zugang entfernt')) : null),
     result);
 
   const log = h('div', { role: 'log', 'aria-label': 'Gespräch' });
   const draw = () => log.replaceChildren(...messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content)
-    .map((m) => h('div', { className: 'card' }, h('strong', {}, m.role === 'user' ? 'Sie' : 'Assistent'), h('p', { className: 'pre' }, m.content))),
+    .map((m) => h('div', { className: 'card' }, h('strong', {}, m.role === 'user' ? 'Sie' : 'Assistent'), m.role === 'user' ? h('p', { className: 'pre' }, m.content) : markdown(m.content))),
     tools.length ? h('p', { className: 'muted' }, 'Gelesen: ' + tools.join(', ')) : '');
+  const proposal = h('div');
+  const drawPlan = () => {
+    if (!plan) return proposal.replaceChildren();
+    const p = plan, possible = p.lines.every((l) => l.ok);
+    const close = () => { plan = null; drawPlan(); };
+    proposal.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Vorgeschlagene Änderungen: ' + p.name),
+      table(['Objekt', 'Feld', 'Bisher', 'Neu', 'Prüfung'], p.lines.map((l) => [l.object, l.field, l.before || '–', l.after || '–', l.ok ? 'zulässig' : l.reason]), 'Vorgeschlagene Änderungen'),
+      h('p', { className: 'muted' }, possible ? 'Noch ist nichts geändert. Vor dem Übernehmen wird gesichert; übernommen wird alles oder nichts.' : 'Der Vorschlag ist nicht zulässig und kann nicht übernommen werden.'),
+      h('div', { className: 'toolbar' },
+        button('Änderungen übernehmen', () => run(async () => {
+          try {
+            await pt['aiApply']!(p.id);
+            if (state.open?.uuid === p.project) await openProject(p.project);
+          } finally { close(); }
+        }, '✓ Änderungen übernommen'), { className: 'primary', disabled: !possible }),
+        button('Verwerfen', () => run(async () => { await pt['aiDiscard']!(); close(); })))));
+  };
+  drawPlan();
   const question = h('textarea', { rows: 3, maxLength: 4000 });
   const send = button('Fragen', () => run(async () => {
     if (busy || !question.value.trim()) return;
@@ -57,6 +87,8 @@ export async function assistantView(root: HTMLElement) {
     try {
       const turn = await pt['aiAsk']!(messages, question.value);
       messages = turn.messages;
+      plan = turn.plan;
+      drawPlan();
       tools.push(...turn.used.map((u: { tool: string; ok: boolean }) => u.tool + (u.ok ? '' : ' (fehlgeschlagen)')));
       question.value = '';
       draw();
@@ -65,7 +97,7 @@ export async function assistantView(root: HTMLElement) {
   }), { className: 'primary', disabled: !s.configured || busy });
   draw();
   root.append(h('section', {}, setup), h('section', {}, h('h2', {}, 'Fragen zu Ihren Projekten'),
-    h('p', { className: 'muted' }, 'Der Assistent liest nur und ändert nichts. Prüfen Sie seine Antworten. Das Gespräch endet mit dem Schließen der App.'),
-    log, field('Ihre Frage', question),
-    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => { messages = []; tools.length = 0; draw(); }))));
+    h('p', { className: 'muted' }, 'Der Assistent kann Wertänderungen vorschlagen; geändert wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Das Gespräch endet mit dem Schließen der App.'),
+    log, proposal, field('Ihre Frage', question),
+    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => { messages = []; tools.length = 0; plan = null; draw(); drawPlan(); }))));
 }

@@ -35,7 +35,8 @@ test('MCP server: handshake, tools, structured errors, no writes', (t) => {
   const found = call('object_search', { project: uuid, limit: 2 });
   assert.equal(found.body.items.length, 2);
   assert.ok(found.body.total >= 2);
-  for (const tool of TOOLS) {
+  const readers = TOOLS.filter((x) => x.name !== 'change_propose');
+  for (const tool of readers) {
     const args = { ...(tool.inputSchema.required.includes('project') ? { project: uuid } : {}), ...(tool.inputSchema.required.includes('object') ? { object: found.body.items[0].id } : {}) };
     assert.equal(call(tool.name, args).error, false, tool.name);
   }
@@ -44,5 +45,32 @@ test('MCP server: handshake, tools, structured errors, no writes', (t) => {
   assert.equal(call('project_get', { project: uuid, path: 'C:/x' }).body.code, 'INVALID_ARGUMENT');
   assert.equal(call('object_search', { project: uuid, limit: '5' }).body.code, 'INVALID_ARGUMENT');
   assert.equal(ask('tools/call', { name: 'remove' }).error.code, -32602);
-  assert.ok(!JSON.stringify(TOOLS.map((x) => call(x.name, x.inputSchema.required.includes('project') ? { project: uuid, ...(x.name === 'object_get' ? { object: found.body.items[0].id } : {}) } : {}).body)).includes(dir.replaceAll('\\', '\\\\')), 'no local path in any answer');
+  assert.ok(!JSON.stringify(readers.map((x) => call(x.name, x.inputSchema.required.includes('project') ? { project: uuid, ...(x.name === 'object_get' ? { object: found.body.items[0].id } : {}) } : {}).body)).includes(dir.replaceAll('\\', '\\\\')), 'no local path in any answer');
+});
+
+test('change plan: preview writes nothing; applying is all or nothing and bound to the revision', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-plan-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const uuid = service.createDemo('Muster');
+  const { data, info } = service.open(uuid);
+  const object = data.rows[0][data.id], col = data.headers.findIndex((_, i) => i !== data.id && !data.steps.some((s) => s.col === i));
+  const field = data.headers[col];
+  const plans = [];
+  const server = createMcpServer(service, '0', (p) => plans.push(p));
+  const propose = (changes) => server({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'change_propose', arguments: { project: uuid, changes } } }).result;
+
+  assert.equal(propose([{ object, field, value: 'neu' }]).isError, false);
+  assert.equal(service.open(uuid).info.revision, info.revision, 'a proposal changes nothing');
+  assert.equal(plans[0].lines[0].ok, true);
+  assert.equal(propose([{ object, field, value: 'neu', extra: 'x' }]).isError, true);
+
+  const mixed = [{ object, field, value: 'neu' }, { object: 'gibt-es-nicht', field, value: 'x' }];
+  await assert.rejects(service.applyChanges(uuid, info.revision, mixed), /unzulässige/);
+  assert.equal(service.open(uuid).data.rows[0][col], data.rows[0][col], 'no partial change');
+
+  await service.applyChanges(uuid, info.revision, plans[0].changes);
+  assert.equal(service.open(uuid).data.rows[0][col], 'neu');
+  assert.equal(service.history(uuid).at(-1).event, 'Assistent bestätigt');
+  await assert.rejects(service.applyChanges(uuid, info.revision, plans[0].changes), /inzwischen geändert/);
 });

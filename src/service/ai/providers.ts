@@ -57,6 +57,8 @@ async function call(fetcher: Fetch, url: string, init: RequestInit): Promise<any
 /** Models (OpenAI, Gemini) or deployments (Foundry project). Empty with `manual` when listing is not allowed: the name is then typed in. */
 export async function listModels(fetcher: Fetch, profile: Profile, secret: Secret, signal?: AbortSignal): Promise<{ models: string[]; manual: boolean }> {
   const base = baseUrl(profile);
+  // a resource address only offers the whole model catalog, which says nothing about what is deployed
+  if (profile.kind === 'foundry' && !base.includes('/api/projects/')) return { models: [], manual: true };
   const url = profile.kind === 'foundry' && base.includes('/api/projects/') ? base.replace(/\/openai\/v1$/, '/deployments?api-version=v1') : base + '/models';
   try {
     const body = await call(fetcher, url, { headers: headers(profile, secret), ...(signal ? { signal } : {}) });

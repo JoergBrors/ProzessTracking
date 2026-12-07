@@ -96,6 +96,8 @@ function registerIpc(service: ReturnType<typeof startService>) {
     aiTest: () => service('ai:test', ai.connection()),
     aiAsk: (history: unknown, question: string) => service('ai:ask', ai.connection(), history, question),
     aiCancel: () => service('ai:cancel'),
+    aiApply: (id: string) => service('ai:apply', id),
+    aiDiscard: () => service('ai:discard'),
     backupNow: (key: string) => service('backup', key),
     importJson: async (name: string) => {
       const path = await pickOpen('json', 'JSON-Backup aus der Browser-Version', ['json']);

@@ -8,7 +8,7 @@ Status: angenommen für Etappe 1 und den lesenden Teil von Etappe 2 (Epic #19).
 - Werkzeuge rufen nur `AppService` und den Regelkern auf. Kein SQL, keine Shell, keine Dateipfade; Antworten sind seitenweise begrenzt und enthalten die Revision, wo sie eine Rolle spielt.
 - `src/service/ai/inventory.ts` ordnet **jede** öffentliche Operation von `AppService` zu: angeboten, geplant oder ausgeschlossen mit Grund. Ein Test schlägt fehl, wenn eine Operation fehlt.
 - Löschen, Wiederherstellen, Ordnerwahl und das Lesen beliebiger Dateien werden Modellen nie angeboten.
-- Schreiben folgt erst mit Änderungsplan, Vorschau, Freigabe durch den Benutzer, Revisionsprüfung und Protokoll (Etappe 3). Bis dahin ist der Server ausschließlich lesend.
+- Schreiben nur mit Änderungsplan, Vorschau und Freigabe durch den Benutzer (siehe Nachtrag). Kein Werkzeug schreibt selbst.
 
-## Noch offen
-Anbieteranbindung und Modellwahl, Speicherung der Zugangsdaten (vorgesehen: `safeStorage` im Hauptprozess), Chatfenster und Verlauf, Datenschutz- und Kostengrenzen. Diese Entscheidungen bekommen eigene ADRs, bevor sie umgesetzt werden.
+## Nachtrag: Schreiben mit Freigabe (Etappe 3, erster Teil)
+Das Werkzeug `change_propose` prüft bis zu 50 Wertänderungen mit derselben Prüfung wie die Eingabe von Hand und schreibt nichts. Übernehmen kann nur der Benutzer; dafür gibt es kein Werkzeug. Übernommen wird der im Dienst gemerkte Plan, einmalig, revisionsgebunden, nach Sicherung, in einer Transaktion und mit Verlaufseintrag. Neue Objekte, Felder und Regeln sind noch nicht vorschlagbar.

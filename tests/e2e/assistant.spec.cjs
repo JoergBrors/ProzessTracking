@@ -36,5 +36,22 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await button(page, 'Fragen').click();
   await expect(page.getByRole('log')).toContainText('Projekte: Musterprojekt');
   await expect(page.getByRole('log')).toContainText('Gelesen: project_list');
+  await expect(page.getByRole('log').locator('strong', { hasText: 'Projekte:' })).toBeVisible();
+
+  // a proposal changes nothing until it is confirmed
+  const target = await page.evaluate(async () => {
+    const id = (await window.pt.overview()).projects[0].uuid, d = (await window.pt.open(id)).data;
+    const col = d.headers.findIndex((_, i) => i !== d.id && !d.steps.some((s) => s.col === i));
+    return { id, col, object: d.rows[0][d.id], field: d.headers[col], before: d.rows[0][col] };
+  });
+  const value = () => page.evaluate(async (t) => (await window.pt.open(t.id)).data.rows[0][t.col], target);
+  await button(page, 'Neues Gespräch').click();
+  await page.getByLabel('Ihre Frage').fill(`ändere ${target.object}|${target.field}|Neuer Wert`);
+  await button(page, 'Fragen').click();
+  await expect(page.getByRole('region', { name: 'Vorgeschlagene Änderungen' })).toContainText('Neuer Wert');
+  expect(await value()).toBe(target.before);
+  await button(page, 'Änderungen übernehmen').click();
+  await expect(page.locator('#status')).toContainText('Änderungen übernommen');
+  expect(await value()).toBe('Neuer Wert');
   await app.close();
 });

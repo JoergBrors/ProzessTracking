@@ -1,5 +1,5 @@
 // In-process MCP server (JSON-RPC 2.0, methods initialize, ping, tools/list, tools/call). No port, no process, no SQL, no file paths.
-// Read-only: it reaches the data only through AppService and computes only with the domain engine (ADR 0024).
+// No tool writes: it reaches the data only through AppService and computes only with the domain engine (ADR 0024).
 import { fieldGuide } from '../../domain/guide.js';
 import { nextStep } from '../../domain/graph.js';
 import type { ProjectData } from '../../domain/model.js';
@@ -12,14 +12,17 @@ export const PROTOCOL_VERSION = '2025-06-18';
 const PAGE = 50, PAGE_MAX = 200;
 
 type Args = Record<string, unknown>;
-type Schema = { type: 'object'; properties: Record<string, { type: 'string' | 'integer'; description: string }>; required: string[]; additionalProperties: false };
-interface Tool { name: string; description: string; inputSchema: Schema; run(service: AppService, args: Args): unknown }
+type Property = { type: 'string' | 'integer' | 'array'; description: string; items?: object };
+type Schema = { type: 'object'; properties: Record<string, Property>; required: string[]; additionalProperties: false };
+export interface Plan { project: string; name: string; revision: number; changes: { object: string; field: string; value: string }[]; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
+interface Tool { name: string; description: string; inputSchema: Schema; run(service: AppService, args: Args, propose: (plan: Plan) => void): unknown }
 
 export class ToolError extends Error {
   constructor(public code: 'INVALID_ARGUMENT' | 'NOT_FOUND' | 'FAILED', message: string) { super(message); }
 }
 
 const schema = (properties: Schema['properties'] = {}, required: string[] = []): Schema => ({ type: 'object', properties, required, additionalProperties: false });
+const CHANGE = { type: 'object', properties: { object: { type: 'string' }, field: { type: 'string' }, value: { type: 'string' } }, required: ['object', 'field', 'value'], additionalProperties: false };
 const PROJECT = { project: { type: 'string' as const, description: 'UUID des Projekts aus project_list' } };
 const PAGING = { offset: { type: 'integer' as const, description: 'Erster Treffer, ab 0' }, limit: { type: 'integer' as const, description: `Höchstens ${PAGE_MAX}, Standard ${PAGE}` } };
 
@@ -97,6 +100,17 @@ export const TOOLS: Tool[] = [
     name: 'delegation_list', description: 'Ausgegebene Delegationen mit Empfänger, Frist und Stand.', inputSchema: schema(PROJECT, ['project']),
     run: (s, a) => s.delegations(project(s, a).info.uuid),
   },
+  {
+    name: 'change_propose', description: 'Schlägt Wertänderungen an Objekten vor und prüft sie. Ändert nichts: Der Benutzer sieht die Vorschau und bestätigt sie selbst.',
+    inputSchema: schema({ ...PROJECT, changes: { type: 'array', description: '1 bis 50 Änderungen: Objekt-ID, Feldname, neuer Wert', items: CHANGE } }, ['project', 'changes']),
+    run: (s, a, propose) => {
+      const { info } = project(s, a);
+      const changes = a['changes'] as Plan['changes'];
+      const { name, revision, lines } = s.planChanges(info.uuid, changes);
+      propose({ project: info.uuid, name, revision, changes, lines });
+      return { applied: false, note: lines.every((l) => l.ok) ? 'Vorschau liegt dem Benutzer zur Bestätigung vor. Noch ist nichts geändert.' : 'Nicht übernehmbar. Korrigiere die abgelehnten Zeilen und schlage erneut vor.', lines };
+    },
+  },
   { name: 'portfolio_overview', description: 'Eine Zeile je aktivem Projekt.', inputSchema: schema(), run: (s) => s.portfolio() },
   { name: 'template_catalog', description: 'Verfügbare Beispielprojekte mit Branche und Methode.', inputSchema: schema(), run: (s) => s.catalog() },
 ];
@@ -107,13 +121,15 @@ function checkArgs(tool: Tool, args: Args) {
   for (const [name, value] of Object.entries(args)) {
     const p = Object.hasOwn(properties, name) ? properties[name] : undefined;
     if (!p) throw new ToolError('INVALID_ARGUMENT', `Unbekannte Angabe: ${name}`);
-    if (p.type === 'string' ? typeof value !== 'string' || value.length > 200 : !Number.isInteger(value)) throw new ToolError('INVALID_ARGUMENT', `Ungültige Angabe: ${name}`);
+    const change = (x: any) => !!x && typeof x === 'object' && Object.keys(x).sort().join() === 'field,object,value' && Object.values(x).every((v) => typeof v === 'string' && v.length <= 2000);
+    const valid = p.type === 'string' ? typeof value === 'string' && value.length <= 200 : p.type === 'integer' ? Number.isInteger(value) : Array.isArray(value) && value.length >= 1 && value.length <= 50 && value.every(change);
+    if (!valid) throw new ToolError('INVALID_ARGUMENT', `Ungültige Angabe: ${name}`);
   }
 }
 
 export interface Request { jsonrpc: '2.0'; id?: number | string; method: string; params?: { name?: string; arguments?: Args } }
 
-export function createMcpServer(service: AppService, version: string) {
+export function createMcpServer(service: AppService, version: string, propose: (plan: Plan) => void = () => {}) {
   return function handle(request: Request): object | null {
     if (request.id === undefined) return null; // a notification gets no answer
     const reply = (result: object) => ({ jsonrpc: '2.0', id: request.id, result });
@@ -127,7 +143,7 @@ export function createMcpServer(service: AppService, version: string) {
     try {
       const args = request.params?.arguments ?? {};
       checkArgs(tool, args);
-      return reply({ content: [{ type: 'text', text: JSON.stringify(tool.run(service, args)) }], isError: false });
+      return reply({ content: [{ type: 'text', text: JSON.stringify(tool.run(service, args, propose)) }], isError: false });
     } catch (e) {
       // no stack and no path reaches a model
       const code = e instanceof ToolError ? e.code : 'FAILED';

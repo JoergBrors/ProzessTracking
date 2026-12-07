@@ -1,7 +1,8 @@
 // Calls of the assistant inside the data service. Nothing here runs unless the user has set up a provider and asks.
 import type { AppService } from '../app-service.js';
 import { ask } from './assistant.js';
-import { createMcpServer } from './mcp.js';
+import { randomUUID } from 'node:crypto';
+import { createMcpServer, type Plan } from './mcp.js';
 import { listModels, testModel, type Fetch, type Message, type Profile, type Secret } from './providers.js';
 
 type Connection = { profile: Profile; secret: Secret; model: string };
@@ -11,15 +12,22 @@ const fake: Fetch = async (url, init) => {
   const reply = (body: object) => new Response(JSON.stringify(body));
   if (!url.endsWith('/responses')) return reply({ value: [{ name: 'test-modell' }] });
   const body = JSON.parse(String(init.body));
-  const result = body.input.find((m: any) => m.type === 'function_call_output')?.output;
-  const output = result ? [{ type: 'message', content: [{ type: 'output_text', text: 'Projekte: ' + JSON.parse(result).map((p: any) => p.name).join(', ') }] }]
-    : [{ type: 'function_call', call_id: '1', name: body.tools?.[0]?.name, arguments: '{}' }];
+  const results = body.input.filter((m: any) => m.type === 'function_call_output').map((m: any) => m.output);
+  const call = (name: string, args: object) => [{ type: 'function_call', call_id: 'c' + results.length, name, arguments: JSON.stringify(args) }];
+  const say = (text: string) => [{ type: 'message', content: [{ type: 'output_text', text }] }];
+  const asked = String(body.input.filter((m: any) => m.role === 'user').at(-1)?.content ?? '');
+  // "ändere <Objekt>|<Feld>|<Wert>" proposes a change
+  const change = /^ändere (.+)\|(.+)\|(.*)$/.exec(asked);
+  const output = !results.length ? call('project_list', {})
+    : change && results.length === 1 ? call('change_propose', { project: JSON.parse(results[0])[0].uuid, changes: [{ object: change[1], field: change[2], value: change[3] }] })
+      : say(change ? 'Der Vorschlag liegt vor.' : '**Projekte:** ' + JSON.parse(results[0]).map((p: any) => p.name).join(', '));
   return reply({ output, usage: { total_tokens: 1 } });
 };
 
 export function createAssistant(service: AppService, version: string, simulated: boolean) {
   const fetcher: Fetch = simulated ? fake : (url, init) => fetch(url, init);
-  const mcp = createMcpServer(service, version);
+  let plan: (Plan & { id: string }) | null = null;
+  const mcp = createMcpServer(service, version, (p) => { plan = { ...p, id: randomUUID() }; });
   let running: AbortController | null = null;
   return {
     models: (c: Connection) => listModels(fetcher, c.profile, c.secret, AbortSignal.timeout(30_000)),
@@ -29,14 +37,24 @@ export function createAssistant(service: AppService, version: string, simulated:
       if (!c.model) throw Error('Bitte zuerst ein Modell eintragen.');
       if (!question.trim() || question.length > 4000 || !Array.isArray(history) || JSON.stringify(history).length > 500_000) throw Error('Die Frage ist leer oder der Verlauf zu lang. Bitte neu beginnen.');
       running = new AbortController();
+      plan = null;
       const timer = setTimeout(() => running?.abort(), 180_000);
       try {
-        return await ask({ fetcher, ...c, mcp, signal: running.signal }, history, question.trim());
+        const turn = await ask({ fetcher, ...c, mcp, signal: running.signal }, history, question.trim());
+        return { ...turn, plan: plan as (Plan & { id: string }) | null };
       } finally {
         clearTimeout(timer);
         running = null;
       }
     },
     cancel() { running?.abort(); },
+    /** The user confirms the proposal that was shown. The plan is taken from here, not from the window, and can be used once. */
+    async apply(id: unknown) {
+      if (!plan || plan.id !== id) throw Error('Dieser Vorschlag ist nicht mehr gültig.');
+      const { project, revision, changes } = plan;
+      plan = null;
+      return service.applyChanges(project, revision, changes);
+    },
+    discard() { plan = null; },
   };
 }

@@ -29,6 +29,7 @@ test('endpoints: only the intended hosts get the key', () => {
 });
 
 test('model discovery, errors without secrets, capability test', async () => {
+  assert.deepEqual(await listModels(fake(json({ data: [{ id: 'katalog' }] })), { kind: 'foundry', endpoint: 'https://example.services.ai.azure.com' }, KEY), { models: [], manual: true });
   const f = fake(json({ value: [{ name: 'b' }, { name: 'a' }] }));
   assert.deepEqual(await listModels(f, FOUNDRY, KEY), { models: ['a', 'b'], manual: false });
   assert.equal(f.seen[0].url, FOUNDRY.endpoint + '/deployments?api-version=v1');

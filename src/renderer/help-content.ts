@@ -323,12 +323,12 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     id: 'assistant', title: 'Assistent: Fragen zu Ihren Projekten',
-    goal: 'Sie fragen in eigenen Worten nach dem Stand Ihrer Projekte. Der Assistent liest nur und ändert nichts.',
+    goal: 'Sie fragen in eigenen Worten nach dem Stand Ihrer Projekte und lassen sich Wertänderungen vorschlagen, die erst nach Ihrer Bestätigung gelten.',
     requirements: 'Ein eigener Zugang bei Microsoft Foundry, OpenAI oder Google Gemini und eine Internetverbindung. Die „Einfache Ansicht“ ist ausgeschaltet.',
-    steps: ['Öffnen Sie „Assistent“ und dort „Anbieter einrichten“.', 'Wählen Sie den Anbieter. Bei Microsoft Foundry tragen Sie den „Projekt-Endpunkt“ ein.', 'Tragen Sie Schlüssel und „Modell oder Deployment“ ein, stimmen Sie der Übertragung zu und wählen Sie „Verbindung prüfen“.', 'Stellen Sie Ihre Frage und wählen Sie „Fragen“. Mit „Abbrechen“ beenden Sie eine laufende Anfrage, mit „Neues Gespräch“ beginnen Sie neu.', 'Mit „Zugang entfernen“ löschen Sie den gespeicherten Schlüssel.'],
+    steps: ['Öffnen Sie „Assistent“ und dort „Anbieter einrichten“.', 'Wählen Sie den Anbieter. Bei Microsoft Foundry tragen Sie den „Projekt-Endpunkt“ ein.', 'Tragen Sie Schlüssel und „Modell oder Deployment“ ein, stimmen Sie der Übertragung zu und wählen Sie „Verbindung prüfen“.', 'Stellen Sie Ihre Frage und wählen Sie „Fragen“. Mit „Abbrechen“ beenden Sie eine laufende Anfrage, mit „Neues Gespräch“ beginnen Sie neu.', 'Bitten Sie um eine Änderung, erscheint „Vorgeschlagene Änderungen“ mit bisherigem und neuem Wert. Erst „Änderungen übernehmen“ schreibt, mit Sicherung davor und alle auf einmal; „Verwerfen“ lässt alles unverändert.', 'Mit „Zugang entfernen“ löschen Sie den gespeicherten Schlüssel.'],
     example: 'Frage: Welche Projekte haben überfällige Schritte?',
     result: 'Die Antwort steht im Gespräch; darunter sehen Sie, welche Daten gelesen wurden. Der Schlüssel wird vom Betriebssystem verschlüsselt und ist nicht Teil von Sicherungen oder Exporten.',
-    errors: [['Die Anmeldung wurde abgelehnt.', 'Prüfen Sie den Schlüssel und ob er zum Endpunkt gehört.'], ['Die Modelle lassen sich nicht abfragen.', 'Tragen Sie den Namen des Modells oder Deployments von Hand ein.']],
+    errors: [['Der Vorschlag lässt sich nicht übernehmen.', 'Die Spalte Prüfung nennt den Grund, zum Beispiel einen offenen Vorgänger. Wurde das Projekt inzwischen geändert, lassen Sie den Vorschlag neu erstellen.'], ['Die Anmeldung wurde abgelehnt.', 'Prüfen Sie den Schlüssel und ob er zum Endpunkt gehört.'], ['Die Modelle lassen sich nicht abfragen.', 'Tragen Sie den Namen des Modells oder Deployments von Hand ein.']],
     shots: [{ file: 'assistant.png', alt: 'Ansicht Assistent mit Einrichtung des Anbieters und Eingabefeld für Fragen', caption: 'Anbieter einrichten und fragen', marks: ['Anbieter einrichten', 'Ihre Frage'] }],
   },
   {

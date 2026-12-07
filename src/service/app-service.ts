@@ -282,6 +282,19 @@ export class AppService {
     const data = this.repo.data(id);
     const values = data.rows[r];
     if (!values || c >= data.headers.length || c === data.id) throw Error('Dieses Feld kann nicht geändert werden.');
+    const { value, after, computed } = this.checkedValue(data, values, c, raw);
+    // The value, the formula results of the object and the history entry are stored together or not at all.
+    const changed = computed.map((v, i): [number, string] => [i, v]).filter(([i, v]) => i === c || v !== values[i]);
+    this.repo.setCells(id, r, changed, (revision) => {
+      if (values[c] !== value) this.log(id, [entry(revision, 'Wert geändert', values[data.id] ?? '', data.headers[c] ?? '', values[c] ?? '', value)]);
+      this.fault?.('value-inside');
+    });
+    this.changed(id);
+    return { revision: this.repo.info(id).revision, conflicts: violations(data, after).length, row: computed };
+  }
+
+  /** The one check of an entered value against field definition, dependent lists and process rules. */
+  private checkedValue(data: ProjectData, values: string[], c: number, raw: unknown) {
     const step = data.steps.find((t) => t.col === c);
     let value = step ? canonical(kindOf(step), text(raw)) : text(raw);
     // V2: a field with a definition is checked and normalized by its type, list, pattern and mandatory flag.
@@ -304,15 +317,44 @@ export class AppService {
       const reasons = data.steps.flatMap((t) => missingReasons(data, after, t).map((x) => data.headers[t.col] + ': ' + x));
       throw Error('Änderung nicht zulässig. ' + (reasons.slice(0, 5).join(' · ') || 'Wert oder Pflichtregel prüfen.'));
     }
-    // The value, the formula results of the object and the history entry are stored together or not at all.
-    const computed = recomputeRow(data.defs, after);
-    const changed = computed.map((v, i): [number, string] => [i, v]).filter(([i, v]) => i === c || v !== values[i]);
-    this.repo.setCells(id, r, changed, (revision) => {
-      if (values[c] !== value) this.log(id, [entry(revision, 'Wert geändert', values[data.id] ?? '', data.headers[c] ?? '', values[c] ?? '', value)]);
-      this.fault?.('value-inside');
+    return { value, after, computed: recomputeRow(data.defs, after) };
+  }
+
+  /** Preview of several values: each is checked like an entry by hand, one after the other. Nothing is stored. */
+  planChanges(uuid: unknown, changes: unknown) {
+    const id = text(uuid, 36), info = this.repo.info(id), data = this.repo.data(id);
+    if (!Array.isArray(changes) || !changes.length || changes.length > 50) throw Error('Ein Plan enthält 1 bis 50 Änderungen.');
+    const rows = data.rows.map((r) => r.slice());
+    const lines = changes.map((change: { object?: unknown; field?: unknown; value?: unknown }) => {
+      const object = text(change?.object, 200).trim(), field = text(change?.field, 200);
+      const line = { object, field, before: '', after: String(change?.value ?? ''), ok: false, reason: '' };
+      const r = rows.findIndex((x) => x[data.id]!.trim() === object), c = data.headers.indexOf(field);
+      if (r < 0) return { ...line, reason: 'Dieses Objekt gibt es nicht.' };
+      if (c < 0 || c === data.id) return { ...line, reason: 'Dieses Feld kann nicht geändert werden.' };
+      line.before = rows[r]![c]!;
+      try {
+        const checked = this.checkedValue(data, rows[r]!, c, change.value);
+        rows[r] = checked.computed;
+        return { ...line, after: checked.value, ok: true };
+      } catch (e) {
+        return { ...line, reason: (e as Error).message };
+      }
     });
+    return { project: id, name: info.name, revision: info.revision, lines, rows };
+  }
+
+  /** Applies a previewed plan completely or not at all. Only the user can trigger this: no model has a tool for it. */
+  async applyChanges(uuid: unknown, revision: unknown, changes: unknown) {
+    const id = text(uuid, 36), expected = index(revision);
+    await this.backup(id);
+    const plan = this.planChanges(id, changes), data = this.repo.data(id);
+    if (plan.revision !== expected) throw Error('Das Projekt wurde inzwischen geändert. Bitte den Vorschlag neu erstellen lassen.');
+    if (plan.lines.some((l) => !l.ok)) throw Error('Der Vorschlag enthält unzulässige Änderungen und wird nicht übernommen.');
+    this.repo.replace(id, plan.name, { ...data, rows: plan.rows }, expected, (next) => {
+      this.log(id, plan.lines.filter((l) => l.before !== l.after).map((l) => entry(next.revision, 'Assistent bestätigt', l.object, l.field, l.before, l.after)));
+    }, 'Assistent');
     this.changed(id);
-    return { revision: this.repo.info(id).revision, conflicts: violations(data, after).length, row: computed };
+    return { applied: plan.lines.length, revision: this.repo.info(id).revision };
   }
 
   /** Change history of a project (newest last, at most 2000 entries). */
