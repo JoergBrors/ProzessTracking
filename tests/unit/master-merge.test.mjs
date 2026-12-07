@@ -27,7 +27,7 @@ test('Merge: externe Wertänderung wird vorgeschlagen und nach Bestätigung übe
   assert.equal(plan.changes.length, 1);
   assert.equal(plan.changes[0].state, 'apply');
   assert.equal(s.repo.info(uuid).revision, before, 'preview writes nothing');
-  const res = await s.applyMasterMerge(uuid, sheets, plan.changes.map((x) => x.key));
+  const res = await s.applyMasterMerge(uuid, sheets, plan.changes.map((x) => x.key), s.previewMasterMerge(uuid, sheets).token);
   assert.equal(res.applied, 1);
   assert.equal(s.repo.data(uuid).rows[0][c], 'Extern geändert');
   assert.ok(id);
@@ -43,7 +43,7 @@ test('Merge: Konflikt (lokal und in der Datei geändert) ist nicht vorausgewähl
   s.setValue(uuid, 0, c, 'Lokal');
   const plan = s.previewMasterMerge(uuid, sheets);
   assert.equal(plan.changes[0].state, 'conflict');
-  const res = await s.applyMasterMerge(uuid, sheets, []);
+  const res = await s.applyMasterMerge(uuid, sheets, [], s.previewMasterMerge(uuid, sheets).token);
   assert.equal(res.applied, 0);
   assert.equal(s.repo.data(uuid).rows[0][c], 'Lokal');
 });
@@ -54,7 +54,7 @@ test('Merge: fehlende Zeilen werden nie gelöscht, nur gemeldet', async (t) => {
   sheets['Arbeitspakete'].splice(1, 1);
   const plan = s.previewMasterMerge(uuid, sheets);
   assert.ok(plan.notes.some((x) => /fehlt in der Datei/.test(x)));
-  await s.applyMasterMerge(uuid, sheets, plan.changes.map((x) => x.key));
+  await s.applyMasterMerge(uuid, sheets, plan.changes.map((x) => x.key), s.previewMasterMerge(uuid, sheets).token);
   assert.equal(s.repo.data(uuid).rows.length, n);
 });
 
@@ -81,7 +81,7 @@ test('Merge: neues Objekt aus der Datei wird übernommen und der Hauptzähler na
   const plan = s.previewMasterMerge(uuid, sheets);
   const mine = plan.changes.filter((x) => x.objectId === 'NE4-077');
   assert.equal(mine.length, 1);
-  const res = await s.applyMasterMerge(uuid, sheets, mine.filter((x) => x.state === 'apply').map((x) => x.key));
+  const res = await s.applyMasterMerge(uuid, sheets, mine.filter((x) => x.state === 'apply').map((x) => x.key), s.previewMasterMerge(uuid, sheets).token);
   if (mine[0].state === 'apply') {
     assert.equal(res.applied, 1);
     assert.equal(s.repo.data(uuid).rows.length, n + 1);
@@ -97,6 +97,6 @@ test('Merge: vor dem Übernehmen entsteht eine Sicherung', async (t) => {
   const c = col(s, uuid, 'Straße'), sheets = file(s, uuid);
   sheets['Arbeitspakete'][1][c] = 'X';
   const plan = s.previewMasterMerge(uuid, sheets);
-  await s.applyMasterMerge(uuid, sheets, plan.changes.map((x) => x.key));
+  await s.applyMasterMerge(uuid, sheets, plan.changes.map((x) => x.key), s.previewMasterMerge(uuid, sheets).token);
   assert.equal(s.overview().projects.find((p) => p.uuid === uuid).backupRevision >= 1, true);
 });

@@ -246,7 +246,7 @@ test('Excel-Export: native Zellen für Zahl, Datum, Währung, Prozent; IDs mit f
   assert.match(sheet, new RegExp(`<c r="C2" s="2"><v>${serialOf('2027-01-12')}</v></c>`));
   assert.equal(serialOf('2027-01-12'), 46399);
   assert.match(sheet, /<c r="D2" s="3"><v>1999.90<\/v><\/c>/);
-  assert.match(sheet, /<c r="E2" s="4"><v>12.5<\/v><\/c>/);
+  assert.match(sheet, /<c r="E2" s="4"><v>0.125<\/v><\/c>/);
   assert.match(sheet, /<c r="F2" s="6" t="inlineStr">.*?=SUMME/, 'formula-like text gets a quote prefix and is never a formula');
   assert.ok(!sheet.includes('<f>'));
   assert.match(sheet, /<c r="G2" t="inlineStr">.*?12345678901234567/, 'more than 15 digits stays text, not rounded');

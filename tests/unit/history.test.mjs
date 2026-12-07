@@ -59,7 +59,7 @@ test('Historie: Delegations- und Master-Übernahme werden mit Vorher/Nachher auf
   const sheets = structuredClone(masterSheets(d, { id: uuid, name: info.name, revision: info.revision }, s.history(uuid)));
   sheets['Arbeitspakete'][1][c] = 'Aus Excel';
   const plan = s.previewMasterMerge(uuid, sheets);
-  await s.applyMasterMerge(uuid, sheets, plan.changes.map((x) => x.key));
+  await s.applyMasterMerge(uuid, sheets, plan.changes.map((x) => x.key), s.previewMasterMerge(uuid, sheets).token);
   const h = s.history(uuid);
   assert.equal(h.length, 1);
   assert.deepEqual([h[0].event, h[0].after, h[0].before], ['Master-Excel übernommen', 'Aus Excel', d.rows[0][c]]);

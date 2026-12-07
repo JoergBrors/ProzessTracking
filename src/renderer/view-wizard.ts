@@ -2,7 +2,7 @@
 import { colName } from '../domain/columns.js';
 import { KINDS, type Kind } from '../domain/model.js';
 import type { Prepared, Role } from '../domain/import.js';
-import { buildProject, chainDeps, detectLayout, prepareSheet, suggestColumns, type ColumnPlan, type WizardPlan } from '../domain/wizard.js';
+import { buildProject, chainDeps, detectLayout, prepareSheet, suggestColumns, withoutFooter, type ColumnPlan, type WizardPlan } from '../domain/wizard.js';
 import { pt, run, showError } from './context.js';
 import { button, field, h, select, table } from './dom.js';
 import { tip } from './help.js';
@@ -16,6 +16,7 @@ export function wizardPanel(root: HTMLElement, name: () => string, done: (uuid: 
   let book: Workbook | null = null;
   let sheetIndex = 0;
   let rows = { header: 0, typeRow: 0, priorityRow: 0, dataStart: 0 };
+  let footer = 0;
   let prepared: Prepared | null = null;
   let columns: ColumnPlan[] = [];
   let order: number[] = [];
@@ -31,7 +32,8 @@ export function wizardPanel(root: HTMLElement, name: () => string, done: (uuid: 
   const recordOf = (n: number) => (n ? book!.read(sheetIndex).records.find((r) => r.number === n)?.values : undefined);
   const prepare = () => {
     const sheet = book!.read(sheetIndex);
-    prepared = prepareSheet(sheet, rows.header, 0, rows.dataStart);
+    const cut = withoutFooter(prepareSheet(sheet, rows.header, 0, rows.dataStart));
+    prepared = cut.prepared; footer = cut.removed;
     columns = suggestColumns(prepared, recordOf(rows.typeRow), recordOf(rows.priorityRow));
     const labelGuess = columns.findIndex((c) => c.role === 'data' && /standort|name|adresse|objekt/i.test(c.name));
     labelColumn = labelGuess;
@@ -104,7 +106,7 @@ export function wizardPanel(root: HTMLElement, name: () => string, done: (uuid: 
     idSel.onchange = () => { idMode = idSel.value as typeof idMode; if (idMode === 'column' && idColumn < 0) idColumn = columns[0]!.index; drawId(); };
     drawId();
     const labelSel = select([['-1', '– erste ID-Spalte –'], ...columns.map((c): [string, string] => [String(c.index), c.name])], labelColumn, { 'aria-label': 'Anzeigename', onchange: (e: Event) => { labelColumn = Number((e.target as HTMLSelectElement).value); } });
-    return [h('p', { className: 'muted' }, `${p.rows.length} Objekte. Wählen Sie die Spalten, die ins Projekt kommen, und legen Sie fest, was sie sind. Typ und Wichtigkeit stammen, soweit vorhanden, aus den Hinweiszeilen. `, tip('mapping')),
+    return [h('p', { className: 'muted' }, `${p.rows.length} Objekte.` + (footer ? ` ${footer} Summenzeile(n) am Ende werden nicht übernommen.` : '') + (book?.validations ? ' Auswahllisten und Prüfungen der Excel-Datei werden nicht übernommen.' : '') + ` Wählen Sie die Spalten, die ins Projekt kommen, und legen Sie fest, was sie sind. Typ und Wichtigkeit stammen, soweit vorhanden, aus den Hinweiszeilen. `, tip('mapping')),
       table(['Übernehmen', 'Excel', 'Name im Projekt', 'Art', 'Beispiel'], columns.map((c) => {
         const role = select(ROLES.filter(([r]) => r === 'data' || r === 'step'), c.role === 'step' ? 'step' : 'data', { 'aria-label': 'Art von ' + c.name, onchange: (e: Event) => { c.role = (e.target as HTMLSelectElement).value as Role; c.group = c.role === 'step' ? 'Prozess' : 'Stammdaten'; if (c.role === 'step' && c.kind === 'text') c.kind = 'status'; if (c.role === 'data') c.kind = 'text'; draw(); } });
         return [h('input', { type: 'checkbox', checked: c.include, 'aria-label': c.name + ' übernehmen', onchange: (e: Event) => { c.include = (e.target as HTMLInputElement).checked; } }),

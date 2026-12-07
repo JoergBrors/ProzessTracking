@@ -69,7 +69,7 @@ export type CellType = 's' | 'n' | 'date' | 'cur' | 'pct';
 // style indices in STYLES below
 const S_TEXT = 1, S_DATE = 2, S_CUR = 3, S_PCT = 4, S_NUM = 5, S_QUOTE = 6, S_HEAD = 7, S_HEAD_EDIT = 8, S_HEAD_LOCK = 9;
 const STYLES = `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`
-  + `<numFmts count="3"><numFmt numFmtId="164" formatCode="yyyy\-mm\-dd"/><numFmt numFmtId="165" formatCode="#,##0.00\ &quot;€&quot;"/><numFmt numFmtId="166" formatCode="0.0#\ &quot;%&quot;"/></numFmts>`
+  + `<numFmts count="3"><numFmt numFmtId="164" formatCode="yyyy\-mm\-dd"/><numFmt numFmtId="165" formatCode="#,##0.00\ &quot;€&quot;"/><numFmt numFmtId="166" formatCode="0.0#######%"/></numFmts>`
   + `<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/></patternFill></fill></fills><borders count="1"><border/></borders>`
   + `<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="10"><xf/><xf numFmtId="49" applyNumberFormat="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/><xf numFmtId="166" applyNumberFormat="1"/><xf numFmtId="0"/><xf numFmtId="49" applyNumberFormat="1" quotePrefix="1"/><xf fontId="1" applyFont="1"/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf fontId="1" fillId="3" applyFont="1" applyFill="1"/></cellXfs><dxfs count="1"><dxf><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf></dxfs></styleSheet>`;
 
@@ -84,8 +84,10 @@ export const serialOf = (iso: string): number => Math.round((Date.parse(iso + 'T
 function cellXml(ref: string, v: string, type: CellType | undefined): string {
   const text = (s: number) => `<c r="${ref}"${s ? ` s="${s}"` : ''} t="inlineStr"><is><t xml:space="preserve">${escape(v)}</t></is></c>`;
   if (type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(Date.parse(v + 'T00:00:00Z')).toISOString().slice(0, 10) === v) return `<c r="${ref}" s="${S_DATE}"><v>${serialOf(v)}</v></c>`;
+  // the app keeps 25 for 25 %; Excel keeps the share
+  const stored = type === 'pct' ? String(Number((Number(v) / 100).toPrecision(15))) : v;
   if ((type === 'n' || type === 'cur' || type === 'pct') && /^-?\d+(\.\d+)?$/.test(v) && v.replace(/^-/, '').replace('.', '').replace(/^0+(?=\d)/, '').length <= 15 && !/^-?0\d/.test(v)) {
-    return `<c r="${ref}" s="${type === 'cur' ? S_CUR : type === 'pct' ? S_PCT : S_NUM}"><v>${v}</v></c>`;
+    return `<c r="${ref}" s="${type === 'cur' ? S_CUR : type === 'pct' ? S_PCT : S_NUM}"><v>${stored}</v></c>`;
   }
   return text(/^[=+\-@\t\r]/.test(v) ? S_QUOTE : type === 's' ? S_TEXT : 0);
 }

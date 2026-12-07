@@ -212,10 +212,21 @@ export class Repository {
   }
   data(uuid: string) { return readData(this.db, uuid); }
 
-  create(name: string, data: ProjectData, originUuid: string | null = null): ProjectInfo {
+  identities(uuid: string): { fields: [string, string][]; objects: [string, string][] } {
+    const read = (sql: string) => this.db.prepare(sql).all(uuid).map((r): [string, string] => [String(r['name']), String(r['uuid'])]);
+    return { fields: read('SELECT name, uuid FROM field WHERE project_uuid = ? ORDER BY position'), objects: read('SELECT external_id AS name, uuid FROM object WHERE project_uuid = ? ORDER BY position') };
+  }
+
+  /** Keeps given ids only where no other project uses them: a second copy of a project gets new ones. */
+  private free(table: 'field' | 'object', ids: (string | undefined)[]): (string | undefined)[] {
+    const used = this.db.prepare(`SELECT 1 FROM ${table} WHERE uuid = ?`), seen = new Set<string>();
+    return ids.map((id) => (id && /^[0-9a-f-]{36}$/.test(id) && !seen.has(id) && !used.get(id) && seen.add(id) ? id : undefined));
+  }
+
+  create(name: string, data: ProjectData, originUuid: string | null = null, keep?: Keep): ProjectInfo {
     const now = new Date().toISOString();
     const info: ProjectInfo = { uuid: randomUUID(), name: cleanName(name), revision: 1, createdAt: now, updatedAt: now, archivedAt: null, originUuid, lastBackupAt: null, backupRevision: null };
-    transaction(this.db, () => insertProject(this.db, info, data));
+    transaction(this.db, () => insertProject(this.db, info, data, keep && { fields: this.free('field', keep.fields), objects: this.free('object', keep.objects) }));
     return info;
   }
 

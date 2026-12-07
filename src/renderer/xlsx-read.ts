@@ -60,7 +60,7 @@ async function unzip(buffer: ArrayBuffer, budget: number): Promise<Map<string, s
   return out;
 }
 
-export interface Workbook { sheets: string[]; read(index: number, emptyAllowed?: boolean): SheetData & { formulas: number } }
+export interface Workbook { /** the file has data validations (drop-downs) */ validations: boolean; sheets: string[]; read(index: number, emptyAllowed?: boolean): SheetData & { formulas: number } }
 
 /** Per cell style (xf index): what its number format means, and the format code. */
 function cellStyles(styles: Document | null): { kind: CellKind; code: string }[] {
@@ -90,6 +90,7 @@ export async function openWorkbook(file: File, options: { typed?: boolean } = {}
   const shared = z.has('xl/sharedStrings.xml') ? nodes(get('xl/sharedStrings.xml'), 'si').map((si) => nodes(si, 't').map((t) => t.textContent).join('')) : [];
   return {
     sheets: sheets.map((s) => s.getAttribute('name') ?? ''),
+    validations: [...z].some(([n, t]) => n.startsWith('xl/worksheets/') && t.includes('<dataValidation')),
     read(index, emptyAllowed = false) {
       const sheet = sheets[index];
       if (!sheet) throw Error('Tabellenblatt nicht verfügbar.');
@@ -116,7 +117,10 @@ export async function openWorkbook(file: File, options: { typed?: boolean } = {}
           column = ref ? colIndex(ref) : column + 1;
           if (column < 0) continue;
           const type = cell.getAttribute('t'), value = nodes(cell, 'v')[0]?.textContent ?? '';
-          if (nodes(cell, 'f').length) formulas++;
+          if (nodes(cell, 'f').length) {
+            formulas++;
+            if (options.typed && !nodes(cell, 'v').length) throw Error(`Formel ohne gespeichertes Ergebnis in Zelle ${ref ?? ''}. Bitte die Datei in Excel öffnen und speichern.`);
+          }
           if (type === 's' && shared[Number(value)] === undefined) throw Error('Beschädigte Textreferenz in Zelle ' + (ref ?? ''));
           const v = type === 's' ? shared[Number(value)]! : type === 'inlineStr' ? nodes(cell, 't').map((t) => t.textContent).join('') : type === 'b' ? (value === '1' ? 'true' : 'false') : value;
           if (!String(v).trim()) continue;

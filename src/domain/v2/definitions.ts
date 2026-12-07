@@ -24,6 +24,8 @@ export interface Definitions {
   regexes: RegexDef[];
   formulas: FormulaDef[];
   counters: CounterDef[];
+  /** Formulas over the whole project: kept and written back unchanged, never calculated. */
+  projectFormulas?: string[][];
 }
 /** Kinds of master data a list can represent. Lists keep stable entry ids, can be deactivated instead of deleted and can depend on a parent list. */
 export const MASTER_DATA_KINDS = ['Team', 'Mitarbeiter', 'Verantwortlicher', 'Standort', 'Abteilung', 'Dienstleister', 'Lieferant', 'Gewerk', 'Priorität', 'Statuswert', 'Ressource', 'Kostenstelle', 'Risikokategorie'];
@@ -92,6 +94,7 @@ export function validateDefinitions(input: unknown, headers: string[]): Definiti
     for (const r of references(f.expr)) if (!/^#\d+$/.test(r) || !col(Number(r.slice(1)))) fail(`Formel ${f.id}: Verweis [${r}] ungültig`);
   });
   unique('Formelziele', d.formulas.map((f) => f.col)); unique('Formel-IDs', d.formulas.map((f) => f.id));
+  if (d.projectFormulas !== undefined && (!Array.isArray(d.projectFormulas) || d.projectFormulas.length > LIMITS.formulas || d.projectFormulas.some((r) => !Array.isArray(r) || r.length > 5 || r.some((x) => !str(x, 500))))) fail('Projektformeln');
   try { orderFormulas(d.formulas.map((f) => ({ field: '#' + f.col, expr: f.expr }))); } catch (e) { fail((e as Error).message); }
   return d;
 }

@@ -7,10 +7,11 @@ import { joinLong, TEXT_SHEET } from './limits.js';
 import { computeRow, evalFormula, roundAway } from './formula.js';
 import { parseId } from './numbering.js';
 import { numberOf } from './fieldtypes.js';
+import { describe, MAX_FINDINGS } from './diagnostics.js';
 import { parseValue, VALUE_TYPES, type ValueType } from './fieldtypes.js';
 
 export type Sheets = Record<string, string[][]>;
-export interface Finding { severity: 'error' | 'warn'; code: string; sheet: string; message: string }
+export interface Finding { severity: 'error' | 'warn'; code: string; sheet: string; message: string; /** Excel row and column (1-based) */ row?: number; column?: number; field?: string; value?: string; kind?: string; fix?: string; /** whether the file may still be taken over */ blocks?: boolean }
 
 export const FORMAT_VERSION = 2;
 /** Required sheets with their exact column headers, in order. Optional sheets are checked when present. */
@@ -51,6 +52,7 @@ export const SHEETS: Record<string, { required: boolean; columns: string[] }> = 
   'Adressaten': { required: false, columns: ['Profil', 'Ansichten', 'Scope'] },
   'Risiken': { required: false, columns: ['ID', 'Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme', 'Verantwortlicher'] },
 };
+SHEETS['Identitäten'] = { required: false, columns: ['Art', 'Bezeichnung', 'UUID'] };
 SHEETS['Statusereignisse'] = { required: false, columns: ['Objekt-ID', 'Statusfeld', 'Vorher', 'Nachher', 'Zeitpunkt'] };
 for (const [n, columns] of Object.entries(RESULT_SHEETS)) SHEETS[n] = { required: false, columns };
 SHEETS[TEXT_SHEET] = { required: false, columns: ['ID', 'Teil', 'Inhalt'] };
@@ -63,6 +65,7 @@ export const REGEX_MAX = 200;
 /** Working days in the sheet `Planung`, Monday first. */
 export const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
+const place = (rows: Record<string, string>[], head: string[], o: Record<string, string>, field: string): Partial<Finding> => ({ row: rows.indexOf(o) + 2, column: head.indexOf(field) + 1, field, value: o[field] ?? '' });
 const find = (sheet: string, code: string, message: string, severity: Finding['severity'] = 'error'): Finding => ({ severity, code, sheet, message });
 const table = (rows: string[][] | undefined) => {
   const [first = [], ...body] = rows ?? [];
@@ -116,6 +119,7 @@ function checkPlain(sheets: Sheets): Finding[] {
     const twice = heads.find((h, i) => heads.indexOf(h) !== i);
     if (twice) out.push(find(name, 'header', `Die Spalte „${twice}“ kommt mehrfach vor; die Zuordnung wäre mehrdeutig.`));
   }
+  for (const name of Object.keys(sheets)) if (!SHEETS[name] && name !== 'Auswahllisten' && (sheets[name]?.length ?? 0) > 0) out.push(find(name, 'sheet-unknown', `Das Blatt „${name}“ gehört nicht zum Format und wird nicht übernommen.`, 'warn'));
   if (out.some((f) => f.code === 'sheet-missing' || f.code === 'header')) return out;
 
   const T = (n: string) => table(sheets[n]);
@@ -149,8 +153,8 @@ function checkPlain(sheets: Sheets): Finding[] {
     for (const o of objects) {
       const v = o[f['Name']!] ?? '';
       if (v === '') continue;
-      const p = parseValue(f['Typ'] as ValueType, v);
-      if (!p.ok) out.push(find('Arbeitspakete', 'type-value', `${o[idCol]}: „${f['Name']}“ (${f['Typ']}): ${p.error}`));
+      const p = parseValue(f['Typ'] as ValueType, v, 'datei');
+      if (!p.ok) out.push({ ...find('Arbeitspakete', 'type-value', `${o[idCol]}: „${f['Name']}“ (${f['Typ']}): ${p.error}`), ...place(objects, packages.head, o, f['Name']!) });
     }
   }
 
@@ -162,9 +166,9 @@ function checkPlain(sheets: Sheets): Finding[] {
     if (!f['Liste'] || !entries(f['Liste']).length) { out.push(find('Felddefinitionen', 'list-missing', `${f['Feld-ID']}: Liste „${f['Liste']}“ fehlt`)); continue; }
     for (const o of objects) {
       const shown = o[f['Name']!] ?? '';
-      if (!shown) { if (f['Pflicht'] === 'Ja') out.push(find('Arbeitspakete', 'required-empty', `${o[idCol]}: Pflichtfeld „${f['Name']}“ ist leer`)); continue; }
+      if (!shown) { if (f['Pflicht'] === 'Ja') out.push(find('Arbeitspakete', 'required-empty', `${o[idCol]}: Pflichtfeld „${f['Name']}“ ist leer`, 'warn')); continue; }
       const hit = resolve(f['Liste']!, shown);
-      if (!hit) out.push(find('Arbeitspakete', 'list-value', `${o[idCol]}: „${shown}“ ist kein eindeutiger Eintrag der Liste „${f['Liste']}“`));
+      if (!hit) out.push({ ...find('Arbeitspakete', 'list-value', `${o[idCol]}: „${shown}“ ist kein eindeutiger Eintrag der Liste „${f['Liste']}“`), ...place(objects, packages.head, o, f['Name']!) });
       else if (hit['Aktiv'] !== 'Ja') out.push(find('Arbeitspakete', 'list-inactive', `${o[idCol]}: Eintrag „${shown}“ ist inaktiv`, 'warn'));
     }
     if (f['Abhängiges Feld']) {
@@ -172,7 +176,7 @@ function checkPlain(sheets: Sheets): Finding[] {
       if (!parent) { out.push(find('Felddefinitionen', 'dependent-field', `${f['Feld-ID']}: Abhängiges Feld ${f['Abhängiges Feld']} gibt es nicht`)); continue; }
       for (const o of objects) {
         const child = resolve(f['Liste']!, o[f['Name']!] ?? ''), top = resolve(parent['Liste'] ?? '', o[parent['Name']!] ?? '');
-        if (child && top && child['Übergeordnete ID'] !== top['ID']) out.push(find('Arbeitspakete', 'dependent-value', `${o[idCol]}: „${o[f['Name']!]}“ gehört nicht zu „${o[parent['Name']!]}“`));
+        if (child && top && child['Übergeordnete ID'] !== top['ID']) out.push({ ...find('Arbeitspakete', 'dependent-value', `${o[idCol]}: „${o[f['Name']!]}“ gehört nicht zu „${o[parent['Name']!]}“`), ...place(objects, packages.head, o, f['Name']!) });
       }
     }
   }
@@ -183,7 +187,7 @@ function checkPlain(sheets: Sheets): Finding[] {
   for (const f of fields) if (f['Regex-ID'] && !regexOf(f['Regex-ID']!)) out.push(find('Felddefinitionen', 'regex-ref', `${f['Feld-ID']}: Regex ${f['Regex-ID']} gibt es nicht`));
   for (const f of fields.filter((x) => x['Regex-ID'] && regexOf(x['Regex-ID']!) && !regexProblem(regexOf(x['Regex-ID']!)!['Muster']!))) {
     const re = new RegExp(regexOf(f['Regex-ID']!)!['Muster']!);
-    for (const o of objects) if (o[f['Name']!] && !re.test(o[f['Name']!]!)) out.push(find('Arbeitspakete', 'regex-value', `${o[idCol]}: „${o[f['Name']!]}“ verletzt ${f['Regex-ID']}`));
+    for (const o of objects) if (o[f['Name']!] && !re.test(o[f['Name']!]!)) out.push({ ...find('Arbeitspakete', 'regex-value', `${o[idCol]}: „${o[f['Name']!]}“ verletzt ${f['Regex-ID']}`), ...place(objects, packages.head, o, f['Name']!) });
   }
   const reserved: { id: string; from: number; to: number }[] = [];
   for (const nk of ranges) {
@@ -257,7 +261,7 @@ function checkPlain(sheets: Sheets): Finding[] {
     const target = fx['Zielart'] === 'Feld' ? fields.find((f) => f['Feld-ID'] === fx['Ziel']) : null;
     if (fx['Zielart'] === 'Feld' && (!target || target['Typ'] !== 'Formel')) { out.push(find('Formeln', 'formula-target', `${fx['ID']}: Ziel ${fx['Ziel']} ist kein Formelfeld`)); continue; }
     if (fx['Zielart'] !== 'Feld' && fx['Zielart'] !== 'Projekt') { out.push(find('Formeln', 'formula-target', `${fx['ID']}: Zielart „${fx['Zielart']}“ unbekannt`)); continue; }
-    if (fx['Zielart'] === 'Projekt') { out.push(find('Formeln', 'formula-unsupported', `${fx['ID']}: Projektformeln werden nicht ausgeführt und nicht übernommen.`, 'warn')); continue; }
+    if (fx['Zielart'] === 'Projekt') { out.push(find('Formeln', 'formula-unsupported', `${fx['ID']}: Projektformeln werden aufbewahrt, aber nicht ausgeführt.`, 'warn')); continue; }
     usable.push({ fx: fx as Record<string, string>, name: target!['Name']! });
   }
   if (usable.length) {
@@ -275,7 +279,7 @@ function checkPlain(sheets: Sheets): Finding[] {
           if (expected === null ? stored === '' : Math.abs(Number(stored) - expected) <= 1e-9 && stored !== '') continue;
           if (reported.has(u.name)) continue;
           reported.add(u.name);
-          out.push(find('Arbeitspakete', 'formula-value', `${o[idCol]}: „${u.name}“ ist ${stored || 'leer'}, berechnet ${expected ?? 'nichts'}`));
+          out.push({ ...find('Arbeitspakete', 'formula-value', `${o[idCol]}: „${u.name}“ ist ${stored || 'leer'}, berechnet ${expected ?? 'nichts'}`), ...place(objects, packages.head, o, u.name) });
         }
       }
     } catch (e) { out.push(find('Formeln', 'formula-eval', (e as Error).message)); }
@@ -444,5 +448,9 @@ export function normalizeSheets(sheets: Record<string, string[][]>): Record<stri
 export function checkMaster(...args: Parameters<typeof checkPlain>): ReturnType<typeof checkPlain> {
   let joined: Record<string, string[][]>;
   try { joined = joinLong(args[0] as Record<string, string[][]>); } catch (e) { return [{ severity: 'error', code: 'text', sheet: TEXT_SHEET, message: (e as Error).message }]; }
-  return checkPlain(normalizeSheets(joined), ...(args.slice(1) as []));
+  const all = checkPlain(normalizeSheets(joined), ...(args.slice(1) as []));
+  const out = all.slice(0, MAX_FINDINGS).map((f) => { const [kind, fix] = describe(f.code); return { ...f, kind, fix, blocks: f.severity === 'error' }; });
+  const hidden = all.slice(MAX_FINDINGS);
+  if (hidden.length) out.push({ severity: hidden.some((f) => f.severity === 'error') ? 'error' : 'warn', code: 'more', sheet: '', message: `${hidden.length} weitere Meldungen sind nicht aufgeführt.`, kind: 'Warnung', fix: 'Zuerst die genannten Fehler beheben.', blocks: hidden.some((f) => f.severity === 'error') });
+  return out;
 }

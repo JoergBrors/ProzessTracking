@@ -121,4 +121,11 @@ export function buildProject(p: Prepared, plan: WizardPlan): ProjectData {
   return validate({ ...data, rows, ...(fields.length ? { defs: { ...emptyDefinitions(), fields } } : {}), steps: ordered, ...(layout.length ? { layout } : {}), ...(help.length || plan.intro.trim() ? { help: { intro: plan.intro.trim(), fields: help } } : {}) });
 }
 
+/** Trailing sum rows ("Summe", "Gesamt", "Total") are not objects. */
+export function withoutFooter(p: Prepared): { prepared: Prepared; removed: number } {
+  let end = p.rows.length;
+  while (end > 0 && /^(summe|gesamt(summe)?|total)\b/i.test(p.rows[end - 1]!.find((v) => v.trim())?.trim() ?? '')) end--;
+  return { prepared: { ...p, rows: p.rows.slice(0, end), rowNumbers: p.rowNumbers.slice(0, end) }, removed: p.rows.length - end };
+}
+
 export { prepareSheet };

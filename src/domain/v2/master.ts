@@ -131,7 +131,7 @@ function plainSheets(data: ProjectData, meta: MasterMeta, history: HistoryEntry[
     ...(counterState(defs) ? { 'Nummernkreis-Zustand': counterState(defs)! } : {}),
     'Nummernkreise': [['ID', 'Schema', 'Regex-ID', 'Start', 'Letzter Wert', 'Schritt', 'Scope', 'Reset', 'Reserviert von', 'Reserviert bis', 'Delegation'], ...counters],
     'Regex-Regeln': [['ID', 'Muster', 'Fehler', 'Excel-Formel als Text'], ...(defs?.regexes ?? []).map((r) => [r.id, r.pattern, r.error, `=REGEXTEST(A1;"${r.pattern}")`])],
-    'Formeln': [['ID', 'Zielart', 'Ziel', 'Ausdruck', 'Excel-Beispiel'], ...(defs?.formulas ?? []).map((f) => [f.id, 'Feld', fieldId(f.col), exprToNames(f.expr, data.headers), ''])],
+    'Formeln': [['ID', 'Zielart', 'Ziel', 'Ausdruck', 'Excel-Beispiel'], ...(defs?.formulas ?? []).map((f) => [f.id, 'Feld', fieldId(f.col), exprToNames(f.expr, data.headers), '']), ...(data.defs?.projectFormulas ?? [])],
     'Regeln': [['ID', 'Typ', 'Quelle', 'Ziel', 'Bedingung'], ...rules],
     'Abhängigkeiten': [['Vorgänger', 'Nachfolger', 'Typ', 'Versatz AT'], ...(data.rel?.links ?? []).map((l) => [l.from, l.to, l.type, String(l.lag)])],
     ...(data.rel?.agile ? agileSheets(data) : {}),
@@ -213,6 +213,7 @@ function fromPlain(sheets: Sheets): { name: string; data: ProjectData; history: 
     regexes: body('Regex-Regeln').map(([id, pattern, error]) => ({ id: id!, pattern: pattern!, error: error! })),
     formulas: body('Formeln').filter((f) => f[1] === 'Feld').map(([id, , target, expr]) => ({ id: id!, col: colOf(target!), expr: exprFromNames(expr!, headers) })),
     counters: [...counters.values()],
+    ...(body('Formeln').some((f) => f[1] === 'Projekt') ? { projectFormulas: body('Formeln').filter((f) => f[1] === 'Projekt') } : {}),
   };
 
   const steps = new Map<number, Step>();
@@ -315,5 +316,12 @@ function fromPlain(sheets: Sheets): { name: string; data: ProjectData; history: 
   return { name: body('Projekt')[0]?.[1] || 'Mastervorlage', data, history: historyFromRows(body('Historie')) };
 }
 
-export function masterSheets(...args: Parameters<typeof plainSheets>) { return splitLong({ ...plainSheets(...args), ...resultSheets(args[0], { revision: args[1].revision, history: args[2] ?? [] }) }); }
+/** Technical ids of fields and objects, so that a restore from Excel alone keeps them. */
+export interface Identities { fields: [string, string][]; objects: [string, string][] }
+export function masterSheets(data: Parameters<typeof plainSheets>[0], info: Parameters<typeof plainSheets>[1] & { identities?: Identities }, history?: Parameters<typeof plainSheets>[2]) {
+  const ids = info.identities;
+  return splitLong({ ...plainSheets(data, info, history),
+    ...(ids ? { 'Identitäten': [['Art', 'Bezeichnung', 'UUID'], ...ids.fields.map(([n, u]) => ['Feld', n, u]), ...ids.objects.map(([n, u]) => ['Objekt', n, u])] } : {}),
+    ...resultSheets(data, { revision: info.revision, history: history ?? [] }) });
+}
 export function projectFromMaster(sheets: Parameters<typeof fromPlain>[0]) { return fromPlain(normalizeSheets(joinLong(sheets))); }

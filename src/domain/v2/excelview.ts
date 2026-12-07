@@ -56,7 +56,8 @@ export function excelFormulas(data: ProjectData): CellFormula[] {
     let length = 0, failed = depth > 30; // Excel allows 64 nested functions
     const text = failed ? '' : target.get(col)!.expr.replace(/\s+/g, '').replace(/\[#(\d+)\]/g, (_, i: string) => {
       const n = Number(i), inner = failed || !target.has(n) ? null : body(n, depth + 1);
-      const piece = !target.has(n) ? `${colName(n)}{r}` : inner === null ? ((failed = true), '') : `(ROUND(${inner},8))`;
+      // a percent cell holds the share; the app calculates with the percentage
+      const piece = !target.has(n) ? (type(n) === 'Prozent' ? `(${colName(n)}{r}*100)` : `${colName(n)}{r}`) : inner === null ? ((failed = true), '') : `(ROUND(${inner},8))`;
       length += piece.length;
       if (length > MAX) failed = true;
       return failed ? '' : piece;

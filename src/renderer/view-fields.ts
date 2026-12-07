@@ -119,7 +119,9 @@ export function fieldsView(root: HTMLElement) {
     button('Felddefinitionen speichern', () => run(async () => {
       const moved = renameEntries(data.defs, defs, data.rows);
       const hit = definitionImpact(moved.defs, headers, moved.rows, data.id, data.defs);
-      if (hit.length && !confirm(`${hit.length} vorhandene Werte passen nicht zu den neuen Felddefinitionen, zum Beispiel:\n${hit.slice(0, 5).map((x) => x.object + ' – ' + x.error).join('\n')}\n\nDie Werte bleiben unverändert. Trotzdem speichern?`)) return;
+      const changed = new Set(headers.filter((_, c) => JSON.stringify(data.defs?.fields.find((f) => f.col === c)) !== JSON.stringify(defs.fields.find((f) => f.col === c))));
+      const pending = (data.issued ?? []).filter((i) => i.status !== 'revoked' && (i.status as string) !== 'closed' && i.columns.some((n) => changed.has(n))).length;
+      if ((hit.length || pending) && !confirm([hit.length ? `${hit.length} vorhandene Werte passen nicht zu den neuen Felddefinitionen, zum Beispiel:\n${hit.slice(0, 5).map((x) => x.object + ' – ' + x.error).join('\n')}` : '', pending ? `${pending} offene Delegation(en) enthalten geänderte Felder; ihre Rückgaben werden nach den neuen Regeln geprüft.` : '', 'Die Werte bleiben unverändert. Trotzdem speichern?'].filter(Boolean).join('\n\n'))) return;
       await pt['setDefinitions']!(open.uuid, open.revision, defs.fields.length || defs.lists.length || defs.regexes.length || defs.counters.length || defs.formulas.length ? defs : null);
       await reload();
     }, '✓ Felddefinitionen gespeichert'), { className: 'primary' }),

@@ -683,10 +683,14 @@ export class AppService {
       && Object.values(sheets).every((rows) => Array.isArray(rows) && rows.length <= importLimits.rows && rows.every((r) => Array.isArray(r) && r.length <= importLimits.columns && r.every((c) => typeof c === 'string' && c.length <= importLimits.cell)));
     if (!ok) throw Error('Ungültige Mastervorlage.');
     const problems = checkMaster(sheets as Sheets).filter((f) => f.severity === 'error');
-    if (problems.length) throw Error(`Die Mastervorlage verletzt den Vertrag (${problems.length} Fehler): ` + problems.slice(0, 5).map((f) => `${f.sheet}: ${f.message}`).join('; '));
+    if (problems.length) throw Error(`Die Mastervorlage verletzt den Vertrag (${problems.length} Fehler): ` + problems.slice(0, 5).map((f) => `${f.sheet}${f.row ? ` Zeile ${f.row}, Spalte ${f.column}` : ''}: ${f.message}`).join('; '));
     const made = projectFromMaster(sheets as Sheets);
     const given = typeof name === 'string' && name.trim() ? name : made.name;
-    const fresh = this.created(this.repo.create(text(given), made.data).uuid);
+    const listed = joinLong(sheets as Sheets)['Identitäten']?.slice(1) ?? [];
+    const idOf = (kind: string) => new Map(listed.filter((r) => r[0] === kind).map((r) => [r[1] ?? '', r[2] ?? '']));
+    const fields = idOf('Feld'), objects = idOf('Objekt');
+    const keep = { fields: made.data.headers.map((h) => fields.get(h)), objects: made.data.rows.map((r) => objects.get(r[made.data.id]!.trim())) };
+    const fresh = this.created(this.repo.create(text(given), made.data, null, keep).uuid);
     const origin = (sheets as Sheets)['Projekt']?.[1]?.[0];
     if (origin) this.repo.setMeta('master_origin:' + fresh, origin);
     if (made.history.length) this.repo.setMeta('hist:' + fresh, JSON.stringify(made.history));
@@ -736,7 +740,7 @@ export class AppService {
       clearTimeout(this.timers.get('master:' + id)); this.timers.delete('master:' + id);
       const info = this.repo.info(id), data = this.repo.data(id);
       try {
-        const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision }, this.history(info.uuid));
+        const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision, identities: this.repo.identities(info.uuid) }, this.history(info.uuid));
         const problems = checkMaster(sheets).filter((f) => f.severity === 'error' && f.code !== 'counter-behind');
         if (problems.length) throw Error('Die Daten verletzen den Excel-Vertrag: ' + problems.slice(0, 2).map((f) => f.message).join('; '));
         const file = masterBook(data, sheets, this.excelProfile());
@@ -833,7 +837,7 @@ export class AppService {
     const id = text(uuid, 36), { data, base, rows, notes } = this.mergeInput(id, sheets);
     const plan = planMerge(data, base, rows, null);
     return { changes: plan.changes, notes: [...notes, ...plan.notes], baseRevision: base.revision, revision: this.repo.info(id).revision,
-      token: { revision: this.repo.info(id).revision, target: this.targetHash(id), file: typeof fileHash === 'string' ? fileHash : '' } };
+      token: { revision: this.repo.info(id).revision, target: this.targetHash(id), content: hashOf(Buffer.from(JSON.stringify(sheets))), file: typeof fileHash === 'string' ? fileHash : '' } };
   }
 
   /** Applies the chosen changes after a backup. The same revision check as every other write; the master file is updated afterwards. */
@@ -841,9 +845,13 @@ export class AppService {
     const id = text(uuid, 36);
     if (!Array.isArray(accept) || accept.some((k) => typeof k !== 'string')) throw Error('Ungültige Eingabe.');
     const input = this.mergeInput(id, sheets);
-    const seen = token as { revision?: number; target?: string; file?: string } | undefined;
-    if (seen && (seen.revision !== this.repo.info(id).revision || seen.target !== this.targetHash(id))) throw Error('Projekt oder Master-Datei wurden seit der Vorschau geändert. Bitte die Vorschau neu öffnen.');
+    const seen = token as { revision?: number; target?: string; content?: string; file?: string } | undefined;
+    const current = () => {
+      if (!seen || seen.content !== hashOf(Buffer.from(JSON.stringify(sheets))) || seen.revision !== this.repo.info(id).revision || seen.target !== this.targetHash(id)) throw Error('Projekt oder Datei wurden seit der Vorschau geändert. Bitte die Vorschau neu öffnen.');
+    };
+    current();
     await this.backup(id);
+    current(); // the backup takes time; nothing may have moved meanwhile
     const info = this.repo.info(id), data = this.repo.data(id);
     const plan = planMerge(data, input.base, input.rows, accept as string[]);
     if (plan.applied) {
@@ -1123,7 +1131,7 @@ export class AppService {
     try {
       if (format === 'ptdb') writePtdb(tmp, info, data);
       else if (format === 'master') {
-        const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision }, this.history(info.uuid));
+        const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision, identities: this.repo.identities(info.uuid) }, this.history(info.uuid));
         const problems = checkMaster(sheets).filter((f) => f.severity === 'error' && f.code !== 'counter-behind');
         if (problems.length) throw Error('Die Daten verletzen den Excel-Vertrag: ' + problems.slice(0, 3).map((f) => f.message).join('; '));
         writeFileSync(tmp, masterBook(data, sheets, this.excelProfile()));

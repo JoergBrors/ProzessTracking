@@ -91,3 +91,33 @@ test('CR-54: renaming a list entry keeps the assignments', async () => {
   const next = { ...lists, entries: lists.entries.map((e) => (e.id === 'p1' ? { ...e, display: 'Ada L.' } : e)) };
   assert.deepEqual(renameEntries(lists, next, [['a', 'Ada', 'Nord']]).rows, [['a', 'Ada L.', 'Nord']]);
 });
+
+test('CR-31: a restore from Excel alone keeps field and object ids; a second copy gets new ones', async (t) => {
+  const { AppService } = await import('../../dist/service/app-service.js');
+  const { masterSheets } = await import('../../dist/domain/v2/master.js');
+  const { tempDir } = await import('./helpers.mjs');
+  const a = new AppService(tempDir(t)), b = new AppService(tempDir(t));
+  t.after(() => { a.close(); b.close(); });
+  const id = a.createExample('b'), identities = a.repo.identities(id);
+  const sheets = masterSheets(a.repo.data(id), { id, name: 'x', revision: 1, identities });
+  assert.deepEqual(b.repo.identities(b.importMaster('r', sheets)), identities);
+  const second = b.repo.identities(b.importMaster('r2', sheets));
+  assert.notEqual(second.objects[0][1], identities.objects[0][1]);
+});
+
+test('CR-40: percent cells are native shares and formulas use the percentage', async () => {
+  const { workbook } = await import('../../dist/service/xlsx.js');
+  const { excelFormulas } = await import('../../dist/domain/v2/excelview.js');
+  assert.match(workbook([{ name: 'a', rows: [['p'], ['25']], types: ['pct'] }]).toString('utf8'), /<v>0\.25<\/v>/);
+  const defs = { v: 1, lists: [], entries: [], regexes: [], counters: [], formulas: [{ id: 'f', col: 2, expr: '[#1]*2' }], fields: [{ col: 1, type: 'Prozent' }, { col: 2, type: 'Formel' }] };
+  assert.match(excelFormulas({ headers: ['ID', 'P', 'F'], rows: [['a', '25', '50']], defs })[0].formula, /B\{r\}\*100/);
+});
+
+test('CR-56, CR-43: project formulas survive the roundtrip; sum rows are no objects', async () => {
+  const { masterSheets, projectFromMaster } = await import('../../dist/domain/v2/master.js');
+  const { withoutFooter } = await import('../../dist/domain/wizard.js');
+  const data = { version: 1, headers: ['ID', 'S'], id: 0, label: 0, steps: [{ col: 1, required: false, deps: [] }], rows: [['A', 'Offen']],
+    defs: { v: 1, fields: [], lists: [], entries: [], regexes: [], counters: [], formulas: [], projectFormulas: [['FX', 'Projekt', 'Summe', 'SUM([S])', '']] } };
+  assert.deepEqual(projectFromMaster(masterSheets(data, { id: 'x', name: 'x', revision: 1 })).data.defs.projectFormulas, data.defs.projectFormulas);
+  assert.equal(withoutFooter({ rows: [['a'], ['Summe']], rowNumbers: [2, 3] }).removed, 1);
+});
