@@ -1,5 +1,7 @@
 # V2: Soll-Ist-Matrix (Stand 07.12.2026, Branch feature/v2-completion)
 
+> **Freigabe 2.0.0:** Der Eigentümer hat Merge und Release angeordnet. Die Einordnungen unten stammen aus dem zweiten Review und wurden nicht neu bewertet; spätere Korrekturen stehen in `34-code-review-3.md` und `18-testbericht.md`.
+
 Grundlage: Release-Abnahmecheckliste, Abschnitt 62 des Auftrags (`14-chatgptprompt.md`). Jede Zeile ist eine Prüfbedingung, nicht eine Funktion; die Einordnung nennt, was **belegt** ist. Details je Funktion: `20-implementierungsstatus.md`.
 
 | Nr | Kriterium | Einordnung | Nachweis / Grenze |

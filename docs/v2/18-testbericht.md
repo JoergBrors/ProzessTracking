@@ -84,3 +84,4 @@ Nur Windows. macOS, Windows-Installer und Store: nicht geprüft in dieser Arbeit
 - CI-Testpakete, Lauf 47858700391 auf 944415a, ohne Veröffentlichung: alle acht Ziele erfolgreich. `win-msix-x64` erst in der Wiederholung; im ersten Versuch lief ein Oberflächentest (`help.spec.cjs:96`) in die 5-Sekunden-Zeitgrenze.
 - CI-Testpakete, Lauf 47878228063 auf 2214d6f, ohne Veröffentlichung: fehlgeschlagen. `win-msi-x64` (`help.spec.cjs:96`, 5-Sekunden-Zeitgrenze) lief in der Wiederholung durch; `mac-dmg-x64` scheiterte in der Wiederholung an `reference.spec.cjs`, weil die verzögerte Startprüfung die Fehlermeldung löschte (behoben in 440602e).
 - CI-Testpakete, Lauf 47884525767 auf 440602e, ohne Veröffentlichung: alle acht Ziele erfolgreich. Die Ursache der Zeitüberschreitung in `help.spec.cjs:96` ist nicht untersucht.
+- Feldtypen (57c492e): CI-Testpakete, Lauf 47892146549, alle acht Ziele erfolgreich (`mac-dmg-arm64` in der Wiederholung, im ersten Versuch kein Runner).
