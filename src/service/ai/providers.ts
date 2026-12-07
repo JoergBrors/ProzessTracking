@@ -100,7 +100,7 @@ export async function listModels(fetcher: Fetch, profile: Profile, secret: Secre
 }
 
 export interface ToolCall { id: string; name: string; arguments: string }
-export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string; /** output items of the Responses API, sent back unchanged */ items?: unknown[]; /** an image the user attached to this question, as a data URL */ image?: string }
+export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string; /** output items of the Responses API, sent back unchanged */ items?: unknown[]; /** an image the user attached to this question, as a data URL */ image?: string; /** an attached PDF as a data URL */ file?: { name: string; data: string } }
 export interface ToolSpec { name: string; description: string; inputSchema: object }
 export interface Reply { text: string; toolCalls: ToolCall[]; tokens: number; input: number; output: number; items?: unknown[] }
 
@@ -110,6 +110,7 @@ async function respond(fetcher: Fetch, profile: Profile, secret: Secret, model: 
     if (m.role === 'tool') return [{ type: 'function_call_output', call_id: m.toolCallId, output: m.content }];
     if (m.items) return m.items;
     if (m.image) return [{ role: m.role, content: [{ type: 'input_text', text: m.content }, { type: 'input_image', image_url: m.image }] }];
+    if (m.file) return [{ role: m.role, content: [{ type: 'input_text', text: m.content }, { type: 'input_file', filename: m.file.name, file_data: m.file.data }] }];
     return [{ role: m.role, content: m.content }];
   });
   const body = {
@@ -133,6 +134,7 @@ async function respond(fetcher: Fetch, profile: Profile, secret: Secret, model: 
 
 export async function chat(fetcher: Fetch, profile: Profile, secret: Secret, model: string, messages: Message[], tools: ToolSpec[], signal?: AbortSignal, onText?: (text: string) => void): Promise<Reply> {
   if (profile.kind !== 'gemini') return respond(fetcher, profile, secret, model, messages, tools, signal, onText);
+  if (messages.some((m) => m.file)) throw new ProviderError('CAPABILITY', 'PDF-Anhänge gehen nur mit Microsoft Foundry oder OpenAI.');
   const body = {
     model,
     messages: messages.map((m) => ({

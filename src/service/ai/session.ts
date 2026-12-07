@@ -39,8 +39,9 @@ function checked(input: unknown): Attachment | undefined {
   const a = input as Attachment;
   const name = typeof a.name === 'string' ? a.name.slice(0, 120) : '';
   if (name && typeof a.image === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(a.image) && a.image.length <= 6_000_000) return { name, image: a.image };
+  if (name && typeof a.pdf === 'string' && /^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/.test(a.pdf) && a.pdf.length <= 6_000_000) return { name, pdf: a.pdf };
   if (name && typeof a.text === 'string' && a.text.length <= 100_000) return { name, text: a.text };
-  throw Error('Anhang nicht unterstützt: PNG, JPEG oder WebP bis 4 MB, oder eine Textdatei bis 100.000 Zeichen.');
+  throw Error('Anhang nicht unterstützt: Bild oder PDF bis 4 MB, sonst Text bis 100.000 Zeichen.');
 }
 
 export function createAssistant(service: AppService, version: string, simulated: boolean, onText: (text: string) => void = () => {}) {

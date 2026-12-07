@@ -2,6 +2,7 @@
 import { openProject, pt, run, state, status } from './context.js';
 import { button, field, h, select, table } from './dom.js';
 import { markdown } from './markdown.js';
+import { officeText } from './xlsx-read.js';
 
 type Message = { role: string; content: string };
 let messages: Message[] = [];
@@ -177,19 +178,24 @@ export async function assistantView(root: HTMLElement) {
   }, '✓ Gespräch gelöscht'), { disabled: true });
   await drawChats();
   const question = h('textarea', { rows: 3, maxLength: 4000 });
-  const attach = h('input', { type: 'file', accept: '.png,.jpg,.jpeg,.webp,.txt,.md,.csv' });
+  const attach = h('input', { type: 'file', accept: '.png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.pptx,.txt,.md,.csv' });
   const readAttachment = async () => {
     const f = attach.files?.[0];
     if (!f) return undefined;
     if (f.size > 4_000_000) throw Error('Der Anhang ist größer als 4 MB.');
-    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return { name: f.name, text: await f.text() };
-    const image = await new Promise<string>((done, failed) => {
+    const pdf = /\.pdf$/i.test(f.name);
+    if (!pdf && !/^image\/(png|jpeg|webp)$/.test(f.type)) {
+      const text = /\.(docx|xlsx|pptx)$/i.test(f.name) ? await officeText(f) : await f.text();
+      if (text.length > 100_000) throw Error('Der Text des Anhangs ist länger als 100.000 Zeichen.');
+      return { name: f.name, text };
+    }
+    const data = await new Promise<string>((done, failed) => {
       const reader = new FileReader();
       reader.onload = () => done(String(reader.result));
       reader.onerror = () => failed(Error('Der Anhang ist nicht lesbar.'));
-      reader.readAsDataURL(f);
+      reader.readAsDataURL(pdf ? new Blob([f], { type: 'application/pdf' }) : f);
     });
-    return { name: f.name, image };
+    return pdf ? { name: f.name, pdf: data } : { name: f.name, image: data };
   };
   // the answer while it is being written
   const live = h('p', { className: 'card pre', hidden: true });
@@ -221,6 +227,6 @@ export async function assistantView(root: HTMLElement) {
   draw();
   root.append(h('section', {}, setup), h('section', {}, h('h2', {}, 'Fragen zu Ihren Projekten'),
     h('p', { className: 'muted' }, 'Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'),
-    h('div', { className: 'toolbar' }, chats, remove), context, log, live, proposal, download, field('Ihre Frage', question), field('Anhang (Bild oder Textdatei, optional)', attach),
+    h('div', { className: 'toolbar' }, chats, remove), context, log, live, proposal, download, field('Ihre Frage', question), field('Anhang (Bild, PDF, Office oder Text, optional)', attach),
     h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), infoButton, location.hash === '#assistant' ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!()))), info));
 }

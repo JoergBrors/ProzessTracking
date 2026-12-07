@@ -76,11 +76,17 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await button(page, 'Datei speichern …').click();
   await expect(page.locator('#status')).toContainText('Datei gespeichert');
   expect(fs.existsSync(path.join(dir, 'paket.zip'))).toBe(true);
-  await page.getByLabel('Anhang (Bild oder Textdatei, optional)').setInputFiles({ name: 'notiz.txt', mimeType: 'text/plain', buffer: Buffer.from('Maße 3 x 4 m') });
+  await page.getByLabel('Anhang (Bild, PDF, Office oder Text, optional)').setInputFiles({ name: 'notiz.txt', mimeType: 'text/plain', buffer: Buffer.from('Maße 3 x 4 m') });
   await page.getByLabel('Ihre Frage').fill('paket');
   await button(page, 'Fragen').click();
   await expect(page.getByRole('log')).toContainText('[Anhang: notiz.txt]');
   await expect(page.getByRole('log')).not.toContainText('3 x 4');
+  // a Word file is turned into text in the window
+  const { zip } = await import(require('node:url').pathToFileURL(path.join(root, 'dist', 'service', 'xlsx.js')).href);
+  await page.getByLabel('Anhang (Bild, PDF, Office oder Text, optional)').setInputFiles({ name: 'plan.docx', mimeType: 'application/octet-stream', buffer: zip({ 'word/document.xml': '<w:document xmlns:w="x"><w:body><w:p><w:r><w:t>Aufmaß</w:t></w:r></w:p></w:body></w:document>' }) });
+  await page.getByLabel('Ihre Frage').fill('paket');
+  await button(page, 'Fragen').click();
+  await expect(page.getByRole('log')).toContainText('[Anhang: plan.docx]');
   const second = app.waitForEvent('window');
   await button(page, 'Eigenes Fenster').click();
   const solo = await second;
@@ -90,6 +96,6 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await button(page, 'ⓘ Verbrauch').click();
   await page.getByLabel('Preis je 1 Mio. Eingabe-Token').fill('1');
   await page.getByLabel('Preis je 1 Mio. Ausgabe-Token').fill('2');
-  await expect(page.getByText('Geschätzte Kosten')).toContainText('14 Eingabe- und 7 Ausgabe-Token');
+  await expect(page.getByText('Geschätzte Kosten')).toContainText('16 Eingabe- und 8 Ausgabe-Token');
   await app.close();
 });

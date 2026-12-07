@@ -92,4 +92,8 @@ test('streamed answers are passed on piece by piece; attachments travel with the
   assert.equal(reply.text, 'Hallo');
   assert.equal(sent.stream, true);
   assert.equal(sent.input[0].content[1].type, 'input_image');
+  const pdf = [{ role: 'user', content: 'x', file: { name: 'a.pdf', data: 'data:application/pdf;base64,AA==' } }];
+  await chat(fetcher, { kind: 'openai' }, { value: 'x', type: 'key' }, 'm', pdf, [], undefined, () => {});
+  assert.equal(sent.input[0].content[1].type, 'input_file');
+  await assert.rejects(chat(fetcher, { kind: 'gemini' }, { value: 'x', type: 'key' }, 'm', pdf, []), /PDF/);
 });

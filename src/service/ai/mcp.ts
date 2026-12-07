@@ -211,7 +211,7 @@ export const TOOLS: Tool[] = [
           const editable = list(a['editable']).map((n) => data.headers.indexOf(n));
           if (!rows.length || rows.includes(-1) || !editable.length || editable.includes(-1) || editable.includes(data.id)) throw new ToolError('INVALID_ARGUMENT', 'objects und editable müssen vorhandene Objekt-IDs und Feldnamen sein; die Objekt-ID ist nicht änderbar.');
           delegation = { rows, modes: data.headers.map((_, c) => (editable.includes(c) ? 'write' : c === data.id || c === data.label ? 'read' : 'omit')), recipient: String(a['recipient'] ?? '') };
-          name = `${name}: ${rows.length} Objekte, ausfüllbar ${editable.map((c) => data.headers[c]).join(', ')}`;
+          name = `${name} · Empfänger: ${delegation.recipient || 'nicht angegeben'} · ${rows.length} Objekte: ${rows.map((r) => data.rows[r]![data.id]).join(', ')} · ausfüllbar: ${editable.map((c) => data.headers[c]).join(', ')} · außerdem lesbar: ${delegation.modes.flatMap((m, c) => (m === 'read' ? [data.headers[c]] : [])).join(', ')}`;
         }
         if (kind === 'report') {
           const found = data.rel?.audiences?.find((x) => x.name === a['profile']);

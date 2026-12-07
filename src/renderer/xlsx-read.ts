@@ -140,3 +140,16 @@ export async function openWorkbook(file: File, options: { typed?: boolean } = {}
     },
   };
 }
+
+/** The plain text of a Word, PowerPoint or Excel file, read in the window; formulas and macros are not executed. */
+export async function officeText(file: File): Promise<string> {
+  if (/\.xlsx$/i.test(file.name)) {
+    const book = await openWorkbook(file);
+    return book.sheets.map((name, i) => '## ' + name + '\n' + book.read(i, true).records.map((r) => Array.from(r.values, (v) => v ?? '').join('\t')).join('\n')).join('\n\n');
+  }
+  const zip = await unzip(await file.arrayBuffer(), 50000000);
+  const parts = /\.docx$/i.test(file.name) ? ['word/document.xml']
+    : [...zip.keys()].filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
+  if (!parts.length || parts.some((p) => !zip.has(p))) throw Error('Die Office-Datei enthält keinen lesbaren Text.');
+  return parts.map((p) => nodes(parse(zip.get(p)!), 'p').map((para) => nodes(para, 't').map((t) => t.textContent).join('')).filter(Boolean).join('\n')).join('\n\n');
+}

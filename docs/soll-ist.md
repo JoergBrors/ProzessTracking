@@ -134,3 +134,24 @@ Stand 06.12.2026, Version 0.9.0-rc.6. Nachweise: [Testbericht](test-report.md).
 | Phase G: Kanban (WIP-Limit im Dienst), Scrum-Sprints, Backlog, Methode Hybrid | T: `docs/v2/11-phase-g-agil.md`; keine Story Points, kein Burndown, kein Ziehen und Ablegen |
 | Phase H: Adressatenprofile, Excel-Berichte, Risikoliste, Portfolio | T: `docs/v2/12-phase-h-berichte-portfolio.md`; keine Berechtigungen, keine Diagramme, keine Ressourcen/Budgets |
 | Phasen C bis H | offen (nicht begonnen) |
+
+## V3 (Epic #19): Abgleich mit der Definition of Done
+Stand 08.12.2026, Branch `feature/v3-ai-assistant`. Zeichen wie oben, zusätzlich **TL** teilweise. Anbieter sind in den Tests simuliert.
+
+| Punkt der Definition of Done | Stand | Nachweis / Lücke |
+|---|---|---|
+| Funktionsinventar, jede Funktion zugeordnet oder ausgeschlossen, Abdeckungsprüfung | TL | `inventory.ts`, `ai-mcp.test.mjs`; viele Schreib- und Leseoperationen stehen noch auf „geplant“; CI läuft nur bei Versions-Tags |
+| Dock/Undock, gespeicherte Chats, Projektkontext, Rückfragen | TL | Ansicht und eigenes Fenster, Verläufe; kein andockbares Seitenfeld, offene Entwürfe werden nicht gespeichert und nicht versioniert |
+| Foundry-Standardendpunkt, OpenAI, Google; Prüfung, Modellwahl, Fähigkeitstests | TL | Endpunkt wird eingegeben (kein Vorgabewert); Test prüft Chat und Werkzeuge, nicht Vision oder strukturierte Ausgaben; keine Modellwahl je Aufgabe; Entra-ID-Registrierung auf Vorgabe des Eigentümers nicht; kein Vertex AI |
+| Typisierte MCP-Verträge, dynamische Auswahl, Fehler, Capability Discovery | TL | typisiert und getestet; alle Werkzeuge bei jeder Anfrage, keine dynamische Auswahl |
+| Bestehende Rechen- und Prüflogik, keine zweite Excel-Interpretation | TL | Regelkern wird verwendet; die Rücklese-Prüfung hat einen eigenen Leser für das eigene Format (`master-check.ts`) |
+| Änderungen nur nach Freigabe, Revision, Transaktion, Audit | T | Werte, Ergänzungen, neue Projekte |
+| AI-E2E-001 Gartenhausboden bis ZIP, mit Folgeprompts und Neustart | N | nicht als Test umgesetzt; Entwurf ohne Kanban, Nummernkreise, Regex, Materialplanung |
+| Master-Roundtrips; beide historischen Importfehler als Regression | TL | alle Beispielprojekte werden gepackt und zurückgelesen, nicht mit dem Importer der Oberfläche; die historischen Fehler sind nicht gezielt getestet |
+| Auswertungen als PDF und Excel; Delegations-Export und Rückimport | TL | Excel-Berichte und Erfassungsdatei; kein PDF, kein Rückimport über den Assistenten |
+| Vision-Screenshot zu geprüftem Feld-/Prozessentwurf | U | Bild-Anhang vorhanden, nicht mit einem echten Modell getestet |
+| Security-, Privacy-, Prompt-Injection-, Secret-Leak-, Offline- und Fehlertests | TL | Eigenprüfung ohne Befund, einzelne Fehlertests; keine Prompt-Injection-Tests |
+| Tests in CI mit simulierten Anbietern; echte Anbieter separat | TL | Tests vorhanden, lokal gelaufen; CI nur bei Tag; Foundry vom Eigentümer manuell genutzt |
+| Handbuch, ADRs, Grenzen, Prüfberichte | TL | Hilfe, ADR 0024/0025, diese Tabelle |
+
+Außerhalb der Definition of Done fehlen unter anderem: Handbuchsuche für den Assistenten, Internetrecherche mit Quellen, Anforderungs- und Annahmenmodell, Einfügen aus der Zwischenablage und Ziehen von Dateien, Paket mit PDF, Manifest und Prüfsummen.
