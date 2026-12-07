@@ -91,14 +91,43 @@ function cellXml(ref: string, v: string, type: CellType | undefined): string {
 }
 const head = (ref: string, v: string, kind: HeadKind | undefined) =>
   `<c r="${ref}" s="${kind === 'edit' ? S_HEAD_EDIT : kind === 'locked' ? S_HEAD_LOCK : S_HEAD}" t="inlineStr"><is><t xml:space="preserve">${escape(v)}</t></is></c>`;
-const typedRows = (rows: string[][], types?: CellType[], heads?: HeadKind[]) => rows.map((r, i) => `<row r="${i + 1}">` + r.map((v, j) => (i === 0 ? head(`${colName(j)}1`, v, heads?.[j]) : cellXml(`${colName(j)}${i + 1}`, v, types?.[j]))).join('') + '</row>').join('');
+/** A formula cell with the value the app calculated as cached result, so that readers without a calculation engine see the same value. */
+function formulaXml(ref: string, v: string, formula: string, type: CellType | undefined): string {
+  const numeric = /^-?\d+(\.\d+)?$/.test(v);
+  const style = type === 'cur' ? S_CUR : type === 'pct' ? S_PCT : S_NUM;
+  return `<c r="${ref}" s="${style}"${numeric ? '' : ' t="str"'}><f>${escape(formula)}</f><v>${escape(v)}</v></c>`;
+}
+const typedRows = (rows: string[][], types?: CellType[], view?: SheetView) => rows.map((r, i) => `<row r="${i + 1}">` + r.map((v, j) => {
+  const ref = `${colName(j)}${i + 1}`;
+  if (i === 0) return head(ref, v, view?.heads?.[j]);
+  const f = view?.formulas?.find((x) => x.col === j);
+  return f?.rows[i - 1] ? formulaXml(ref, v, f.formula.replace(/\{r\}/g, String(i + 1)), types?.[j]) : cellXml(ref, v, types?.[j]);
+}).join('') + '</row>').join('');
+
+/** A native Excel table needs data rows and unique, non-empty header texts without control characters; otherwise a plain filter is used. */
+export function tableable(rows: string[][], view: SheetView | undefined): boolean {
+  const head = rows[0] ?? [];
+  return !!view?.filter && rows.length > 1 && head.length > 0 && rows.every((r) => r.length <= head.length)
+    && head.every((h) => h.trim() !== '' && h.length <= 255 && !/[\u0000-\u001f]/.test(h)) && new Set(head.map((h) => h.toLowerCase())).size === head.length;
+}
+function tableXml(id: number, rows: string[][], view: SheetView): string {
+  const ref = `A1:${colName(rows[0]!.length - 1)}${rows.length}`;
+  const columns = rows[0]!.map((name, i) => {
+    const f = view.formulas?.find((x) => x.col === i);
+    // a calculated column: Excel copies the formula into rows added to the table
+    return `<tableColumn id="${i + 1}" name="${escape(name)}"${f ? `><calculatedColumnFormula>${escape(f.formula.replace(/\{r\}/g, '2'))}</calculatedColumnFormula></tableColumn>` : '/>'}`;
+  }).join('');
+  return `<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="${id}" name="Tabelle${id}" displayName="Tabelle${id}" ref="${ref}" totalsRowShown="0"><autoFilter ref="${ref}"/><tableColumns count="${rows[0]!.length}">${columns}</tableColumns><tableStyleInfo name="TableStyleLight1" showRowStripes="0"/></table>`;
+}
 
 /** Header colour: `edit` = may be edited in Excel, `locked` = identifier or calculated (changes are ignored or checked on import). Excel sheet protection is not a security boundary and is not used. */
 export type HeadKind = 'edit' | 'locked' | 'plain';
 /** One data validation for a column (rows below the header). `formula` is in Excel syntax: a literal `"a,b"` or a named range `Name` for a list. */
 export interface Validation { col: number; kind: 'list' | 'whole' | 'decimal' | 'date' | 'custom'; formula?: string; formula2?: string; prompt?: string; error?: string }
 /** Native Excel usability of a sheet: frozen header, filter, column widths, coloured header, drop-downs and checks, highlight of empty mandatory cells. */
-export interface SheetView { freeze?: boolean; filter?: boolean; widths?: number[]; heads?: HeadKind[]; validations?: Validation[]; mandatory?: number[] }
+export interface SheetView { freeze?: boolean; filter?: boolean; widths?: number[]; heads?: HeadKind[]; validations?: Validation[]; mandatory?: number[]; formulas?: CellFormula[] }
+/** A live formula of one column. `formula` is written for Excel row 2; `{r}` stands for the row number. `rows[i]` says whether data row i gets it. */
+export interface CellFormula { col: number; formula: string; rows: boolean[] }
 export interface NamedRange { name: string; ref: string }
 
 const VALIDATION_ROWS = 500; // validated rows below the last used row, so that new objects typed into Excel are checked, too
@@ -108,7 +137,7 @@ function viewXml(rows: string[][], v: SheetView | undefined) {
   const cols = v.widths?.length ? `<cols>${v.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
   const pane = v.freeze ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '';
   const width = Math.max(...rows.map((r) => r.length), 1);
-  const filter = v.filter && rows.length ? `<autoFilter ref="A1:${colName(width - 1)}${rows.length}"/>` : '';
+  const filter = v.filter && rows.length && !tableable(rows, v) ? `<autoFilter ref="A1:${colName(width - 1)}${rows.length}"/>` : '';
   const cf = (v.mandatory ?? []).map((c, i) => `<conditionalFormatting sqref="${colName(c)}2:${colName(c)}${last}"><cfRule type="expression" dxfId="0" priority="${i + 1}"><formula>LEN(TRIM(${colName(c)}2))=0</formula></cfRule></conditionalFormatting>`).join('');
   const dv = (v.validations ?? []).map((x) => {
     const range = `${colName(x.col)}2:${colName(x.col)}${last}`;
@@ -120,7 +149,7 @@ function viewXml(rows: string[][], v: SheetView | undefined) {
 }
 
 function definedNames(sheets: { name: string; rows: string[][]; view?: SheetView }[], names: NamedRange[]) {
-  const filters = sheets.map((s, i) => (s.view?.filter && s.rows.length ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${s.name.replace(/'/g, "''")}'!$A$1:$${colName(Math.max(...s.rows.map((r) => r.length), 1) - 1)}$${s.rows.length}</definedName>` : '')).join('');
+  const filters = sheets.map((s, i) => (s.view?.filter && s.rows.length && !tableable(s.rows, s.view) ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${s.name.replace(/'/g, "''")}'!$A$1:$${colName(Math.max(...s.rows.map((r) => r.length), 1) - 1)}$${s.rows.length}</definedName>` : '')).join('');
   const all = names.map((n) => `<definedName name="${escape(n.name)}">${escape(n.ref)}</definedName>`).join('');
   return filters || all ? `<definedNames>${filters}${all}</definedNames>` : '';
 }
@@ -133,14 +162,23 @@ export function workbook(sheets: { name: string; rows: string[][]; types?: CellT
   const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
   const files: Record<string, string> = {
     '[Content_Types].xml': `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${type}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${type}.styles+xml"/>`
-      + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${type}.worksheet+xml"/>`).join('') + '</Types>',
+      + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${type}.worksheet+xml"/>`).join('')
+      + sheets.filter((s) => tableable(s.rows, s.view)).map((_, i) => `<Override PartName="/xl/tables/table${i + 1}.xml" ContentType="${type}.table+xml"/>`).join('') + '</Types>',
     '_rels/.rels': `<Relationships xmlns="${rel}"><Relationship Id="rId1" Type="${office}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-    'xl/workbook.xml': `<workbook xmlns="${ns}" xmlns:r="${office}"><sheets>` + sheets.map((s, i) => `<sheet name="${escape(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets>' + definedNames(sheets, names) + '</workbook>',
+    'xl/workbook.xml': `<workbook xmlns="${ns}" xmlns:r="${office}"><sheets>` + sheets.map((s, i) => `<sheet name="${escape(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets>' + definedNames(sheets, names) + (sheets.some((s) => s.view?.formulas?.length) ? '<calcPr fullCalcOnLoad="1"/>' : '') + '</workbook>',
     'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${rel}">` + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${office}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + `<Relationship Id="rId${sheets.length + 1}" Type="${office}/styles" Target="styles.xml"/></Relationships>`,
   };
+  let tables = 0;
   sheets.forEach((s, i) => {
     const v = viewXml(s.rows, s.view);
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `<worksheet xmlns="${ns}">${v.before}<sheetData>${typedRows(s.rows, s.types, s.view?.heads)}</sheetData>${v.after}</worksheet>`;
+    let part = '';
+    if (tableable(s.rows, s.view)) {
+      const id = ++tables;
+      files[`xl/tables/table${id}.xml`] = tableXml(id, s.rows, s.view!);
+      files[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = `<Relationships xmlns="${rel}"><Relationship Id="rId1" Type="${office}/table" Target="../tables/table${id}.xml"/></Relationships>`;
+      part = '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>';
+    }
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `<worksheet xmlns="${ns}" xmlns:r="${office}">${v.before}<sheetData>${typedRows(s.rows, s.types, s.view)}</sheetData>${v.after}${part}</worksheet>`;
   });
   files['xl/styles.xml'] = STYLES;
   return zip(files);

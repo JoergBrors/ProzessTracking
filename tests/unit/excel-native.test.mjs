@@ -46,7 +46,7 @@ test('Excel nativ: eingefrorene Kopfzeile, Filter, Spaltenbreiten, farbige Köpf
   const x = text();
   assert.match(x, /<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"\/>/);
   assert.match(x, /<autoFilter ref="A1:/);
-  assert.match(x, /_xlnm\._FilterDatabase/);
+  assert.match(x, /<tableParts count="1"><tablePart r:id="rId1"\/><\/tableParts>/, 'native Excel table with its own filter');
   assert.match(x, /<cols><col min="1"/);
   assert.match(x, /<conditionalFormatting sqref="A2:A/, 'mandatory ID column highlighted when empty');
   assert.match(x, /<conditionalFormatting sqref="B2:B/);

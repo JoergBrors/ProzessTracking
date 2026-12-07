@@ -2,7 +2,8 @@
 // frozen header, filter, coloured headers (editable / locked), highlight of empty mandatory cells.
 // Pure description; the writer is src/service/xlsx.ts. Excel is only a convenience: every value is checked again on import.
 import type { ProjectData } from '../model.js';
-import type { NamedRange, SheetView, Validation } from '../../service/xlsx.js';
+import type { CellFormula, NamedRange, SheetView, Validation } from '../../service/xlsx.js';
+import { recomputeRow } from './definitions.js';
 import { entriesOf } from './lists.js';
 
 /** `kompatibel`: only functions that every Excel version knows. `excel365`: additionally regex checks via REGEXTEST (Microsoft 365, Excel 2024+). */
@@ -13,6 +14,34 @@ export const HELPER_SHEET = 'Auswahllisten';
 const MAX_SERIAL = 2958465; // 9999-12-31
 const colName = (i: number) => { let s = '', n = i + 1; while (n > 0) { s = String.fromCharCode(65 + ((n - 1) % 26)) + s; n = Math.floor((n - 1) / 26); } return s; };
 const q = (s: string) => s.replace(/"/g, '""');
+
+const NUMERIC = ['Zahl', 'Währung', 'Prozent'];
+/**
+ * The formula fields as Excel formulas for the work sheet. Only where Excel gives the same result as the app: every operand is a number
+ * column or another translated formula, and the stored value equals the calculated one. All other formula cells stay fixed values
+ * (documented fallback); the app recalculates every formula on import.
+ */
+export function excelFormulas(data: ProjectData): CellFormula[] {
+  const defs = data.defs;
+  if (!defs?.formulas.length) return [];
+  const type = (col: number) => defs.fields.find((f) => f.col === col)?.type;
+  const target = new Map(defs.formulas.map((f) => [f.col, f]));
+  const known = new Map<number, boolean>();
+  const usable = (col: number): boolean => {
+    const f = target.get(col);
+    if (!f) return NUMERIC.includes(type(col) ?? '');
+    let ok = known.get(col);
+    if (ok === undefined) { known.set(col, false); ok = [...f.expr.matchAll(/\[#(\d+)\]/g)].every((m) => usable(Number(m[1]))); known.set(col, ok); }
+    return ok;
+  };
+  const computed = data.rows.map((r) => recomputeRow(defs, r));
+  return defs.formulas.filter((f) => usable(f.col)).map((f) => {
+    const refs = [...new Set([...f.expr.matchAll(/\[#(\d+)\]/g)].map((m) => `${colName(Number(m[1]))}{r}`))];
+    const body = f.expr.replace(/\[#(\d+)\]/g, (_, i: string) => `${colName(Number(i))}{r}`).replace(/\s+/g, '');
+    const rounded = `IFERROR(ROUND(${body},${type(f.col) === 'Formel' ? 2 : 8}),"")`;
+    return { col: f.col, formula: refs.length ? `IF(COUNT(${refs.join(',')})<${refs.length},"",${rounded})` : rounded, rows: data.rows.map((r, i) => (r[f.col] ?? '') === (computed[i]![f.col] ?? '')) };
+  });
+}
 
 export interface ExcelView { views: Record<string, SheetView>; names: NamedRange[]; helper?: string[][] }
 
@@ -31,6 +60,7 @@ export function excelView(data: ProjectData, sheets: Record<string, string[][]>,
   const heads: ('edit' | 'locked')[] = data.headers.map((_, c) => (c === data.id || defs?.formulas.some((f) => f.col === c) || defs?.fields.find((f) => f.col === c)?.type === 'Auto-ID' ? 'locked' : 'edit'));
   wp.heads = heads;
   if (!defs) return { views, names };
+  wp.formulas = excelFormulas(data);
 
   // ---- helper sheet: one column per list (active entries), plus one column per parent entry for dependent lists
   const columns: { header: string; values: string[] }[] = [];
