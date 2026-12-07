@@ -36,9 +36,10 @@ scripts/release/release-mac.sh arm64   # bzw. x64; lädt zur Notarisierung zu Ap
 - [ ] Signaturstatus in den Release-Notizen (Windows: unsigniert)
 
 ## Testpakete auf Abruf (ohne Store)
-Workflow `.github/workflows/test-packages.yml` (â€žTest packages (manual, no Store)â€œ), nur manueller Start (Actions â†’ Run workflow). Beim Start wird gefragt:
+Workflow `.github/workflows/test-packages.yml` („Test packages (manual, no Store)“), nur manueller Start (Actions → Run workflow). Beim Start wird gefragt:
 - **target:** `windows-exe` (NSIS), `windows-msi`, `windows-msix` (unsigniertes Testpaket), `windows-all`, `macos-dmg` (ad hoc signiert, nicht notarisiert) oder `all`
 - **arch:** `x64`, `arm64` oder `both`
-- **run_tests:** vorher `npm test` ausfÃ¼hren (Standard: nein)
+- **run_tests:** vorher `npm test` ausführen (Standard: nein)
+- **publish:** die Pakete als öffentliches Pre-Release veröffentlichen (Standard: nein)
 
-Die Pakete liegen 14 Tage als Artefakt am Lauf, mit `SHA256SUMS.txt`. Der Workflow hat nur Leserechte, nutzt keine Umgebung, keine Secrets und keine Store-Skripte, erstellt kein Release und lÃ¶st kein Store-Deployment aus (`STORE_PUBLISH_ENABLED` hat hier keine Wirkung). Der Test `tests/unit/test-packages-workflow.test.mjs` sichert das zu. Signierte oder notarisierte Pakete entstehen weiterhin nur Ã¼ber `release.yml`.
+Die Pakete liegen 14 Tage als Artefakt am Lauf, mit `SHA256SUMS.txt`. Mit `publish` legt ein letzter Job nach erfolgreichem Bau aller gewählten Pakete das Pre-Release `testbuild-run<Nummer>` an (für alle sichtbar und herunterladbar, nie „latest“, kein `v*`-Tag); nur dieser Job darf schreiben. Der Workflow nutzt keine Umgebung, keine Secrets und keine Store-Skripte und löst kein Store-Deployment aus (`STORE_PUBLISH_ENABLED` hat hier keine Wirkung). Der Test `tests/unit/test-packages-workflow.test.mjs` sichert das zu. Signierte oder notarisierte Pakete entstehen weiterhin nur über `release.yml`.
