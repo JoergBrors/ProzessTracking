@@ -54,10 +54,17 @@ export interface Issued {
   status?: DelegationStatus;
   /** Objects already returned (applied) at least once. */
   returned?: string[];
-  /** One entry per read-back, oldest first: the documented interim states. */
+  /** Comparison state after read-backs; without it the handed-out `values` apply. `values` never changes. */
+  base?: string[][];
+  /** Every read-back, oldest first, never shortened. */
+  returns?: ReturnRound[];
+  /** Log of an earlier test build; converted into `returns` with the next read-back. */
   interims?: Interim[];
 }
 export interface Interim { at: string; applied: string[]; open: string[] }
+export interface ReturnLine { object: string; field: string; before: string; after: string; result: 'übernommen' | 'nicht übernommen'; reason: string }
+/** `hash`: fingerprint of the returned values; `modified`: time stamp of the returned file. Both serve to recognise older returns. */
+export interface ReturnRound { no: number; at: string; hash: string; modified?: string; lines: ReturnLine[] }
 export type DelegationStatus = 'open' | 'closed' | 'revoked';
 export const DELEGATION_STATUS: DelegationStatus[] = ['open', 'closed', 'revoked'];
 export const STATUS = ['Offen', 'In Bearbeitung', 'Erledigt', 'Nicht erforderlich'];

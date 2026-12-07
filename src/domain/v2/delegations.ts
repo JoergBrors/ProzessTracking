@@ -1,13 +1,26 @@
 // Delegation management (Phase L): object selection, derived status, overdue, progress. Pure rules, no I/O.
-import type { Interim, Issued, ProjectData } from '../model.js';
+import type { Issued, ProjectData, ReturnLine, ReturnRound } from '../model.js';
+import { metrics } from '../rules.js';
 
-/** Adds one read-back to the log; the number and length of lines are limited. */
-export function logInterim(list: Interim[] | undefined, at: string, applied: string[], open: string[]): Interim[] {
-  const cut = (lines: string[]) => {
-    const short = lines.map((l) => l.slice(0, 200));
-    return short.length > 50 ? [...short.slice(0, 49), `… und ${short.length - 49} weitere`] : short;
-  };
-  return [...(list ?? []), { at, applied: cut(applied), open: cut(open) }].slice(-100);
+/** All read-backs; entries of the earlier test build come first, with their text as reason. */
+export function history(i: Issued): ReturnRound[] {
+  if (i.returns) return i.returns;
+  return (i.interims ?? []).map((z, n) => ({ no: n + 1, at: z.at, hash: '', lines: [
+    ...z.applied.map((t): ReturnLine => ({ object: '', field: '', before: '', after: '', result: 'übernommen', reason: t })),
+    ...z.open.map((t): ReturnLine => ({ object: '', field: '', before: '', after: '', result: 'nicht übernommen', reason: t }))] }));
+}
+
+/**
+ * Why a returned file looks older than what was read in last: its content equals an earlier read-back, or the file was saved before one
+ * that is already in. A copy that is older but was never read in and carries a newer time stamp cannot be recognised.
+ */
+export function olderReturn(i: Issued, hash: string, modified?: string): string | undefined {
+  const rounds = history(i), last = rounds[rounds.length - 1];
+  if (!last || last.hash === hash) return undefined;
+  const same = rounds.find((z) => z.hash === hash);
+  if (same) return `Älterer Rückläufer: gleicher Inhalt wie Rückgabe ${same.no}, danach wurde Rückgabe ${last.no} eingelesen.`;
+  const newer = modified ? rounds.find((z) => z.modified && z.modified > modified) : undefined;
+  return newer ? `Älterer Rückläufer: Die Datei wurde vor der Datei der Rückgabe ${newer.no} gespeichert.` : undefined;
 }
 
 export type DerivedStatus = 'Vorbereitet' | 'Fehlgeschlagen' | 'Offen' | 'Teilweise zurück' | 'Vollständig zurück' | 'Abgeschlossen' | 'Widerrufen';
@@ -56,9 +69,15 @@ export function acceptsReturn(i: Issued): string | undefined {
   return undefined;
 }
 
-export interface DelegationRow { id: string; at: string; recipient: string; description: string; due: string; status: DerivedStatus; overdue: boolean; total: number; returned: number; profile: string; interims: Interim[] }
+export interface DelegationRow { id: string; at: string; recipient: string; description: string; due: string; status: DerivedStatus; overdue: boolean; total: number; returned: number; profile: string; complete: number; returns: ReturnRound[] }
+
+/** Objects of the delegation whose process is complete in the project, whatever has been returned. */
+function completed(data: ProjectData, objects: string[]): number {
+  const wanted = new Set(objects);
+  return data.rows.filter((r) => wanted.has(String(r[data.id] ?? '').trim()) && metrics(data, r).status === 'Abgeschlossen').length;
+}
 
 export function overview(data: ProjectData, today: string): DelegationRow[] {
-  return (data.issued ?? []).map((i) => ({ id: i.id, at: i.at, recipient: i.recipient ?? '', description: i.description ?? '', due: i.due ?? '', status: derive(i), overdue: isOverdue(i, today), ...progress(i), profile: i.profile ?? '', interims: i.interims ?? [] }))
+  return (data.issued ?? []).map((i) => ({ id: i.id, at: i.at, recipient: i.recipient ?? '', description: i.description ?? '', due: i.due ?? '', status: derive(i), overdue: isOverdue(i, today), ...progress(i), profile: i.profile ?? '', complete: completed(data, i.objects), returns: history(i) }))
     .sort((a, b) => b.at.localeCompare(a.at));
 }

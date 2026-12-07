@@ -1,3 +1,5 @@
+import type { ReturnRound } from '../model.js';
+import { history } from './delegations.js';
 // V2 phase C: builds the sheets of the master workbook (contract in docs/v2/02-excel-vertrag.md) from one project.
 // Pure domain code; writing the .xlsx is the service's job. `checkMaster` accepts the result when the project is consistent.
 import { isEmptyManagement, managementFromSheets, managementSheets } from './management.js';
@@ -63,11 +65,27 @@ function milestones(data: ProjectData): string[][] {
   return plan.rows.filter((r) => r.endIndex === r.startIndex).map((r) => [r.id, plan.labels[r.id] ?? '', col == null ? '' : rowOf.get(r.id)?.[col] ?? '', r.start, '']);
 }
 
-/** An Excel cell holds at most 32767 characters: the oldest entries are left out first. */
-function interimCell(list: unknown[] | undefined): string {
-  let rest = list ?? [];
-  while (rest.length && JSON.stringify(rest).length > 32000) rest = rest.slice(1);
-  return rest.length ? JSON.stringify(rest) : '';
+const LONG = '@Delegation-Daten';
+const PART = 30000;
+
+/** The baselines and their history. Texts longer than an Excel cell allows are split into the sheet "Delegation-Daten". */
+function delegationSheets(data: ProjectData): Record<string, string[][]> {
+  if (!data.issued?.length) return {};
+  const parts: string[][] = [];
+  const long = (id: string, column: string, text: string) => {
+    if (text.length <= PART) return text;
+    for (let n = 0; n * PART < text.length; n++) parts.push([id, column, String(n + 1), text.slice(n * PART, (n + 1) * PART)]);
+    return LONG;
+  };
+  const baseline = data.issued.map((i) => [i.id, i.at, String(i.revision), i.state ?? 'issued', i.reservation?.counter ?? '', i.reservation?.delegation ?? '',
+    long(i.id, 'Spalten', JSON.stringify(i.columns)), long(i.id, 'Objekte', JSON.stringify(i.objects)), long(i.id, 'Werte', JSON.stringify(i.values)), i.project ?? '', i.recipient ?? '', i.description ?? '', i.due ?? '', i.profile ?? '', i.status ?? '',
+    i.returned?.length ? long(i.id, 'Zurückgegeben', JSON.stringify(i.returned)) : '', '', i.base ? long(i.id, 'Vergleichsstand', JSON.stringify(i.base)) : '']);
+  const rounds = data.issued.flatMap((i) => history(i).flatMap((z) => z.lines.map((l) => [i.id, String(z.no), z.at, z.modified ?? '', z.hash, l.object, l.field, l.before, l.after, l.result, l.reason])));
+  return {
+    'Delegation-Baseline': [['Delegations-ID', 'Zeitpunkt', 'Revision', 'Status', 'Nummernkreis', 'Reservierung', 'Spalten', 'Objekte', 'Werte', 'Projekt-ID', 'Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben', 'Zwischenstände', 'Vergleichsstand'], ...baseline],
+    ...(rounds.length ? { 'Delegationshistorie': [['Delegations-ID', 'Rückgabe', 'Zeitpunkt', 'Datei geändert', 'Prüfsumme', 'Objekt-ID', 'Feld', 'Vorher', 'Nachher', 'Ergebnis', 'Grund'], ...rounds] } : {}),
+    ...(parts.length ? { 'Delegation-Daten': [['Delegations-ID', 'Spalte', 'Teil', 'Inhalt'], ...parts] } : {}),
+  };
 }
 
 export function masterSheets(data: ProjectData, meta: MasterMeta, history: HistoryEntry[] = []): Sheets {
@@ -124,7 +142,7 @@ export function masterSheets(data: ProjectData, meta: MasterMeta, history: Histo
     'Historie': [HISTORY_HEADER, ...historyRows(history)],
     'Eingabelayout': [['Feld-ID', 'Gruppe', 'Reihenfolge', 'Breite'], ...layout],
     ...(defs?.lists.length ? { 'Listen': [['Listen-ID', 'Name', 'Art'], ...defs.lists.map((l) => [l.id, l.name, l.kind ?? ''])] } : {}),
-    ...(data.issued?.length ? { 'Delegation-Baseline': [['Delegations-ID', 'Zeitpunkt', 'Revision', 'Status', 'Nummernkreis', 'Reservierung', 'Spalten', 'Objekte', 'Werte', 'Projekt-ID', 'Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben', 'Zwischenstände'], ...data.issued.map((i) => [i.id, i.at, String(i.revision), i.state ?? 'issued', i.reservation?.counter ?? '', i.reservation?.delegation ?? '', JSON.stringify(i.columns), JSON.stringify(i.objects), JSON.stringify(i.values), i.project ?? '', i.recipient ?? '', i.description ?? '', i.due ?? '', i.profile ?? '', i.status ?? '', i.returned?.length ? JSON.stringify(i.returned) : '', interimCell(i.interims)])] } : {}),
+    ...delegationSheets(data),
     'Projektkonfiguration': config,
     ...(data.help?.fields.length ? { 'Feldhilfe': [['Feld', 'Text', 'Werte'], ...data.help.fields.map((f) => [data.headers[f.col]!, f.text, f.values])] } : {}),
     ...(gates.length ? { 'Prozess-Gates': [['Feld', 'Nr', 'Quelle', 'Operator', 'Erwartet', 'Vergleichsfeld', 'Datumsfeld', 'Tage'], ...gates] } : {}),
@@ -255,12 +273,31 @@ export function projectFromMaster(sheets: Sheets): { name: string; data: Project
     blockOf: Object.fromEntries(body('Themenblöcke').flatMap(([bid, , , objects]) => (objects ?? '').split(';').map((o) => o.trim()).filter(Boolean).map((o) => [o, bid!]))),
     links: body('Abhängigkeiten').map(([from, to, type, lag]) => ({ from: from!, to: to!, type: type!, lag: Number(lag) })),
   };
-  const issued = body('Delegation-Baseline').map(([iid, at, revision, state, counter, delegation, columns, objects, values, origin, recipient, description, due, profile, mstatus, returned, interims]) => ({
-    id: iid!, ...(origin ? { project: origin } : {}), at: at!, revision: Number(revision), objects: JSON.parse(objects!) as string[], columns: JSON.parse(columns!) as string[], values: JSON.parse(values!) as string[][],
-    ...(counter && delegation ? { reservation: { delegation, counter } } : {}), state: state as 'prepared' | 'issued' | 'failed',
-    ...(interims ? { interims: JSON.parse(interims) } : {}), ...(recipient ? { recipient } : {}), ...(description ? { description } : {}), ...(due ? { due } : {}), ...(profile ? { profile } : {}),
-    ...(mstatus ? { status: mstatus as 'open' | 'closed' | 'revoked' } : {}), ...(returned ? { returned: JSON.parse(returned) as string[] } : {}),
-  }));
+  const pieces = body('Delegation-Daten');
+  const full = (id: string, column: string, cell: string | undefined) => (cell === LONG
+    ? pieces.filter((p) => p[0] === id && p[1] === column).sort((a, b) => Number(a[2]) - Number(b[2])).map((p) => p[3]).join('') : cell ?? '');
+  const log = body('Delegationshistorie');
+  const roundsOf = (id: string) => {
+    const rounds: ReturnRound[] = [];
+    for (const [owner, no, at, modified, hash, object, field, before, after, result, reason] of log) {
+      if (owner !== id) continue;
+      let round = rounds.find((z) => z.no === Number(no));
+      if (!round) rounds.push((round = { no: Number(no), at: at ?? '', hash: hash ?? '', ...(modified ? { modified } : {}), lines: [] }));
+      round.lines.push({ object: object ?? '', field: field ?? '', before: before ?? '', after: after ?? '', result: result === 'übernommen' ? 'übernommen' : 'nicht übernommen', reason: reason ?? '' });
+    }
+    return rounds.sort((a, b) => a.no - b.no);
+  };
+  const issued = body('Delegation-Baseline').map(([iid, at, revision, state, counter, delegation, columns, objects, values, origin, recipient, description, due, profile, mstatus, returned, interims, base]) => {
+    const returns = roundsOf(iid!), back = full(iid!, 'Zurückgegeben', returned), compare = full(iid!, 'Vergleichsstand', base);
+    return {
+      id: iid!, ...(origin ? { project: origin } : {}), at: at!, revision: Number(revision),
+      objects: JSON.parse(full(iid!, 'Objekte', objects)) as string[], columns: JSON.parse(full(iid!, 'Spalten', columns)) as string[], values: JSON.parse(full(iid!, 'Werte', values)) as string[][],
+      ...(counter && delegation ? { reservation: { delegation, counter } } : {}), state: state as 'prepared' | 'issued' | 'failed',
+      ...(recipient ? { recipient } : {}), ...(description ? { description } : {}), ...(due ? { due } : {}), ...(profile ? { profile } : {}),
+      ...(mstatus ? { status: mstatus as 'open' | 'closed' | 'revoked' } : {}), ...(back ? { returned: JSON.parse(back) as string[] } : {}),
+      ...(compare ? { base: JSON.parse(compare) as string[][] } : {}), ...(returns.length ? { returns } : interims ? { interims: JSON.parse(interims) } : {}),
+    };
+  });
   const data = validate({
     version: 1, headers, id, label: nameCol >= 0 && nameCol !== id ? nameCol : id, steps: [...steps.values()], rows, ...(layout ? { layout } : {}), defs, ...(help ? { help } : {}), ...(entry ? { entry } : {}), ...(excelColumns ? { excelColumns } : {}),
     ...(issued.length ? { issued } : {}),

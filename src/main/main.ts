@@ -83,7 +83,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
     if (!previewed) throw new Error('Bitte zuerst eine Sicherung auswählen.');
     return previewed;
   };
-  const forward = ['settings', 'setAppearance', 'overview', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
+  const forward = ['settings', 'setAppearance', 'overview', 'health', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
     'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing', 'restoreSettings',
     'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'moveCard', 'portfolio', 'importMaster', 'createTemplate', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'previewDelegation', 'applyDelegation'];
   const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));

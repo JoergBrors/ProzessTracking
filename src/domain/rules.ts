@@ -48,13 +48,6 @@ export function missingReasons(s: ProjectData, r: Row, t: Step, today = todayKey
   return reasons;
 }
 
-/** A step that has not been started and whose predecessor step is not done yet: it cannot be filled in so far. */
-export function waiting(s: ProjectData, r: Row, c: number, today = todayKey()): boolean {
-  const t = s.steps.find((t) => t.col === c);
-  if (!t || stepStatus(t, r[c]) !== 'Offen') return false;
-  return unmet(s, r, t).length > 0 || (t.gates || []).some((g) => g.op === 'done' && gateActive(g, r, today) && !gatePass(s, r, g));
-}
-
 export function violations(s: ProjectData, r: Row, today = todayKey()): string[] {
   const v: string[] = [];
   for (const t of s.steps) {

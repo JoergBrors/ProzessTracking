@@ -1,7 +1,6 @@
-// Steps whose predecessor is not done are locked in the delegation workbook, so that an intermediate state can be read back.
+// The rules of the project inside the delegation workbook.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { waiting } from '../../dist/domain/rules.js';
 import { delegationWorkbook } from '../../dist/service/delegate.js';
 
 const data = {
@@ -14,19 +13,6 @@ const data = {
   rows: [],
 };
 
-test('Folgeschritte sind gesperrt, bis der Vorgänger erledigt ist', () => {
-  const open = ['1', 'a', 'In Bearbeitung', 'Offen', ''];
-  assert.deepEqual([2, 3, 4].map((c) => waiting(data, open, c)), [false, true, true]);
-  const planned = ['1', 'a', 'Erledigt', 'Offen', ''];
-  assert.deepEqual([3, 4].map((c) => waiting(data, planned, c)), [false, true]);
-});
-
-test('begonnene Schritte und Felder ohne Schritt bleiben ausfüllbar', () => {
-  const inconsistent = ['1', 'a', 'Offen', 'Erledigt', ''];
-  assert.equal(waiting(data, inconsistent, 3), false);
-  assert.equal(waiting(data, inconsistent, 1), false);
-});
-
 test('Delegationsdatei: Auswahlliste und Grau folgen dem Vorgänger; ohne ausfüllbaren Vorgänger gesperrt', () => {
   const book = (modes) => delegationWorkbook({ ...data, rows: [['1', 'a', 'Offen', 'Offen', '']] }, { uuid: 'u', name: 'p' }, [0], modes, '2026-12-07', 'd').file.toString('utf8');
   const unlocked = (file) => [...file.split('<worksheet')[2].matchAll(/<c r="([A-Z]+2)" s="2"/g)].map((m) => m[1]);
@@ -36,4 +22,14 @@ test('Delegationsdatei: Auswahlliste und Grau folgen dem Vorgänger; ohne ausfü
   assert.ok(all.includes('<formula>NOT($C2=&quot;Erledigt&quot;)</formula>'), 'grey until then');
   assert.ok(all.includes('name="_Listen"'));
   assert.deepEqual(unlocked(book(['read', 'read', 'read', 'write', 'omit'])), []);
+});
+
+test('alle Regelarten: abbildbare als Formel, die übrigen auf dem Deckblatt gekennzeichnet', () => {
+  const rules = { version: 1, headers: ['ID', 'Anzahl', 'Art', 'Termin', 'Frei', 'Schritt'], id: 0, label: 0, rows: [['1', '', '', '', '', 'Offen']],
+    steps: [{ col: 5, required: true, deps: [], gates: [{ source: 1, op: 'positive' }, { source: 2, op: 'equals', expected: 'Neu "A"' }, { source: 4, op: 'filled' },
+      { source: 3, op: 'dateOrder', compare: 4 }, { source: 4, op: 'filled', whenDate: 3, days: 5 }] }] };
+  const file = delegationWorkbook(rules, { uuid: 'u', name: 'p' }, [0], ['read', 'write', 'write', 'write', 'write', 'write'], '2026-12-07', 'd').file.toString('utf8');
+  assert.ok(file.includes('AND(IFERROR(--$B2&gt;0,FALSE),$C2=&quot;Neu &quot;&quot;A&quot;&quot;&quot;,$E2&lt;&gt;&quot;&quot;)'));
+  assert.equal(file.split('(prüft erst die App beim Einlesen)').length - 1, 2);
+  assert.ok(!file.includes('Nicht erforderlich&quot;</formula1>'), 'a required step cannot be skipped');
 });

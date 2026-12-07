@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { merge, trusted, type Returned } from '../domain/delegation.js';
 import { demoData } from '../domain/demo.js';
-import type { DelegationStatus, EntryLayout, Issued, ProjectData, Step } from '../domain/model.js';
+import type { ReturnLine, DelegationStatus, EntryLayout, Issued, ProjectData, Step } from '../domain/model.js';
 import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } from '../domain/schema-ops.js';
 import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations } from '../domain/rules.js';
 import { validate } from '../domain/validate.js';
@@ -26,7 +26,7 @@ import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
 import { PORTFOLIO_HEAD, portfolioCells, portfolioRow, reportOf } from '../domain/v2/reporting.js';
 import { moveProblem } from '../domain/v2/agile.js';
 import { validateRelations } from '../domain/v2/relations.js';
-import { logInterim, acceptsReturn, overview, selectObjects, type Selection } from '../domain/v2/delegations.js';
+import { history, olderReturn, acceptsReturn, overview, selectObjects, type Selection } from '../domain/v2/delegations.js';
 import { checkMaster, FORMAT_VERSION, type Sheets } from '../domain/v2/contract.js';
 import { masterSheets, projectFromMaster, workColumnTypes } from '../domain/v2/master.js';
 import { excelRows, workbook, xlsx } from './xlsx.js';
@@ -52,7 +52,7 @@ export class AppService {
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private queue: Promise<unknown> = Promise.resolve();
   /** Test hook: called at the interruption points of publishing a delegation file; a thrown error simulates a failure there. */
-  fault?: (point: 'after-file' | 'after-prepare' | 'after-publish') => void;
+  fault?: (point: 'after-file' | 'after-prepare' | 'after-publish' | 'apply-inside') => void;
   private readonly debounceMs: number;
 
   private readonly dataDir: string;
@@ -123,6 +123,13 @@ export class AppService {
         };
       }),
     };
+  }
+
+  /** Backup and master workbook state of one project, shown on every view. */
+  health(uuid: unknown) {
+    const id = text(uuid, 36), info = this.repo.info(id), error = this.error(id), master = this.masterState(id);
+    const backup = error ? '⚠ Sicherung fehlgeschlagen: ' + error : info.backupRevision === info.revision ? 'Sicherung aktuell' : 'Sicherung: Änderungen noch nicht gesichert';
+    return { backup, backupFailed: !!error, master: master.enabled ? 'Master-Excel: ' + master.text : '', masterFailed: master.enabled && !!master.error };
   }
 
   /** State of the automatic master workbook of one project. A local save is never reported as a confirmed cloud synchronisation. */
@@ -551,42 +558,71 @@ export class AppService {
     return r;
   }
 
+  /** Fingerprint of the entered values, independent of row order. */
+  private fingerprint(r: Returned): string {
+    return createHash('sha256').update(JSON.stringify([r.columns, r.entry.map((l) => JSON.stringify(l)).sort()])).digest('hex').slice(0, 32);
+  }
+
+  private compare(data: ProjectData, given: Returned, accept: string[] | null) {
+    const returned = trusted(data, given);
+    const result = merge(data, returned, accept);
+    const handout = data.issued!.find((i) => i.id === returned.delegation)!;
+    const hash = this.fingerprint(returned);
+    const stamp = (given as { modified?: unknown }).modified;
+    const modified = typeof stamp === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(stamp) ? stamp : undefined;
+    const older = olderReturn(handout, hash, modified);
+    // An older file is never preselected: every change of it has to be chosen on purpose.
+    if (older) for (const c of result.changes) if (c.state !== 'rejected') { c.state = 'conflict'; c.reason = older; }
+    return { returned, result, handout, hash, modified };
+  }
+
   /** What a returned workbook would change. Nothing is written. */
   previewDelegation(uuid: unknown, input: unknown) {
     const id = text(uuid, 36);
-    const data = this.repo.data(id);
-    return merge(data, trusted(data, this.returned(id, input)), null).changes;
+    return this.compare(this.repo.data(id), this.returned(id, input), null).result.changes;
   }
 
-  /** Applies the chosen changes after backing up the current state. */
+  /** Applies the chosen changes after backing up the current state. Values, comparison state and history are stored in one transaction. */
   async applyDelegation(uuid: unknown, input: unknown, accept: unknown) {
     const id = text(uuid, 36);
     if (!Array.isArray(accept) || accept.some((k) => typeof k !== 'string')) throw Error('Ungültige Eingabe.');
     const given = this.returned(id, input);
     await this.backup(id);
     const info = this.repo.info(id), data = this.repo.data(id);
-    const returned = trusted(data, given);
-    const result = merge(data, returned, accept as string[]);
-    if (result.applied) {
-      const next = this.repo.replace(id, info.name, { ...data, rows: result.rows, ...(result.defs ? { defs: result.defs } : {}) }, info.revision);
-      this.log(id, result.changes.filter((c) => accept.includes(c.key) && c.state !== 'rejected').map((c) => entry(next.revision, 'Delegation übernommen', c.objectId, c.column, c.before, c.after)));
-      const taken = result.changes.filter((c) => accept.includes(c.key) && c.state !== 'rejected');
-      const touched = new Set(taken.map((c) => c.objectId));
-      // What was read in becomes the new comparison state: the same file can be returned again with the next interim state, even with a value set back.
-      const read = new Map(taken.map((c) => [c.key, c.after]));
-      const list = this.repo.data(id).issued ?? [];
-      if (list.some((i) => i.id === given.delegation)) this.repo.saveIssued(id, list.map((i) => (i.id === given.delegation ? { ...i, values: i.values.map((line, o) => line.map((v, c) => read.get(i.objects[o] + ' ' + i.columns[c]) ?? v)), returned: [...new Set([...(i.returned ?? []), ...i.objects.filter((o) => touched.has(o))])] } : i)));
-      this.changed(id);
-    }
-    const handouts = this.repo.data(id).issued ?? [];
-    if (handouts.some((i) => i.id === given.delegation)) {
-      const done = result.changes.filter((c) => accept.includes(c.key) && c.state !== 'rejected');
-      const line = (c: (typeof done)[number]) => `${c.objectId} ${c.column}: ${c.before || '–'} → ${c.after || '–'}`;
-      this.repo.saveIssued(id, handouts.map((i) => (i.id === given.delegation ? { ...i, interims: logInterim(i.interims, new Date().toISOString(), done.map(line),
-        result.changes.filter((c) => !done.includes(c)).map((c) => line(c) + (c.reason ? ' (' + c.reason + ')' : ' (nicht angehakt)'))) } : i)));
-      this.changed(id);
-    }
-    return { applied: result.applied, rejected: result.changes.filter((c) => accept.includes(c.key) && c.state === 'rejected') };
+    const { returned, result, handout, hash, modified } = this.compare(data, given, accept as string[]);
+    const taken = result.changes.filter((c) => accept.includes(c.key) && c.state !== 'rejected');
+    const rejected = result.changes.filter((c) => accept.includes(c.key) && c.state === 'rejected');
+
+    // The comparison state follows what was read in, and cells in which file and project already agree.
+    const read = new Map(taken.map((c) => [c.key, c.after]));
+    const current = new Map(data.rows.map((r) => [r[data.id]!.trim(), r]));
+    const entered = new Map(returned.entry.map((l) => [l[0]!.trim(), l]));
+    const before = handout.base ?? handout.values;
+    const base = before.map((line, o) => line.map((v, c) => {
+      const object = handout.objects[o]!, taken_ = read.get(object + '\u0000' + handout.columns[c]);
+      if (taken_ !== undefined) return taken_;
+      const inFile = entered.get(object)?.[c + 1], inProject = current.get(object)?.[data.headers.indexOf(handout.columns[c]!)];
+      return inFile !== undefined && inFile === inProject ? inFile : v;
+    }));
+    const moved = JSON.stringify(base) !== JSON.stringify(before);
+    if (!result.changes.length && !moved) return { applied: 0, rejected };
+
+    const rounds = history(handout);
+    const lines: ReturnLine[] = result.changes.map((c) => ({ object: c.objectId, field: c.column, before: c.before, after: c.after,
+      result: taken.includes(c) ? 'übernommen' : 'nicht übernommen', reason: taken.includes(c) ? '' : c.reason || 'nicht angehakt' }));
+    const round = { no: (rounds[rounds.length - 1]?.no ?? 0) + 1, at: new Date().toISOString(), hash, ...(modified ? { modified } : {}), lines };
+    const touched = new Set(taken.map((c) => c.objectId));
+    const issued = data.issued!.map((i) => {
+      if (i.id !== handout.id) return i;
+      const { interims: _old, ...rest } = i;
+      return { ...rest, base, ...(lines.length ? { returns: [...rounds, round] } : {}), returned: [...new Set([...(i.returned ?? []), ...i.objects.filter((o) => touched.has(o))])] };
+    });
+    this.repo.replace(id, info.name, { ...data, rows: result.rows, ...(result.defs ? { defs: result.defs } : {}), issued }, info.revision, (next) => {
+      this.log(id, taken.map((c) => entry(next.revision, 'Delegation übernommen', c.objectId, c.column, c.before, c.after)));
+      this.fault?.('apply-inside');
+    });
+    this.changed(id);
+    return { applied: result.applied, rejected };
   }
 
   /** Without confirmation, rules that create conflicts or mutual blocking are only reported. */
@@ -606,7 +642,7 @@ export class AppService {
   /** Creates a project from a master workbook (sheet name to rows). The workbook must satisfy the Excel contract; nothing is created otherwise. */
   importMaster(name: unknown, sheets: unknown) {
     const ok = sheets && typeof sheets === 'object' && !Array.isArray(sheets) && Object.keys(sheets).length <= 40
-      && Object.values(sheets).every((rows) => Array.isArray(rows) && rows.length <= 20001 && rows.every((r) => Array.isArray(r) && r.length <= 250 && r.every((c) => typeof c === 'string' && c.length <= 32000)));
+      && Object.entries(sheets).every(([name, rows]) => Array.isArray(rows) && rows.length <= (name === 'Delegationshistorie' || name === 'Delegation-Daten' ? 200_001 : 20001) && rows.every((r) => Array.isArray(r) && r.length <= 250 && r.every((c) => typeof c === 'string' && c.length <= 32000)));
     if (!ok) throw Error('Ungültige Mastervorlage.');
     const problems = checkMaster(sheets as Sheets).filter((f) => f.severity === 'error');
     if (problems.length) throw Error(`Die Mastervorlage verletzt den Vertrag (${problems.length} Fehler): ` + problems.slice(0, 5).map((f) => `${f.sheet}: ${f.message}`).join('; '));
@@ -700,7 +736,7 @@ export class AppService {
 
   private checkSheets(sheets: unknown): Sheets {
     const ok = sheets && typeof sheets === 'object' && !Array.isArray(sheets) && Object.keys(sheets).length <= 40
-      && Object.values(sheets).every((rows) => Array.isArray(rows) && rows.length <= 20001 && rows.every((r) => Array.isArray(r) && r.length <= 250 && r.every((c) => typeof c === 'string' && c.length <= 32000)));
+      && Object.entries(sheets).every(([name, rows]) => Array.isArray(rows) && rows.length <= (name === 'Delegationshistorie' || name === 'Delegation-Daten' ? 200_001 : 20001) && rows.every((r) => Array.isArray(r) && r.length <= 250 && r.every((c) => typeof c === 'string' && c.length <= 32000)));
     if (!ok) throw Error('Ungültige Mastervorlage.');
     return sheets as Sheets;
   }

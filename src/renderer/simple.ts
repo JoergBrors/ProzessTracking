@@ -3,7 +3,7 @@ import type { ViewId } from '../domain/views.js';
 
 const KEY = 'pt.simple';
 /** Views that stay visible in the simple view. */
-export const SIMPLE_VIEWS: readonly ViewId[] = ['projects', 'objects', 'dashboard', 'backups', 'help'];
+export const SIMPLE_VIEWS: readonly ViewId[] = ['projects', 'objects', 'dashboard', 'delegations', 'backups', 'help'];
 
 let touring = false;
 /** The guided introduction also visits views that the simple view hides. */

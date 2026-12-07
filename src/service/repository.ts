@@ -190,7 +190,7 @@ export class Repository {
   }
 
   /** Replaces content but keeps identity; the revision keeps increasing. */
-  replace(uuid: string, name: string, data: ProjectData, expectedRevision?: number): ProjectInfo {
+  replace(uuid: string, name: string, data: ProjectData, expectedRevision?: number, also?: (info: ProjectInfo) => void): ProjectInfo {
     return transaction(this.db, () => {
       const old = readInfo(this.db, uuid);
       if (expectedRevision !== undefined && old.revision !== expectedRevision) throw Error('Das Projekt wurde inzwischen geändert. Bitte Ansicht neu laden.');
@@ -199,6 +199,7 @@ export class Repository {
       const keep = keepIdentities(this.db, uuid, valid);
       this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
       insertProject(this.db, info, valid, keep);
+      also?.(info); // further writes of the same transaction
       return info;
     });
   }

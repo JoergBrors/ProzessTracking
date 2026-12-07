@@ -12,8 +12,10 @@ export const FORMAT_VERSION = 2;
 /** Required sheets with their exact column headers, in order. Optional sheets are checked when present. */
 /** Optional trailing columns that are accepted after the fixed header (older files without them stay valid). */
 import { MGMT_SHEETS, managementProblems } from './management.js';
-export const TAIL: Record<string, string[]> = { 'Adressaten': ['ID'], 'Historie': ['Zeitpunkt', 'Feld', 'Vorher', 'Nachher'], 'Listen': ['Art'], 'Delegation-Baseline': ['Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben', 'Zwischenstände'] };
+export const TAIL: Record<string, string[]> = { 'Adressaten': ['ID'], 'Historie': ['Zeitpunkt', 'Feld', 'Vorher', 'Nachher'], 'Listen': ['Art'], 'Delegation-Baseline': ['Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben', 'Zwischenstände', 'Vergleichsstand'] };
 export const SHEETS: Record<string, { required: boolean; columns: string[] }> = {
+  'Delegationshistorie': { required: false, columns: ['Delegations-ID', 'Rückgabe', 'Zeitpunkt', 'Datei geändert', 'Prüfsumme', 'Objekt-ID', 'Feld', 'Vorher', 'Nachher', 'Ergebnis', 'Grund'] },
+  'Delegation-Daten': { required: false, columns: ['Delegations-ID', 'Spalte', 'Teil', 'Inhalt'] },
   'Projekt': { required: true, columns: ['Projekt-ID', 'Name', 'Methode', 'Revision', 'Formatversion'] },
   'Arbeitspakete': { required: true, columns: [] }, // columns come from Felddefinitionen
   'Felddefinitionen': { required: true, columns: ['Feld-ID', 'Name', 'Typ', 'Pflicht', 'Liste', 'Standardwert', 'Regex-ID', 'Nummernkreis', 'Abhängiges Feld'] },
@@ -174,13 +176,13 @@ export function checkMaster(sheets: Sheets): Finding[] {
   unique('Listen', 'Name', T('Listen').rows.map((l) => l['Name']!));
   for (const e of lists) if (sheets['Listen'] && !T('Listen').rows.some((l) => l['Name'] === e['Liste'])) out.push(find('Listen', 'list-unknown', `Liste „${e['Liste']}“ steht nicht im Blatt Listen`));
   for (const d of T('Delegation-Baseline').rows) {
-    for (const col of ['Spalten', 'Objekte', 'Werte']) { try { if (!Array.isArray(JSON.parse(d[col]!))) throw 0; } catch { out.push(find('Delegation-Baseline', 'baseline-json', `${d['Delegations-ID']}: ${col} ist keine JSON-Liste`)); } }
+    for (const col of ['Spalten', 'Objekte', 'Werte']) { if (d[col] === '@Delegation-Daten') continue; try { if (!Array.isArray(JSON.parse(d[col]!))) throw 0; } catch { out.push(find('Delegation-Baseline', 'baseline-json', `${d['Delegations-ID']}: ${col} ist keine JSON-Liste`)); } }
     if (!['prepared', 'issued', 'failed'].includes(d['Status']!)) out.push(find('Delegation-Baseline', 'baseline-state', `${d['Delegations-ID']}: Status „${d['Status']}“ unbekannt`));
   }
   for (const d of T('Delegation-Baseline').rows) {
     if (d['Verwaltungsstatus'] && !['open', 'closed', 'revoked'].includes(d['Verwaltungsstatus'])) out.push(find('Delegation-Baseline', 'baseline-status', `${d['Delegations-ID']}: Verwaltungsstatus „${d['Verwaltungsstatus']}“ ist unbekannt (open, closed, revoked).`));
     if (d['Frist'] && !/^\d{4}-\d{2}-\d{2}$/.test(d['Frist'])) out.push(find('Delegation-Baseline', 'baseline-due', `${d['Delegations-ID']}: Frist „${d['Frist']}“ ist kein Datum (JJJJ-MM-TT).`));
-    if (d['Zurückgegeben']) { try { if (!Array.isArray(JSON.parse(d['Zurückgegeben']))) throw 0; } catch { out.push(find('Delegation-Baseline', 'baseline-json', `${d['Delegations-ID']}: „Zurückgegeben“ ist keine Liste.`)); } }
+    if (d['Zurückgegeben'] && d['Zurückgegeben'] !== '@Delegation-Daten') { try { if (!Array.isArray(JSON.parse(d['Zurückgegeben']))) throw 0; } catch { out.push(find('Delegation-Baseline', 'baseline-json', `${d['Delegations-ID']}: „Zurückgegeben“ ist keine Liste.`)); } }
     if (d['Zwischenstände']) { try { if (!Array.isArray(JSON.parse(d['Zwischenstände']))) throw 0; } catch { out.push(find('Delegation-Baseline', 'baseline-json', `${d['Delegations-ID']}: „Zwischenstände“ ist keine Liste.`)); } }
   }
   unique('Delegation-Baseline', 'Delegations-ID', T('Delegation-Baseline').rows.map((d) => d['Delegations-ID']!));

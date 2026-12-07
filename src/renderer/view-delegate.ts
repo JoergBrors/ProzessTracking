@@ -73,7 +73,7 @@ export function returnPanel(root: HTMLElement) {
       if (index < 0) throw Error('Das ist keine Delegationsdatei von ProzessTracking.');
       return book.read(index).records;
     };
-    const returned = parseReturned(sheet('Erfassung'), sheet(META_SHEET));
+    const returned = { ...parseReturned(sheet('Erfassung'), sheet(META_SHEET)), modified: new Date(file.files![0]!.lastModified).toISOString() };
     const changes = await pt['previewDelegation']!(open.uuid, returned);
     const boxes = changes.map((c: any) => h('input', { type: 'checkbox', checked: c.state === 'apply', disabled: c.state === 'rejected', 'aria-label': c.objectId + ' ' + c.column + ' übernehmen' }));
     const count = (s: string) => changes.filter((c: any) => c.state === s).length;

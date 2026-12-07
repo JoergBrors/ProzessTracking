@@ -54,7 +54,7 @@ export function trusted(data: ProjectData, r: Returned): Returned {
   if (at.some((i) => i < 0)) throw Error('Die Spalten der Delegationsdatei wurden verändert.');
   return {
     project: r.project, delegation: base.id, columns: base.columns,
-    original: base.objects.map((o, i) => [o, ...base.values[i]!]),
+    original: base.objects.map((o, i) => [o, ...(base.base ?? base.values)[i]!]),
     entry: r.entry.map((l) => [l[0]!, ...at.map((i) => l[i + 1] ?? '')]),
     ...(base.reservation ? { reservation: base.reservation } : {}),
   };

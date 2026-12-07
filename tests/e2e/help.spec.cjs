@@ -304,6 +304,26 @@ test('Projektliste: Tabelle als Standard, kleine und große Kacheln', async () =
   await app.close();
 });
 
+test('Navigation und Status bei kleinem Fenster und 200 % Zoom: erreichbar, kein Querscrollen', async () => {
+  const { app, page, errors } = await launch();
+  await demo(page, 'NE4-Demo anlegen');
+  await expect(page.locator('#health')).toContainText('Sicherung');
+  for (const [width, height, zoom] of [[900, 420, 1], [1200, 800, 2], [640, 480, 1]]) {
+    await page.setViewportSize({ width, height });
+    await app.evaluate(({ BrowserWindow }, z) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(z), zoom);
+    await nav(page, 'Hilfe & Anleitung');
+    await expect(page.locator('#title')).toHaveText('Hilfe & Anleitung');
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await nav(page, 'Objekte');
+    await expect(page.locator('#title')).toHaveText('Objekte');
+    await page.getByRole('switch', { name: /Einfache Ansicht/ }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('switch', { name: /Einfache Ansicht/ })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width}x${height} @${zoom}`).toBeLessThanOrEqual(1);
+  }
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
 test('Einfache Ansicht: nur das Nötigste, Rückkehr zur vollen Ansicht', async () => {
   const { app, page, errors } = await launch();
   const names = async () => (await page.locator('#nav button').allTextContents()).map((x) => x.trim());
@@ -319,7 +339,7 @@ test('Einfache Ansicht: nur das Nötigste, Rückkehr zur vollen Ansicht', async 
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
-  expect(await names()).toEqual(['Projekte', 'Dashboard', 'Objekte', 'Sicherungen', 'Hilfe & Anleitung']);
+  expect(await names()).toEqual(['Projekte', 'Dashboard', 'Objekte', 'Delegationen', 'Sicherungen', 'Hilfe & Anleitung']);
   await expect(button(page, 'Delegation zurücklesen …')).toBeVisible();
   await expect(button(page, /Wert für Auswahl setzen/)).toHaveCount(0);
   await page.getByLabel('NE4-001 zum Delegieren auswählen').check();

@@ -115,7 +115,7 @@ export async function projectsView(root: HTMLElement) {
       title: p.name + (p.archivedAt ? ' (archiviert)' : ''),
       backup: () => [h('p', { className: 'muted' }, 'Letzte Sicherung: ' + date(p.lastBackupAt) + (p.backupRevision === p.revision ? '' : ' · Änderungen noch nicht gesichert') + (p.mirrorState ? ' · ' + p.mirrorState : '')),
         p.backupError ? h('p', { className: 'error' }, p.backupError) : null],
-      master: p.master?.enabled && !isSimple() ? h('p', { className: p.master.error ? 'error' : 'muted', role: p.master.error ? 'alert' : 'status' }, 'Master-Excel: ' + p.master.text + (p.master.lastOkAt ? ' · zuletzt ' + date(p.master.lastOkAt) : '') + (p.master.file ? ' · ' + p.master.file : ''),
+      master: p.master?.enabled ? h('p', { className: p.master.error ? 'error' : 'muted', role: p.master.error ? 'alert' : 'status' }, 'Master-Excel: ' + p.master.text + (p.master.lastOkAt ? ' · zuletzt ' + date(p.master.lastOkAt) : '') + (p.master.file ? ' · ' + p.master.file : ''),
         ' ', button('Excel jetzt aktualisieren', () => act(() => pt['exportMasterNow']!(p.uuid), '✓ Master-Excel geschrieben'), { 'aria-label': 'Master-Excel jetzt aktualisieren: ' + p.name })) : null,
       open: button('Öffnen', () => switchTo(p.uuid), { className: 'primary', 'aria-label': p.name + ' öffnen' }),
       actions: [
@@ -147,7 +147,7 @@ export async function projectsView(root: HTMLElement) {
         const x = parts(p, shared);
         return [h('strong', {}, x.title), String(p.objects), p.progress + ' %', String(p.openSteps), String(p.blockedSteps), String(p.overdue),
           h('span', {}, date(p.lastBackupAt), p.backupRevision === p.revision ? '' : h('div', { className: 'muted' }, 'Änderungen noch nicht gesichert'), p.backupError ? h('div', { className: 'error' }, p.backupError) : ''),
-          h('div', { className: 'toolbar' }, x.open, more(p.name, h('div', { className: 'toolbar' }, ...x.actions), x.master))];
+          h('div', {}, h('div', { className: 'toolbar' }, x.open, more(p.name, h('div', { className: 'toolbar' }, ...x.actions))), p.mirrorState ? h('div', { className: 'muted' }, p.mirrorState) : '', x.master ?? '')];
       });
       list.replaceChildren(table(['Projekt', 'Objekte', 'Fortschritt', 'Offen', 'Blockiert', 'Überfällig', 'Letzte Sicherung', 'Aktionen'], rows, 'Projektliste'));
       list.querySelectorAll('tbody tr').forEach((tr, n) => tr.setAttribute('data-project', shown[n].name));
@@ -157,7 +157,7 @@ export async function projectsView(root: HTMLElement) {
       const small = view === 'small', mergeArea = small ? shared : h('div'), x = parts(p, mergeArea);
       const body = small
         ? [h('p', {}, `${p.objects} Objekte · ${p.progress} %`), p.overdue ? h('p', { className: 'error' }, p.overdue + ' überfällig') : null, p.backupError ? h('p', { className: 'error' }, p.backupError) : null,
-          h('div', { className: 'toolbar' }, x.open), more(p.name, ...x.backup(), x.master, h('div', { className: 'toolbar' }, ...x.actions))]
+          ...x.backup(), x.master, h('div', { className: 'toolbar' }, x.open), more(p.name, h('div', { className: 'toolbar' }, ...x.actions))]
         : [h('p', {}, `${p.objects} Objekte · ${p.progress} % Fortschritt · ${p.openSteps} offene, ${p.blockedSteps} blockierte, ${p.overdue} überfällige Schritte`), ...x.backup(), x.master, mergeArea,
           h('div', { className: 'toolbar' }, x.open, ...x.actions)];
       return h('section', { 'data-project': p.name }, h('h3', {}, x.title), ...body.filter(Boolean) as Node[]);

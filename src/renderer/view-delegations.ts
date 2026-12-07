@@ -12,11 +12,16 @@ const STATES: DerivedStatus[] = ['Offen', 'Teilweise zurück', 'Vollständig zur
 const when = (iso: string) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
 
 function interimLog(r: DelegationRow) {
-  const last = r.interims[r.interims.length - 1];
+  const last = r.returns[r.returns.length - 1];
   if (!last) return '–';
-  return h('details', {}, h('summary', {}, `${r.interims.length} eingelesen, zuletzt ${when(last.at)}`),
-    ...[...r.interims].reverse().map((z) => h('div', {}, h('strong', {}, `${when(z.at)}: ${z.applied.length} übernommen, ${z.open.length} nicht übernommen`),
-      h('ul', {}, ...z.applied.map((l) => h('li', {}, l)), ...z.open.map((l) => h('li', { className: 'muted' }, 'Nicht übernommen: ' + l))))));
+  const line = (l: DelegationRow['returns'][number]['lines'][number]) => {
+    const text = l.object ? `${l.object} ${l.field}: ${l.before || '–'} → ${l.after || '–'}` : l.reason;
+    return l.result === 'übernommen' ? h('li', {}, text) : h('li', { className: 'muted' }, 'Nicht übernommen: ' + text + (l.object && l.reason ? ' (' + l.reason + ')' : ''));
+  };
+  const count = (z: DelegationRow['returns'][number], result: string) => z.lines.filter((l) => l.result === result).length;
+  return h('details', {}, h('summary', {}, `${r.returns.length} eingelesen, zuletzt ${when(last.at)}`),
+    ...[...r.returns].reverse().map((z) => h('div', {}, h('strong', {}, `Rückgabe ${z.no}, ${when(z.at)}: ${count(z, 'übernommen')} übernommen, ${count(z, 'nicht übernommen')} nicht übernommen`),
+      h('ul', {}, ...z.lines.map(line)))));
 }
 
 export async function delegationsView(root: HTMLElement) {
@@ -33,8 +38,8 @@ export async function delegationsView(root: HTMLElement) {
     const overdue = rows.filter((r) => r.overdue).length;
     list.replaceChildren(
       h('p', { role: 'status' }, `${rows.length} Delegation(en), davon ${overdue} überfällig.`),
-      shown.length ? table(['Datum', 'Empfänger', 'Auftrag', 'Frist', 'Fortschritt', 'Status', 'Zwischenstände', 'Aktionen'], shown.map((r) => [
-        r.at.slice(0, 10), r.recipient || '–', r.description || '–', r.due ? r.due + (r.overdue ? ' (überfällig)' : '') : '–', `${r.returned} von ${r.total}`, pill(r.status), interimLog(r),
+      shown.length ? table(['Datum', 'Empfänger', 'Auftrag', 'Frist', 'Zurückgemeldet', 'Fachlich fertig', 'Status', 'Zwischenstände', 'Aktionen'], shown.map((r) => [
+        r.at.slice(0, 10), r.recipient || '–', r.description || '–', r.due ? r.due + (r.overdue ? ' (überfällig)' : '') : '–', `${r.returned} von ${r.total}`, `${r.complete} von ${r.total}`, pill(r.status), interimLog(r),
         h('span', { className: 'toolbar' },
           ...(r.status === 'Abgeschlossen' || r.status === 'Widerrufen'
             ? [button('Wieder öffnen', () => run(async () => { await pt['setDelegationStatus']!(open.uuid, r.id, 'open'); await reload(); }), { 'aria-label': 'Delegation wieder öffnen ' + (r.recipient || r.id) })]

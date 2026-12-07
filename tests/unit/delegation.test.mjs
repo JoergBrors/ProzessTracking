@@ -1,4 +1,5 @@
-import { waiting } from '../../dist/domain/rules.js';
+import { satisfied } from '../../dist/domain/rules.js';
+import { masterSheets, projectFromMaster } from '../../dist/domain/v2/master.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -109,7 +110,7 @@ test('Delegationsdatei: Deckblatt mit Erklärungen und Beispiel, nur Eingabezell
   const styles = [...entry.matchAll(/<c r="([A-Z]+)(\d+)" s="(\d)"/g)];
   const unlocked = styles.filter((m) => m[3] === '2').map((m) => m[1] + m[2]);
   const demo = service.open(a).data, col = demo.headers.indexOf('Montage');
-  const fillable = [1, 3].filter((r) => !waiting(demo, demo.rows[r], col)).length;
+  const fillable = [1, 3].filter((r) => demo.rows[r][col] !== 'Offen' || demo.steps.find((x) => x.col === col).deps.every((d) => satisfied(demo, demo.rows[r], d))).length;
   assert.equal(unlocked.length, fillable, 'one writable column, only objects whose predecessor is done: ' + unlocked);
   assert.ok(!entry.includes('Musterstadt'), 'omitted fields are not handed over');
   assert.equal(revision(service, a), 2, 'delegating does not change the project');
@@ -271,7 +272,59 @@ test('Zwischenstände: dieselbe Datei erneut zurücklesen, auch mit zurückgeset
   assert.deepEqual(service.previewDelegation(a, second).map((c) => [c.after, c.state]), [[original, 'apply']]);
   assert.equal((await apply(second)).applied, 1);
   assert.equal(service.open(a).data.rows[1][2], original);
-  const log = service.delegations(a)[0].interims;
-  assert.deepEqual(log.map((z) => z.applied.length), [1, 1]);
-  assert.match(log[0].applied[0], /Ort: .* → Zwischenstand/);
+  const row = service.delegations(a)[0];
+  assert.deepEqual(row.returns.map((z) => [z.no, z.lines.length, z.lines[0].result]), [[1, 1, 'übernommen'], [2, 1, 'übernommen']]);
+  const issued = service.open(a).data.issued[0];
+  assert.equal(issued.values[0][0], original, 'the handed-out state never changes');
+});
+
+test('Rückläufer: identisch ändert nichts, ein älterer ist nicht vorausgewählt', async (t) => {
+  const service = setup(t);
+  const a = service.createDemo('A');
+  const first = returned(service, a, ['Ort'], { Ort: 'Stand 1' });
+  const second = { ...first, entry: [[first.entry[0][0], 'Stand 2']] };
+  const apply = async (file) => service.applyDelegation(a, file, service.previewDelegation(a, file).filter((c) => c.state === 'apply').map((c) => c.key));
+  await apply(first);
+  await apply(second);
+  assert.deepEqual(service.previewDelegation(a, second), [], 'identical return');
+  const rev = revision(service, a);
+  assert.equal((await service.applyDelegation(a, second, [])).applied, 0);
+  assert.equal(revision(service, a), rev, 'identical return writes nothing');
+  const old = service.previewDelegation(a, first);
+  assert.deepEqual(old.map((c) => c.state), ['conflict']);
+  assert.match(old[0].reason, /Älterer Rückläufer/);
+  const early = service.previewDelegation(a, { ...second, entry: [[first.entry[0][0], 'nie gelesen']], modified: '2000-01-01T00:00:00.000Z' });
+  assert.equal(early[0].state, 'apply', 'without an earlier time stamp on record nothing is claimed');
+});
+
+test('Rückgabe ist eine Transaktion: ein Fehler beim Speichern ändert weder Werte noch Vergleichsstand noch Historie', async (t) => {
+  const service = setup(t);
+  const a = service.createDemo('A');
+  const back = returned(service, a, ['Ort'], { Ort: 'Neu' });
+  const state = () => JSON.stringify([service.open(a).data, service.history(a)]);
+  const before = state(), keys = service.previewDelegation(a, back).map((c) => c.key);
+  service.fault = (point) => { if (point === 'apply-inside') throw Error('Abbruch'); };
+  await assert.rejects(() => service.applyDelegation(a, back, keys), /Abbruch/);
+  service.fault = undefined;
+  assert.equal(state(), before);
+});
+
+test('Historie vollständig, auch in der Master-Excel mit sehr großer Delegation', async (t) => {
+  const service = setup(t);
+  const a = service.createDemo('A');
+  const back = returned(service, a, ['Ort'], { Ort: 'x' });
+  for (let n = 1; n <= 120; n++) {
+    const file = { ...back, entry: [[back.entry[0][0], 'Stand ' + n]] };
+    await service.applyDelegation(a, file, service.previewDelegation(a, file).map((c) => c.key));
+  }
+  const data = service.open(a).data;
+  assert.equal(data.issued[0].returns.length, 120);
+  const big = { ...data, issued: [{ ...data.issued[0], objects: Array.from({ length: 3000 }, (_, i) => 'OBJEKT-' + i), values: Array.from({ length: 3000 }, () => ['x'.repeat(30)]), base: undefined }] };
+  delete big.issued[0].base;
+  const sheets = masterSheets(big, { id: a, name: 'A', revision: 1 });
+  assert.ok(Object.values(sheets).every((rows) => rows.every((r) => r.every((c) => String(c).length <= 32000))), 'no cell beyond the Excel limit');
+  assert.equal(sheets['Delegationshistorie'].length, 121);
+  const copy = projectFromMaster(sheets).data;
+  assert.deepEqual(copy.issued[0].values, big.issued[0].values);
+  assert.deepEqual(copy.issued[0].returns, big.issued[0].returns);
 });

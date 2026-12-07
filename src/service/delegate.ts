@@ -3,9 +3,9 @@
 import { colName } from '../domain/columns.js';
 import { MARKER, META_SHEET } from '../domain/delegation.js';
 import { fieldGuide } from '../domain/guide.js';
-import type { ProjectData } from '../domain/model.js';
-import { satisfied, waiting } from '../domain/rules.js';
-import { kindOf } from '../domain/values.js';
+import type { Gate, ProjectData } from '../domain/model.js';
+import { gateDescription, gatePass, satisfied } from '../domain/rules.js';
+import { kindOf, stepStatus } from '../domain/values.js';
 import { escape, zip } from './xlsx.js';
 
 /** Per column: not handed over, shown locked, or open for input. */
@@ -52,6 +52,16 @@ function sheet(rows: Cell[][], widths: number[], extra: { freeze?: boolean; vali
 /** Numbers reserved for this delegation: new objects may be entered under these ids. */
 export interface Reserved { delegation: string; counter: string; ids: string[] }
 
+/** Rules Excel cannot check here: date order (cells are text) and rules that only apply close to a date. */
+const excelCan = (g: Gate) => g.op !== 'dateOrder' && g.whenDate == null;
+
+/** The cover sheet says for every requirement of a field to be filled in whether only the app checks it. */
+function requirementTexts(data: ProjectData, texts: string[], mode: Mode, col: number): string[] {
+  const t = data.steps.find((s) => s.col === col);
+  if (!t || mode !== 'write') return texts;
+  return texts.map((text, i) => (i >= t.deps.length && !excelCan(t.gates![i - t.deps.length]!) ? text + ' (prüft erst die App beim Einlesen)' : text));
+}
+
 /** The workbook and what it contains: the service stores the content as the trusted baseline of this delegation. */
 export interface Handout { file: Buffer; objects: string[]; columns: string[]; values: string[][] }
 
@@ -64,6 +74,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     .filter((c) => c.mode !== 'omit').sort((a, b) => Number(b.col === data.id) - Number(a.col === data.id));
   if (!columns.some((c) => c.mode === 'write')) throw Error('Bitte mindestens ein Feld zum Ausfüllen wählen.');
   const guides = columns.map((c) => ({ ...c, guide: fieldGuide(data, c.col) }));
+  const columnOf = new Map(guides.map((g) => [g.guide.name, g.col]));
 
   const cover: Cell[][] = [
     [cell('Erfassungsauftrag: ' + projectName, TITLE)],
@@ -85,7 +96,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     ...guides.map(({ mode, guide }) => [
       cell(guide.name, WRAP), cell(mode === 'write' ? 'Ja (gelb)' : 'Nein (gesperrt)', WRAP),
       cell(guide.type + (guide.required === null ? '' : guide.required ? ', Pflicht' : ', optional'), WRAP),
-      cell(mode === 'write' ? guide.input : '–', WRAP), cell(guide.own, WRAP), cell(guide.meanings, WRAP), cell(guide.requirements.join('\n'), WRAP),
+      cell(mode === 'write' ? guide.input : '–', WRAP), cell(guide.own, WRAP), cell(guide.meanings, WRAP), cell(requirementTexts(data, guide.requirements, mode, columnOf.get(guide.name)!).join('\n'), WRAP),
     ]),
     [],
     [cell('Beispiel (erfundene Werte)', HEAD)],
@@ -93,25 +104,33 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     guides.map((g) => cell(g.guide.example, g.mode === 'write' ? WRAP : LOCKED)),
   ];
 
-  // Dependencies: a step stays open for input if its predecessors can be completed in this file; dropdown and grey shading follow them.
+  // Rules: a step stays open for input if its requirements can be met in this file; dropdown and grey shading follow them.
   const position = new Map(guides.map((g, i) => [g.col, i]));
   const writableCols = new Set(guides.filter((g) => g.mode === 'write').map((g) => g.col));
-  const predecessors = (col: number): number[] => {
+  const requirements = (col: number): Gate[] => {
     const t = data.steps.find((t) => t.col === col);
-    return t ? [...new Set([...t.deps, ...(t.gates ?? []).filter((g) => g.op === 'done' && g.whenDate == null).map((g) => g.source)])] : [];
+    return t ? [...t.deps.map((d): Gate => ({ source: d, op: 'done' })), ...(t.gates ?? []).filter(excelCan)] : [];
   };
-  const open = (row: string[], col: number): boolean => writableCols.has(col)
-    && !(waiting(data, row, col, today) && predecessors(col).some((p) => !writableCols.has(p) && !satisfied(data, row, p)));
+  const holds = (row: string[], g: Gate) => (g.op === 'done' ? satisfied(data, row, g.source) : gatePass(data, row, g));
+  const open = (row: string[], col: number): boolean => {
+    if (!writableCols.has(col)) return false;
+    const t = data.steps.find((t) => t.col === col);
+    return !t || stepStatus(t, row[col]) !== 'Offen' || !requirements(col).some((g) => !writableCols.has(g.source) && !holds(row, g));
+  };
   const line = (row: string[]) => guides.map((g) => cell(row[g.col] ?? '', open(row, g.col) ? INPUT : LOCKED));
   const entry: Cell[][] = [
     guides.map((g) => cell(g.guide.name, HEAD)),
     ...rowIndices.map((r) => line(data.rows[r]!)),
     ...(reserved?.ids ?? []).map((id) => line(data.headers.map((_, col) => (col === data.id ? id : '')))),
   ];
-  const done = (col: number): string => {
-    const t = data.steps.find((t) => t.col === col)!, ref = `$${colName(position.get(col)!)}2`;
-    if (kindOf(t) === 'status') return t.required ? `${ref}="Erledigt"` : `OR(${ref}="Erledigt",${ref}="Nicht erforderlich")`;
-    return kindOf(t) === 'approval' ? `${ref}="Ja"` : `${ref}<>""`;
+  const term = (g: Gate): string => {
+    const t = data.steps.find((t) => t.col === g.source), ref = `$${colName(position.get(g.source)!)}2`;
+    if (g.op === 'equals') return `${ref}="${String(g.expected ?? '').trim().replace(/"/g, '""')}"`;
+    if (g.op === 'positive') return `IFERROR(--${ref}>0,FALSE)`;
+    const status = !!t && kindOf(t) === 'status';
+    if (g.op === 'filled') return status ? `OR(${ref}="In Bearbeitung",${ref}="Erledigt")` : `${ref}<>""`;
+    if (status) return t!.required ? `${ref}="Erledigt"` : `OR(${ref}="Erledigt",${ref}="Nicht erforderlich")`;
+    return t && kindOf(t) === 'approval' ? `${ref}="Ja"` : `${ref}<>""`;
   };
   // Hidden sheet with the dropdown contents: Excel cannot switch between two lists written into the rule itself.
   const lists: string[][] = [];
@@ -124,14 +143,16 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
   guides.forEach((g, i) => {
     if (g.mode !== 'write') return;
     const ref = `${colName(i)}2:${colName(i)}${entry.length}`;
-    const need = predecessors(g.col).filter((p) => writableCols.has(p));
-    const met = need.length > 1 ? `AND(${need.map(done).join(',')})` : need.length ? done(need[0]!) : '';
-    const hint = { title: 'Noch nicht möglich', error: 'Erst möglich, wenn erledigt ist: ' + need.map((p) => data.headers[p]).join(', ') };
+    const need = requirements(g.col).filter((r) => writableCols.has(r.source));
+    const met = need.length > 1 ? `AND(${need.map(term).join(',')})` : need.length ? term(need[0]!) : '';
+    const hint = { title: 'Noch nicht möglich', error: ('Erst möglich, wenn: ' + need.map((r) => gateDescription(data, r)).join('; ')).slice(0, 220) };
     if (met) shade.push({ ref, formula: `NOT(${met})` });
-    if (g.guide.choices.length) {
-      const t = data.steps.find((t) => t.col === g.col)!;
-      const early = kindOf(t) === 'status' ? (t.required ? ['Offen'] : ['Offen', 'Nicht erforderlich']) : kindOf(t) === 'approval' ? ['Nein'] : [];
-      validations.push(met ? { ref, formula: `IF(${met},${range(g.guide.choices)},${range(early)})`, ...hint } : { ref, formula: `"${g.guide.choices.join(',')}"` });
+    const t = data.steps.find((t) => t.col === g.col);
+    // A required step can never be "not required".
+    const choices = t && t.required ? g.guide.choices.filter((c) => c !== 'Nicht erforderlich') : g.guide.choices;
+    if (choices.length) {
+      const early = kindOf(t) === 'status' ? (t!.required ? ['Offen'] : ['Offen', 'Nicht erforderlich']) : kindOf(t) === 'approval' ? ['Nein'] : [];
+      validations.push(met ? { ref, formula: `IF(${met},${range(choices)},${range(early)})`, ...hint } : { ref, formula: `"${choices.join(',')}"` });
     } else if (met) validations.push({ ref, formula: met, custom: true, ...hint });
   });
 

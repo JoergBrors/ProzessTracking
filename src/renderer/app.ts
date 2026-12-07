@@ -53,6 +53,20 @@ function icon(path: string) {
   return svg;
 }
 
+async function showHealth() {
+  const line = document.getElementById('health')!, uuid = state.open?.uuid;
+  if (!uuid) return line.replaceChildren();
+  try {
+    const x = await pt['health']!(uuid);
+    if (state.open?.uuid !== uuid) return;
+    const key = JSON.stringify(x);
+    if (line.dataset['shown'] === key && line.childElementCount) return;
+    line.dataset['shown'] = key;
+    line.replaceChildren(h('span', { className: x.backupFailed ? 'error' : 'muted' }, x.backup), x.master ? h('span', { className: x.masterFailed ? 'error' : 'muted' }, ' · ' + x.master) : '');
+  } catch { line.replaceChildren(); /* the project was just removed */ }
+}
+setInterval(() => void showHealth(), 3000);
+
 let generation = 0;
 state.render = async () => {
   const mine = ++generation;
@@ -70,10 +84,11 @@ state.render = async () => {
     })))));
   const simple = isSimple();
   document.getElementById('mode')!.replaceChildren(h('button', { type: 'button', id: 'simple-toggle', role: 'switch', 'aria-checked': String(simple), className: 'mode-switch',
-    onclick: () => { setSimple(!simple); void state.render(); } }, 'Einfache Ansicht: ' + (simple ? 'an' : 'aus')), h('p', { className: 'mode-hint' }, simple ? 'Zeigt nur Projekte, Objekte, Dashboard, Sicherungen und Hilfe.' : 'Schaltet auf das Nötigste um.'));
+    onclick: () => { setSimple(!simple); void state.render(); } }, 'Einfache Ansicht: ' + (simple ? 'an' : 'aus')), h('p', { className: 'mode-hint' }, simple ? 'Zeigt nur Projekte, Objekte, Dashboard, Delegationen, Sicherungen und Hilfe.' : 'Schaltet auf das Nötigste um.'));
   document.getElementById('title')!.textContent = title;
   document.getElementById('current')!.textContent = state.open ? 'Projekt: ' + state.open.name : 'Kein Projekt geöffnet';
   const root = h('div');
+  void showHealth();
   try {
     // Store build: a backup folder outside the app package is needed, otherwise uninstalling deletes the data.
     const settings = await pt['settings']!();
