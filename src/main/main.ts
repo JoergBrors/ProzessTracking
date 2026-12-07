@@ -109,7 +109,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
       if (chatWindow) window?.webContents.send('pt:command', 'changed');
       return done;
     },
-    aiDiscard: () => service('ai:discard'),
+    aiDiscard: (forget?: boolean) => service('ai:discard', forget === true),
     aiSaveFile: async (id: string) => {
       const offered = await service('ai:file', id) as { name: string; kind: string };
       const path = await pickSave('save_ai_' + offered.kind, offered.name);

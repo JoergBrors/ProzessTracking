@@ -93,6 +93,21 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await expect(solo.getByLabel('Ihre Frage')).toBeVisible();
   await expect(solo.getByRole('navigation')).toBeHidden();
   await solo.close();
+  // the master workbook of the package is accepted by the application's own import
+  const packed = fs.readFileSync(path.join(dir, 'paket.zip'));
+  let at = 0, book = null;
+  while (packed.readUInt32LE(at) === 0x04034b50) {
+    const size = packed.readUInt32LE(at + 18), length = packed.readUInt16LE(at + 26), start = at + 30 + length + packed.readUInt16LE(at + 28);
+    if (packed.toString('utf8', at + 30, at + 30 + length) === 'master.xlsx') book = packed.subarray(start, start + size);
+    at = start + size;
+  }
+  const had2 = await count();
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Projekte' }).click();
+  await button(page, 'Mastervorlage importieren …').click();
+  await page.getByLabel('Mastervorlage (.xlsx)').setInputFiles({ name: 'master.xlsx', mimeType: 'application/octet-stream', buffer: book });
+  await expect(page.locator('#status')).toContainText('Mastervorlage importiert');
+  expect(await count()).toBe(had2 + 1);
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Assistent' }).click();
   await button(page, 'ⓘ Verbrauch').click();
   await page.getByLabel('Preis je 1 Mio. Eingabe-Token').fill('1');
   await page.getByLabel('Preis je 1 Mio. Ausgabe-Token').fill('2');

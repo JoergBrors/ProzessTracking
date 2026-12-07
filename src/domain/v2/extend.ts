@@ -71,6 +71,15 @@ export function addPlanning(rel: Relations, input: { milestones?: unknown; costs
   }
 }
 
+const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+export const dayNames = (days: number[]) => days.map((d) => DAYS[d - 1]).join(', ');
+/** Weekday numbers 1 = Monday … 7 = Sunday. */
+export function weekdays(v: unknown): number[] {
+  const days = Array.isArray(v) ? [...new Set(v)] as number[] : [];
+  if (!days.length || days.some((d) => !Number.isInteger(d) || d < 1 || d > 7)) fail('Arbeitstage sind Zahlen von 1 (Montag) bis 7 (Sonntag)');
+  return days.sort((a, b) => a - b);
+}
+
 /** Continues the numbering of the project's object ids (AP-026 → AP-027); without a common pattern N-001, N-002 … */
 function numbering(used: Set<string>): () => string {
   const parts = [...used].map((id) => /^(.*?)(\d+)$/.exec(id));
@@ -81,8 +90,8 @@ function numbering(used: Set<string>): () => string {
 }
 
 export function extendProject(source: ProjectData, input: unknown, today: string): { data: ProjectData; lines: ExtensionLine[] } {
-  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs', 'fields', 'rules'], 'Angaben');
-  const x = input as { tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown; fields?: unknown; rules?: unknown };
+  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs', 'fields', 'rules', 'workdays'], 'Angaben');
+  const x = input as { tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown; fields?: unknown; rules?: unknown; workdays?: unknown };
   const tasks = array(x.tasks, 'Arbeitspakete', EXTEND_LIMITS.tasks), assignments = array(x.assignments, 'Zuordnungen', EXTEND_LIMITS.assignments);
   if (tasks.length && source.defs?.fields.some((f) => f.col === source.id && f.counter)) fail('Dieses Projekt vergibt Objekt-IDs aus einem Nummernkreis; neue Objekte bitte unter „Objekte“ anlegen.');
   let data = source;
@@ -176,6 +185,11 @@ export function extendProject(source: ProjectData, input: unknown, today: string
     if (added.length) lines.push({ kind: 'Vorgänger', object: to, text: 'zusätzlich nach ' + added.join(', ') });
   }
   addPlanning(rel, x, resolve, today, lines);
+  if (x.workdays !== undefined) {
+    const days = weekdays(x.workdays);
+    if (!rel.plan) fail('Das Projekt hat noch keine Terminplanung; bitte zuerst unter „Termine“ anlegen.');
+    if (rel.plan!.workdays.join() !== days.join()) { rel.plan!.workdays = days; lines.push({ kind: 'Regel', object: '', text: 'Arbeitstage: ' + dayNames(days) }); }
+  }
   if (linked && hasCycle(rel.links)) fail('Die Vorgänger bilden einen Kreis');
   if (!lines.some((l) => l.kind !== 'Hinweis')) fail('Nichts Neues: Es gäbe keine Änderung.');
   const used = rel.blocks.length || rel.links.length || rel.mgmt || rel.tracking || source.rel;

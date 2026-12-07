@@ -2,12 +2,12 @@
 // What the draft does not say stays empty or is listed as an assumption. Pure domain code.
 import type { ProjectData } from '../model.js';
 import { validate } from '../validate.js';
-import { addPlanning, assignResources, type ExtensionLine } from './extend.js';
+import { addPlanning, assignResources, dayNames, weekdays, type ExtensionLine } from './extend.js';
 import { defaultPlan, emptyRelations, hasCycle, LEVELS, REL_LIMITS, type Relations } from './relations.js';
 
 export interface DraftTask { key: string; title: string; phase: string; /** working days; 0 = milestone; missing = unknown */ days?: number; dependsOn?: string[]; resources?: string[] }
 export interface DraftRisk { risk: string; probability: string; impact: string; measure?: string }
-export interface Draft { name: string; goal: string; tasks: DraftTask[]; risks?: DraftRisk[]; questions?: string[]; assumptions?: string[]; milestones?: unknown[]; costs?: unknown[] }
+export interface Draft { name: string; goal: string; tasks: DraftTask[]; risks?: DraftRisk[]; questions?: string[]; assumptions?: string[]; milestones?: unknown[]; costs?: unknown[]; workdays?: number[] }
 export const DRAFT_LIMITS = { tasks: 200, risks: 50, notes: 30, days: 365 };
 
 const fail = (m: string): never => { throw new Error('Entwurf: ' + m); };
@@ -36,7 +36,7 @@ export interface BuiltDraft {
 }
 
 export function buildDraft(input: unknown, today: string): BuiltDraft {
-  only(input, ['name', 'goal', 'tasks', 'risks', 'questions', 'assumptions', 'milestones', 'costs'], 'Projekt');
+  only(input, ['name', 'goal', 'tasks', 'risks', 'questions', 'assumptions', 'milestones', 'costs', 'workdays'], 'Projekt');
   const d = input as Draft;
   const name = text(d.name, 'Name', 120), goal = text(d.goal, 'Ziel', 1000);
   const tasks = list(d.tasks, 'Arbeitspakete', DRAFT_LIMITS.tasks, 1) as DraftTask[];
@@ -74,12 +74,13 @@ export function buildDraft(input: unknown, today: string): BuiltDraft {
   if (risks.length) rel.risks = risks.map((r, i) => ({ id: 'R' + (i + 1), ...r, owner: 'offen' }));
   const notes = (v: unknown, n: string) => (list(v, n, DRAFT_LIMITS.notes) as unknown[]).map((x) => named(text(x, n, 200)));
   const questions = notes(d.questions, 'Offene Fragen'), assumptions = notes(d.assumptions, 'Annahmen');
+  const workdays = d.workdays === undefined ? [1, 2, 3, 4, 5] : weekdays(d.workdays);
   const unknown = shown.filter((t) => !t.days).length;
   if (unknown) questions.push(`Dauer fehlt bei ${unknown} Arbeitspaketen; die Planung rechnet dort mit 1 Arbeitstag.`);
-  assumptions.push(`Planbeginn ${today.split('-').reverse().join('.')} (Tag der Erstellung), Arbeitstage Montag bis Freitag ohne Feiertage.`);
+  assumptions.push(`Planbeginn ${today.split('-').reverse().join('.')} (Tag der Erstellung), Arbeitstage ${dayNames(workdays)} ohne Feiertage.`);
   const planning: ExtensionLine[] = [];
   addPlanning(rel, d, (v) => ids.get(String(v).trim()) ?? fail(`Arbeitspaket ${String(v)} gibt es nicht`), today, planning);
-  rel.plan = { ...defaultPlan(today), durationCol: 2 };
+  rel.plan = { ...defaultPlan(today), durationCol: 2, workdays };
   const section = (title: string, items: string[]) => (items.length ? `\n\n${title}:\n` + items.map((x) => '- ' + x).join('\n') : '');
   const data = validate({
     version: 1, headers: ['Objekt-ID', 'Arbeitspaket', 'Dauer (AT)', 'Status'], id: 0, label: 1, steps: [{ col: 3, required: true, deps: [] }], rows, rel,

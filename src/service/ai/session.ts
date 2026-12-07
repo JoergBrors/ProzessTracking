@@ -54,6 +54,18 @@ export function createAssistant(service: AppService, version: string, simulated:
     else plan = { ...p, id: randomUUID() };
   });
   let running: AbortController | null = null;
+  let current = '';
+  /** Removes the stored proposal of the open conversation. */
+  const settle = () => { const chat = service.chat(current); if (chat?.pending) service.saveChat({ ...chat, pending: undefined }); };
+  /** A stored proposal is computed again, so that what is shown is what would be written. */
+  const restore = (stored: unknown) => {
+    const p = stored as (Change & { id: string }) | undefined;
+    try {
+      if (p?.kind === 'draft') { const { data: _, ...preview } = service.planDraft(p.draft); return { ...p, preview }; }
+      if (p?.kind === 'extend') return { ...p, lines: service.planExtension(p.project, p.input).lines };
+    } catch { /* no longer possible: dropped */ }
+    return null;
+  };
   return {
     models: (c: Connection) => listModels(fetcher, c.profile, c.secret, AbortSignal.timeout(30_000)),
     test: (c: Connection) => testModel(fetcher, c.profile, c.secret, c.model),
@@ -73,9 +85,10 @@ export function createAssistant(service: AppService, version: string, simulated:
         const former = service.chat(chat);
         const id = former?.id ?? randomUUID();
         service.saveChat({
-          id, title: former?.title ?? question.trim().slice(0, 80), updatedAt: new Date().toISOString(), about: focus?.uuid ?? '', messages: turn.messages,
+          id, title: former?.title ?? question.trim().slice(0, 80), updatedAt: new Date().toISOString(), about: focus?.uuid ?? '', messages: turn.messages, ...((plan as (Change & { id: string }) | null)?.kind === 'draft' || (plan as (Change & { id: string }) | null)?.kind === 'extend' ? { pending: plan } : {}),
           usage: { input: (former?.usage.input ?? 0) + turn.usage.input, output: (former?.usage.output ?? 0) + turn.usage.output, requests: (former?.usage.requests ?? 0) + turn.usage.requests },
         });
+        current = id;
         return { ...turn, chat: id, plan: plan as (Change & { id: string }) | null, file: offer as (FileOffer & { id: string }) | null };
       } finally {
         clearTimeout(timer);
@@ -85,11 +98,13 @@ export function createAssistant(service: AppService, version: string, simulated:
     chats: () => service.chats(),
     /** Opens a stored conversation; open proposals of the former one are dropped. */
     chat(id: unknown) {
-      plan = null; offer = null;
+      offer = null;
       const found = service.chat(id);
       if (!found) throw Error('Dieses Gespräch gibt es nicht mehr.');
+      current = found.id;
+      plan = restore(found.pending);
       const project = service.overview().projects.find((p) => p.uuid === found.about);
-      return { ...found, about: project ? { uuid: project.uuid, name: project.name } : null };
+      return { ...found, plan, about: project ? { uuid: project.uuid, name: project.name } : null };
     },
     chatDelete(id: unknown) { service.deleteChat(id); },
     cancel() { running?.abort(); },
@@ -98,12 +113,14 @@ export function createAssistant(service: AppService, version: string, simulated:
       if (!plan || plan.id !== id) throw Error('Dieser Vorschlag ist nicht mehr gültig.');
       const confirmed = plan;
       plan = null;
+      settle();
       if (confirmed.kind === 'draft') return { project: { uuid: service.createDraft(confirmed.draft), name: confirmed.preview.name } };
       if (confirmed.kind === 'extend') await service.applyExtension(confirmed.project, confirmed.revision, confirmed.input);
       else await service.applyChanges(confirmed.project, confirmed.revision, confirmed.changes);
       return { project: { uuid: confirmed.project, name: confirmed.name } };
     },
-    discard() { plan = null; },
+    /** `forget`: the user rejected the proposal; otherwise it stays with its conversation. */
+    discard(forget?: unknown) { if (forget === true) settle(); plan = null; },
     /** Suggested file name of the offered file. */
     file(id: unknown) {
       if (!offer || offer.id !== id) throw Error('Dieses Dateiangebot ist nicht mehr gültig.');

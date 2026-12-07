@@ -38,7 +38,7 @@ test('MCP server: handshake, tools, structured errors, no writes', (t) => {
   assert.equal(found.body.items.length, 2);
   assert.ok(found.body.total >= 2);
   const readers = TOOLS.filter((x) => !['change_propose', 'project_draft', 'project_extend', 'file_offer'].includes(x.name));
-  for (const tool of readers) {
+  for (const tool of readers.filter((x) => x.name !== 'help_search')) {
     const args = { ...(tool.inputSchema.required.includes('project') ? { project: uuid } : {}), ...(tool.inputSchema.required.includes('object') ? { object: found.body.items[0].id } : {}) };
     assert.equal(call(tool.name, args).error, false, tool.name);
   }
@@ -47,7 +47,7 @@ test('MCP server: handshake, tools, structured errors, no writes', (t) => {
   assert.equal(call('project_get', { project: uuid, path: 'C:/x' }).body.code, 'INVALID_ARGUMENT');
   assert.equal(call('object_search', { project: uuid, limit: '5' }).body.code, 'INVALID_ARGUMENT');
   assert.equal(ask('tools/call', { name: 'remove' }).error.code, -32602);
-  assert.ok(!JSON.stringify(readers.map((x) => call(x.name, x.inputSchema.required.includes('project') ? { project: uuid, ...(x.name === 'object_get' ? { object: found.body.items[0].id } : {}) } : {}).body)).includes(dir.replaceAll('\\', '\\\\')), 'no local path in any answer');
+  assert.ok(!JSON.stringify(readers.filter((x) => x.name !== 'help_search').map((x) => call(x.name, x.inputSchema.required.includes('project') ? { project: uuid, ...(x.name === 'object_get' ? { object: found.body.items[0].id } : {}) } : {}).body)).includes(dir.replaceAll('\\', '\\\\')), 'no local path in any answer');
 });
 
 test('change plan: preview writes nothing; applying is all or nothing and bound to the revision', async (t) => {

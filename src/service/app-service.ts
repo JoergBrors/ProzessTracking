@@ -59,7 +59,7 @@ function asideName(root: string, name: string): string {
   const stem = name.replace(/\.master\.xlsx$/i, ''), stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
   for (let n = 1; ; n++) { const path = join(root, `${stem} (extern ${stamp}${n > 1 ? ' ' + n : ''}).xlsx`); if (!existsSync(path)) return path; }
 }
-export interface Chat { id: string; title: string; updatedAt: string; about: string; usage: { input: number; output: number; requests: number }; messages: unknown[] }
+export interface Chat { id: string; title: string; updatedAt: string; about: string; usage: { input: number; output: number; requests: number }; messages: unknown[]; /** a proposal not yet confirmed or discarded */ pending?: unknown }
 const CHAT_LIMIT = 30;
 
 export class AppService {
@@ -1241,7 +1241,13 @@ export class AppService {
       const note = [`Projekt: ${info.name}`, `Revision: ${info.revision}`, `Objekte: ${data.rows.length}`, '',
         'master.xlsx   Master-Arbeitsmappe', 'projekt.ptdb  Projektdatei zum Öffnen in ProzessTracking', '',
         'Geprüft beim Erstellen: Die Projektdatei und die Master-Mappe wurden zurückgelesen und mit dem Projekt verglichen.'].join('\r\n');
-      writeFileSync(tmp, zip({ 'LIESMICH.txt': note, 'master.xlsx': readFileSync(book), 'projekt.ptdb': readFileSync(file) }));
+      const files: Record<string, string | Buffer> = { 'LIESMICH.txt': note, 'master.xlsx': readFileSync(book), 'projekt.ptdb': readFileSync(file) };
+      // goal, open questions and assumptions of the project, if it has them
+      if (data.help?.intro) files['projektbeschreibung.txt'] = data.help.intro;
+      const sums = Object.entries(files).map(([name, content]) => ({ name, sha256: hashOf(Buffer.from(content)) }));
+      files['manifest.json'] = JSON.stringify({ project: info.name, revision: info.revision, created: new Date().toISOString(), verified: ['master.xlsx', 'projekt.ptdb'], files: sums }, null, 2);
+      files['SHA256SUMS.txt'] = sums.map((f) => `${f.sha256}  ${f.name}`).join('\n') + '\n';
+      writeFileSync(tmp, zip(files));
       renameSync(tmp, path);
     } catch (e) {
       throw Error('Paket fehlgeschlagen: ' + explain(e));

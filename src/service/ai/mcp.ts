@@ -10,6 +10,7 @@ import { budgetOf, loads } from '../../domain/v2/management.js';
 import { planOf } from '../../domain/v2/planning.js';
 import { riskLevel } from '../../domain/v2/reporting.js';
 import { milestonesOf } from '../../domain/v2/tracking.js';
+import { CHAPTERS } from '../../renderer/help-content.js';
 import type { AppService } from '../app-service.js';
 
 export const PROTOCOL_VERSION = '2025-06-18';
@@ -39,6 +40,7 @@ const LINK = object({ object: { type: 'string' }, dependsOn: strings }, ['object
 const MILESTONE = object({ name: { type: 'string' }, due: { type: 'string', description: 'JJJJ-MM-TT, nur ein vom Benutzer genannter Termin' }, tasks: strings }, ['name', 'due', 'tasks']);
 const COST = object({ name: { type: 'string' }, planned: { type: 'number' }, kind: { type: 'string', enum: ['Material', 'Extern', 'Sonstiges'] }, task: { type: 'string' } }, ['name', 'planned']);
 const PLANNING = {
+  workdays: { type: 'array' as const, description: 'Arbeitstage, 1 = Montag bis 7 = Sonntag, nur wenn der Benutzer sie nennt', items: { type: 'integer' }, free: true as const },
   milestones: { type: 'array' as const, description: 'Meilensteine mit vom Benutzer genanntem Termin', items: MILESTONE, free: true as const },
   costs: { type: 'array' as const, description: 'Kostenpositionen, nur mit vom Benutzer genannten oder bestätigten Beträgen', items: COST, free: true as const },
 };
@@ -221,6 +223,15 @@ export const TOOLS: Tool[] = [
       }
       propose({ kind: 'file', file: { kind, project: id, profile, name, label: labels[kind], ...(delegation ? { delegation } : {}) } });
       return { saved: false, note: 'Die Datei wird dem Benutzer angeboten. Noch ist nichts gespeichert.' };
+    },
+  },
+  {
+    name: 'help_search', description: 'Sucht im Handbuch der Anwendung. Für Fragen zur Bedienung nutzen, statt zu raten.', inputSchema: schema({ query: { type: 'string', description: 'Suchwörter' } }, ['query']),
+    run: (_s, a) => {
+      const words = String(a['query']).toLocaleLowerCase('de-DE').split(/\s+/).filter((w) => w.length > 2);
+      const score = (text: string, weight: number) => words.filter((w) => text.toLocaleLowerCase('de-DE').includes(w)).length * weight;
+      return CHAPTERS.map((c) => ({ c, n: score(c.title, 5) + score(c.goal, 2) + score(c.steps.join(' '), 1) })).filter((x) => x.n)
+        .sort((x, y) => y.n - x.n).slice(0, 3).map(({ c }) => ({ title: c.title, goal: c.goal, requirements: c.requirements, steps: c.steps, errors: c.errors }));
     },
   },
   { name: 'portfolio_overview', description: 'Eine Zeile je aktivem Projekt.', inputSchema: schema(), run: (s) => s.portfolio() },

@@ -97,7 +97,7 @@ export async function assistantView(root: HTMLElement) {
     if (!plan) return proposal.replaceChildren();
     const p = plan;
     const close = () => { plan = null; drawPlan(); };
-    const discard = () => button('Verwerfen', () => run(async () => { await pt['aiDiscard']!(); close(); }));
+    const discard = () => button('Verwerfen', () => run(async () => { await pt['aiDiscard']!(true); close(); }));
     if (p.kind === 'draft') {
       const d = p.preview, notes = (title: string, items: string[]) => (items.length ? [h('h4', {}, title), h('ul', {}, ...items.map((x) => h('li', {}, x)))] : []);
       return proposal.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Projektentwurf: ' + d.name), h('p', {}, d.goal),
@@ -166,7 +166,7 @@ export async function assistantView(root: HTMLElement) {
     reset();
     if (id) {
       const found = await pt['aiChat']!(id);
-      chatId = id; messages = found.messages; about = found.about; Object.assign(used, found.usage);
+      chatId = id; messages = found.messages; about = found.about; plan = found.plan; Object.assign(used, found.usage);
     } else await pt['aiDiscard']!();
     await state.render();
   });
