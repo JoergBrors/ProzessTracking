@@ -40,6 +40,8 @@ test('reference master files restore their values; faulty files are refused with
   for (const [name, buffer] of Object.entries(rejected)) {
     await load(name, buffer);
     await expect(page.locator('#alert'), name).not.toBeEmpty({ timeout: 30000 });
+    await page.waitForTimeout(600); // the delayed start-up check must not clear the message
+    await expect(page.locator('#alert'), name).not.toBeEmpty({ timeout: 1000 });
     expect(await count(), name).toBe(projects);
   }
   await app.close();
