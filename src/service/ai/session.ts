@@ -25,7 +25,7 @@ const fake: Fetch = async (url, init) => {
     : !results.length ? call('project_list', {})
     : change && results.length === 1 ? call('change_propose', { project: JSON.parse(results[0])[0].uuid, changes: [{ object: change[1], field: change[2], value: change[3] }] })
       : say(change ? 'Der Vorschlag liegt vor.' : '**Projekte:** ' + JSON.parse(results[0]).map((p: any) => p.name).join(', '));
-  return reply({ output, usage: { total_tokens: 1 } });
+  return reply({ output, usage: { total_tokens: 3, input_tokens: 2, output_tokens: 1 } });
 };
 
 export function createAssistant(service: AppService, version: string, simulated: boolean) {
@@ -36,16 +36,17 @@ export function createAssistant(service: AppService, version: string, simulated:
   return {
     models: (c: Connection) => listModels(fetcher, c.profile, c.secret, AbortSignal.timeout(30_000)),
     test: (c: Connection) => testModel(fetcher, c.profile, c.secret, c.model),
-    async ask(c: Connection, history: Message[], question: string) {
+    async ask(c: Connection, history: Message[], question: string, about?: unknown) {
       if (running) throw Error('Es läuft bereits eine Anfrage.');
       if (!c.model) throw Error('Bitte zuerst ein Modell eintragen.');
       if (!question.trim() || question.length > 4000 || !Array.isArray(history) || JSON.stringify(history).length > 500_000) throw Error('Die Frage ist leer oder der Verlauf zu lang. Bitte neu beginnen.');
+      const focus = service.overview().projects.find((p) => p.uuid === about);
       running = new AbortController();
       // a draft stays until it is replaced, confirmed or discarded; a value preview belongs to its question
       if (plan?.kind !== 'draft') plan = null;
       const timer = setTimeout(() => running?.abort(), 180_000);
       try {
-        const turn = await ask({ fetcher, ...c, mcp, signal: running.signal }, history, question.trim());
+        const turn = await ask({ fetcher, ...c, mcp, signal: running.signal, ...(focus ? { focus: { uuid: focus.uuid, name: focus.name } } : {}) }, history, question.trim());
         return { ...turn, plan: plan as (Proposal & { id: string }) | null };
       } finally {
         clearTimeout(timer);
@@ -58,9 +59,9 @@ export function createAssistant(service: AppService, version: string, simulated:
       if (!plan || plan.id !== id) throw Error('Dieser Vorschlag ist nicht mehr gültig.');
       const confirmed = plan;
       plan = null;
-      if (confirmed.kind === 'draft') return { created: service.createDraft(confirmed.draft) };
+      if (confirmed.kind === 'draft') return { project: { uuid: service.createDraft(confirmed.draft), name: confirmed.preview.name } };
       await service.applyChanges(confirmed.project, confirmed.revision, confirmed.changes);
-      return {};
+      return { project: { uuid: confirmed.project, name: confirmed.name } };
     },
     discard() { plan = null; },
   };

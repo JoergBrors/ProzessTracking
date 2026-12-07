@@ -94,7 +94,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
     aiForget: () => ai.forget(),
     aiModels: () => service('ai:models', ai.connection()),
     aiTest: () => service('ai:test', ai.connection()),
-    aiAsk: (history: unknown, question: string) => service('ai:ask', ai.connection(), history, question),
+    aiAsk: (history: unknown, question: string, about?: string) => service('ai:ask', ai.connection(), history, question, about),
     aiCancel: () => service('ai:cancel'),
     aiApply: (id: string) => service('ai:apply', id),
     aiDiscard: () => service('ai:discard'),

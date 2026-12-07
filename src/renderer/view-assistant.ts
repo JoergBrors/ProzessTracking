@@ -11,6 +11,10 @@ type Plan = { id: string } & (
   | { kind: 'change'; project: string; name: string; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
   | { kind: 'draft'; preview: { name: string; goal: string; tasks: { id: string; title: string; phase: string; days: string; after: string[] }[]; risks: { risk: string; probability: string; impact: string; measure: string }[]; questions: string[]; assumptions: string[] } });
 let plan: Plan | null = null;
+/** The project taken over in this conversation; follow-up questions are about it. */
+let about: { uuid: string; name: string } | null = null;
+const used = { input: 0, output: 0, requests: 0 };
+const reset = () => { messages = []; tools.length = 0; plan = null; about = null; Object.assign(used, { input: 0, output: 0, requests: 0 }); };
 
 export async function assistantView(root: HTMLElement) {
   const s = await pt['aiStatus']!();
@@ -55,7 +59,7 @@ export async function assistantView(root: HTMLElement) {
           result.textContent = note + (test ? ` · ${model.value} antwortet, Werkzeugaufrufe: ${test.tools ? 'ja' : 'nein (für den Assistenten ungeeignet)'}` : '');
         } catch (e) { result.textContent = ''; throw e; }
       })),
-      s.configured ? button('Zugang entfernen', () => run(async () => { await pt['aiForget']!(); messages = []; tools.length = 0; plan = null; await state.render(); }, '✓ Zugang entfernt')) : null),
+      s.configured ? button('Zugang entfernen', () => run(async () => { await pt['aiForget']!(); reset(); await state.render(); }, '✓ Zugang entfernt')) : null),
     result);
 
   const log = h('div', { role: 'log', 'aria-label': 'Gespräch' });
@@ -63,6 +67,28 @@ export async function assistantView(root: HTMLElement) {
     .map((m) => h('div', { className: 'card' }, h('strong', {}, m.role === 'user' ? 'Sie' : 'Assistent'), m.role === 'user' ? h('p', { className: 'pre' }, m.content) : markdown(m.content))),
     tools.length ? h('p', { className: 'muted' }, 'Gelesen: ' + tools.join(', ')) : '');
   const proposal = h('div');
+  const context = h('p', { className: 'muted' });
+  const drawAbout = () => { context.textContent = about ? 'Das Gespräch bezieht sich auf das Projekt „' + about.name + '“.' : ''; };
+  // prices are the user's own entry per model: providers do not report them with an answer
+  const priceKey = 'pt.ai.price.' + (s.model ?? '');
+  const stored = (() => { try { return JSON.parse(localStorage.getItem(priceKey) ?? '{}'); } catch { return {}; } })();
+  const price = (value: unknown) => h('input', { type: 'number', min: '0', step: 'any', value: String(value ?? '') });
+  const priceIn = price(stored.input), priceOut = price(stored.output);
+  const figures = h('p', { role: 'status' });
+  const drawUsage = () => {
+    const n = (v: number) => v.toLocaleString('de-DE');
+    const cost = priceIn.value && priceOut.value ? (used.input * Number(priceIn.value) + used.output * Number(priceOut.value)) / 1e6 : null;
+    figures.textContent = `Dieses Gespräch: ${n(used.requests)} Anfragen an den Anbieter, ${n(used.input)} Eingabe- und ${n(used.output)} Ausgabe-Token. `
+      + (cost === null ? 'Für Kosten bitte beide Preise eintragen.' : `Geschätzte Kosten: ${cost.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`);
+  };
+  priceIn.oninput = priceOut.oninput = () => { localStorage.setItem(priceKey, JSON.stringify({ input: priceIn.value, output: priceOut.value })); drawUsage(); };
+  const info = h('div', { className: 'card', hidden: true }, figures,
+    h('div', { className: 'two' }, field('Preis je 1 Mio. Eingabe-Token', priceIn), field('Preis je 1 Mio. Ausgabe-Token', priceOut)),
+    h('p', { className: 'muted' }, 'Schätzung in der Währung Ihrer Preise, ohne Rabatte; abgebrochene oder fehlgeschlagene Fragen fehlen. Maßgeblich ist die Abrechnung des Anbieters.'));
+  const infoButton = button('ⓘ Verbrauch', () => { info.hidden = !info.hidden; infoButton.setAttribute('aria-expanded', String(!info.hidden)); });
+  infoButton.setAttribute('aria-expanded', 'false');
+  drawAbout();
+  drawUsage();
   const drawPlan = () => {
     if (!plan) return proposal.replaceChildren();
     const p = plan;
@@ -78,8 +104,9 @@ export async function assistantView(root: HTMLElement) {
         h('div', { className: 'toolbar' },
           button('Projekt anlegen', () => run(async () => {
             try {
-              const { created } = await pt['aiApply']!(p.id);
-              await openProject(created);
+              about = (await pt['aiApply']!(p.id)).project;
+              drawAbout();
+              await openProject(about!.uuid);
             } finally { close(); }
           }, '✓ Projekt angelegt'), { className: 'primary' }),
           discard())));
@@ -91,7 +118,8 @@ export async function assistantView(root: HTMLElement) {
       h('div', { className: 'toolbar' },
         button('Änderungen übernehmen', () => run(async () => {
           try {
-            await pt['aiApply']!(p.id);
+            about = (await pt['aiApply']!(p.id)).project;
+            drawAbout();
             if (state.open?.uuid === p.project) await openProject(p.project);
           } finally { close(); }
         }, '✓ Änderungen übernommen'), { className: 'primary', disabled: !possible }),
@@ -105,7 +133,9 @@ export async function assistantView(root: HTMLElement) {
     send.disabled = true;
     status('Der Assistent arbeitet …');
     try {
-      const turn = await pt['aiAsk']!(messages, question.value);
+      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid);
+      used.input += turn.usage.input; used.output += turn.usage.output; used.requests += turn.usage.requests;
+      drawUsage();
       messages = turn.messages;
       plan = turn.plan;
       drawPlan();
@@ -118,6 +148,6 @@ export async function assistantView(root: HTMLElement) {
   draw();
   root.append(h('section', {}, setup), h('section', {}, h('h2', {}, 'Fragen zu Ihren Projekten'),
     h('p', { className: 'muted' }, 'Der Assistent kann Wertänderungen vorschlagen und neue Projekte entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Das Gespräch endet mit dem Schließen der App.'),
-    log, proposal, field('Ihre Frage', question),
-    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => { messages = []; tools.length = 0; plan = null; draw(); drawPlan(); }))));
+    context, log, proposal, field('Ihre Frage', question),
+    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => { reset(); draw(); drawPlan(); drawAbout(); drawUsage(); }), infoButton), info));
 }
