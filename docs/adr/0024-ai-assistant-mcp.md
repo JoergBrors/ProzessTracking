@@ -21,3 +21,6 @@ Das Werkzeug `change_propose` pr체ft bis zu 50 Wert채nderungen mit derselben Pr�
 
 ## Nachtrag: Meilensteine, Kosten, Auswertung
 Meilensteine nur mit Datum, Kostenpositionen nur mit Betrag; ob beides vom Benutzer stammt, kann der Code nicht pr체fen, die Vorschau zeigt es zur Best채tigung. `project_analysis` liefert die berechneten Werte des Regelkerns, begrenzt je Liste.
+
+## Nachtrag: Dateien
+`file_offer` merkt nur Art und Projekt. Den Pfad w채hlt der Benutzer im Speicherdialog des Hauptprozesses; Modell und Fenster sehen ihn nicht. Das ZIP-Paket enth채lt Master-Mappe, Projektdatei und Hinweistext; gepr체ft werden Felder und Werte der Projektdatei und der Master-Bl채tter, nicht das Einlesen der XLSX-Datei und nicht Struktur oder Management-Daten.

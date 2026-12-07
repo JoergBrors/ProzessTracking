@@ -20,7 +20,9 @@ type Property = { type: 'string' | 'integer' | 'array'; description: string; ite
 type Schema = { type: 'object'; properties: Record<string, Property>; required: string[]; additionalProperties: false };
 export interface Plan { project: string; name: string; revision: number; changes: { object: string; field: string; value: string }[]; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
 /** A proposal waiting for the user: value changes or a new project. */
-export type Proposal = ({ kind: 'change' } & Plan) | { kind: 'extend'; project: string; name: string; revision: number; input: Args; lines: ReturnType<AppService['planExtension']>['lines'] } | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
+/** A file the user may save; the model never sees or chooses a path. */
+export interface FileOffer { kind: 'master' | 'package' | 'excel' | 'report' | 'portfolio'; project: string; profile: string; name: string; label: string }
+export type Proposal = ({ kind: 'file' } & { file: FileOffer }) | ({ kind: 'change' } & Plan) | { kind: 'extend'; project: string; name: string; revision: number; input: Args; lines: ReturnType<AppService['planExtension']>['lines'] } | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
 interface Tool { name: string; description: string; inputSchema: Schema; run(service: AppService, args: Args, propose: (plan: Proposal) => void): unknown }
 
 export class ToolError extends Error {
@@ -186,6 +188,27 @@ export const TOOLS: Tool[] = [
         resources: loads(rel?.mgmt).map((l) => ({ name: l.resource.name, hours: l.hours, capacity: l.capacity, over: l.over, cost: l.cost, objects: l.objects.length })),
         risks: (rel?.risks ?? []).slice(0, 100).map((r) => ({ ...r, level: riskLevel(r) })),
       };
+    },
+  },
+  {
+    name: 'file_offer', description: 'Bietet dem Benutzer eine Datei zum Speichern an: master (Master-Excel), package (ZIP mit Master-Excel und Projektdatei), excel (Datentabelle), report (Bericht eines vorhandenen Profils) oder portfolio. Der Benutzer wählt selbst den Speicherort.',
+    inputSchema: schema({ kind: { type: 'string', description: 'master, package, excel, report oder portfolio' }, project: { type: 'string', description: 'UUID; nicht bei portfolio' }, profile: { type: 'string', description: 'Name des Berichtsprofils, nur bei report' } }, ['kind']),
+    run: (s, a, propose) => {
+      const kind = String(a['kind']) as FileOffer['kind'];
+      const labels = { master: 'Master-Excel', package: 'Projektpaket (ZIP)', excel: 'Excel-Datentabelle', report: 'Bericht', portfolio: 'Portfolio' };
+      if (!Object.hasOwn(labels, kind)) throw new ToolError('INVALID_ARGUMENT', 'Unbekannte Dateiart.');
+      let id = '', name = 'Portfolio', profile = '';
+      if (kind !== 'portfolio') {
+        const { info, data } = project(s, a);
+        id = info.uuid; name = info.name;
+        if (kind === 'report') {
+          const found = data.rel?.audiences?.find((x) => x.name === a['profile']);
+          if (!found) throw new ToolError('NOT_FOUND', 'Berichtsprofil nicht gefunden. Vorhanden: ' + (data.rel?.audiences?.map((x) => x.name).join(', ') || 'keines; der Benutzer legt es unter „Berichte“ an.'));
+          profile = found.id;
+        }
+      }
+      propose({ kind: 'file', file: { kind, project: id, profile, name, label: labels[kind] } });
+      return { saved: false, note: 'Die Datei wird dem Benutzer angeboten. Noch ist nichts gespeichert.' };
     },
   },
   { name: 'portfolio_overview', description: 'Eine Zeile je aktivem Projekt.', inputSchema: schema(), run: (s) => s.portfolio() },

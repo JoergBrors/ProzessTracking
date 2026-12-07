@@ -8,7 +8,7 @@ const button = (page, name) => page.getByRole('button', { name, exact: true });
 
 test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus den Projektdaten', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-e2e-ai-'));
-  const env = { ...process.env, PT_DATA_DIR: dir, PT_AI_FAKE: '1' };
+  const env = { ...process.env, PT_DATA_DIR: dir, PT_AI_FAKE: '1', PT_TEST_PATHS: JSON.stringify({ save_ai_package: path.join(dir, 'paket.zip') }) };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await _electron.launch({ args: [root], env });
   const page = await app.firstWindow();
@@ -69,9 +69,15 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await expect(page.getByRole('region', { name: 'Vorgeschlagene Ergänzungen' })).toContainText('Martina');
   await button(page, 'Ergänzungen übernehmen').click();
   await expect(page.locator('#status')).toContainText('Ergänzungen übernommen');
+  await page.getByLabel('Ihre Frage').fill('paket');
+  await button(page, 'Fragen').click();
+  await expect(button(page, 'Datei speichern …')).toBeVisible();
+  await button(page, 'Datei speichern …').click();
+  await expect(page.locator('#status')).toContainText('Datei gespeichert');
+  expect(fs.existsSync(path.join(dir, 'paket.zip'))).toBe(true);
   await button(page, 'ⓘ Verbrauch').click();
   await page.getByLabel('Preis je 1 Mio. Eingabe-Token').fill('1');
   await page.getByLabel('Preis je 1 Mio. Ausgabe-Token').fill('2');
-  await expect(page.getByText('Geschätzte Kosten')).toContainText('8 Eingabe- und 4 Ausgabe-Token');
+  await expect(page.getByText('Geschätzte Kosten')).toContainText('12 Eingabe- und 6 Ausgabe-Token');
   await app.close();
 });

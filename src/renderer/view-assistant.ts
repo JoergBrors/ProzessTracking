@@ -12,10 +12,11 @@ type Plan = { id: string } & (
   | { kind: 'extend'; project: string; name: string; lines: { kind: string; object: string; text: string }[] }
   | { kind: 'draft'; preview: { name: string; goal: string; tasks: { id: string; title: string; phase: string; days: string; after: string[]; resources: string[] }[]; risks: { risk: string; probability: string; impact: string; measure: string }[]; questions: string[]; assumptions: string[]; planning: { kind: string; object: string; text: string }[] } });
 let plan: Plan | null = null;
+let offered: { id: string; name: string; label: string } | null = null;
 /** The project taken over in this conversation; follow-up questions are about it. */
 let about: { uuid: string; name: string } | null = null;
 const used = { input: 0, output: 0, requests: 0 };
-const reset = () => { messages = []; tools.length = 0; plan = null; about = null; Object.assign(used, { input: 0, output: 0, requests: 0 }); };
+const reset = () => { messages = []; tools.length = 0; plan = null; about = null; offered = null; Object.assign(used, { input: 0, output: 0, requests: 0 }); };
 
 export async function assistantView(root: HTMLElement) {
   const s = await pt['aiStatus']!();
@@ -142,6 +143,14 @@ export async function assistantView(root: HTMLElement) {
         discard())));
   };
   drawPlan();
+  const download = h('div');
+  const drawFile = () => {
+    const f = offered;
+    if (!f) return download.replaceChildren();
+    download.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Datei: ' + f.label), h('p', {}, f.name),
+      button('Datei speichern …', () => run(async () => { if (await pt['aiSaveFile']!(f.id)) status('✓ Datei gespeichert'); }), { className: 'primary' })));
+  };
+  drawFile();
   const question = h('textarea', { rows: 3, maxLength: 4000 });
   const send = button('Fragen', () => run(async () => {
     if (busy || !question.value.trim()) return;
@@ -154,6 +163,8 @@ export async function assistantView(root: HTMLElement) {
       drawUsage();
       messages = turn.messages;
       plan = turn.plan;
+      offered = turn.file;
+      drawFile();
       drawPlan();
       tools.push(...turn.used.map((u: { tool: string; ok: boolean }) => u.tool + (u.ok ? '' : ' (fehlgeschlagen)')));
       question.value = '';
@@ -164,6 +175,6 @@ export async function assistantView(root: HTMLElement) {
   draw();
   root.append(h('section', {}, setup), h('section', {}, h('h2', {}, 'Fragen zu Ihren Projekten'),
     h('p', { className: 'muted' }, 'Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Das Gespräch endet mit dem Schließen der App.'),
-    context, log, proposal, field('Ihre Frage', question),
-    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => { reset(); draw(); drawPlan(); drawAbout(); drawUsage(); }), infoButton), info));
+    context, log, proposal, download, field('Ihre Frage', question),
+    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => { reset(); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); }), infoButton), info));
 }

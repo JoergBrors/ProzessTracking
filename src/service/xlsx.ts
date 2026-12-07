@@ -18,11 +18,11 @@ export function excelRows(s: ProjectData): string[][] {
   return [place(columns.map((c) => c.header)), ...s.rows.map(place)];
 }
 
-export function zip(files: Record<string, string>): Buffer {
+export function zip(files: Record<string, string | Buffer>): Buffer {
   const parts: Buffer[] = [], central: Buffer[] = [];
   let offset = 0;
   for (const [name, text] of Object.entries(files)) {
-    const n = Buffer.from(name), data = Buffer.from(text), sum = crc32(data);
+    const n = Buffer.from(name), data = typeof text === 'string' ? Buffer.from(text) : text, sum = crc32(data);
     const local = Buffer.alloc(30), entry = Buffer.alloc(46);
     local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x800, 6);
     local.writeUInt32LE(sum, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(n.length, 26);

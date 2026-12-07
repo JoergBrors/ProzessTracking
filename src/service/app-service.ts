@@ -34,7 +34,7 @@ import { checkMaster, FORMAT_VERSION, type Sheets } from '../domain/v2/contract.
 import { extendProject } from '../domain/v2/extend.js';
 import { buildDraft } from '../domain/v2/draft.js';
 import { masterSheets, projectFromMaster, workColumnTypes } from '../domain/v2/master.js';
-import { excelRows, workbook, xlsx } from './xlsx.js';
+import { excelRows, workbook, xlsx, zip } from './xlsx.js';
 import { Repository } from './repository.js';
 
 const MAX_JSON = 50_000_000; // deliberately above the PoC's 10 MB (finding B4)
@@ -1220,6 +1220,29 @@ export class AppService {
       throw Error('Export fehlgeschlagen: ' + explain(e));
     } finally {
       rmSync(tmp, { force: true });
+    }
+  }
+
+  /** One ZIP with the master workbook, the project file and a short note. Both files are checked before they are packed. */
+  exportPackage(uuid: unknown, path: string) {
+    const id = text(uuid, 36), info = this.repo.info(id), data = this.repo.data(id);
+    const dir = mkdtempSync(join(tmpdir(), 'pt-package-')), tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp';
+    try {
+      const book = join(dir, 'master.xlsx'), file = join(dir, 'projekt.ptdb');
+      this.exportProject(id, book, 'master');
+      this.exportProject(id, file, 'ptdb');
+      const back = readPtdb(file).data, sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision });
+      const core = (d: ProjectData) => JSON.stringify([d.headers, d.rows]);
+      if (core(back) !== core(data) || core(projectFromMaster(sheets).data) !== core(data)) throw Error('Die Rücklese-Prüfung ist fehlgeschlagen.');
+      const note = [`Projekt: ${info.name}`, `Revision: ${info.revision}`, `Objekte: ${data.rows.length}`, '',
+        'master.xlsx   Master-Arbeitsmappe', 'projekt.ptdb  Projektdatei zum Öffnen in ProzessTracking', '',
+        'Geprüft beim Erstellen: Felder und Werte der Projektdatei und der Blätter der Master-Mappe.'].join('\r\n');
+      writeFileSync(tmp, zip({ 'LIESMICH.txt': note, 'master.xlsx': readFileSync(book), 'projekt.ptdb': readFileSync(file) }));
+      renameSync(tmp, path);
+    } catch (e) {
+      throw Error('Paket fehlgeschlagen: ' + explain(e));
+    } finally {
+      rmSync(tmp, { force: true }); rmSync(dir, { recursive: true, force: true });
     }
   }
 

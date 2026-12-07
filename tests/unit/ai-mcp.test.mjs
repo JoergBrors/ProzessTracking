@@ -37,7 +37,7 @@ test('MCP server: handshake, tools, structured errors, no writes', (t) => {
   const found = call('object_search', { project: uuid, limit: 2 });
   assert.equal(found.body.items.length, 2);
   assert.ok(found.body.total >= 2);
-  const readers = TOOLS.filter((x) => !['change_propose', 'project_draft', 'project_extend'].includes(x.name));
+  const readers = TOOLS.filter((x) => !['change_propose', 'project_draft', 'project_extend', 'file_offer'].includes(x.name));
   for (const tool of readers) {
     const args = { ...(tool.inputSchema.required.includes('project') ? { project: uuid } : {}), ...(tool.inputSchema.required.includes('object') ? { object: found.body.items[0].id } : {}) };
     assert.equal(call(tool.name, args).error, false, tool.name);
@@ -155,4 +155,21 @@ test('an object with an unfinished predecessor counts as blocked and is not lock
   assert.equal(metrics(data, data.rows[1]).status, 'Blockiert');
   service.setValue(uuid, 0, 3, 'Erledigt');
   assert.equal(service.overview().projects[0].blockedSteps, 0);
+});
+
+test('project package: a ZIP with master workbook, project file and note; offering a file writes nothing', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-zip-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const uuid = service.createDemo('Muster'), offers = [];
+  const server = createMcpServer(service, '0', (p) => offers.push(p));
+  const call = (args) => server({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'file_offer', arguments: args } }).result;
+  assert.equal(call({ kind: 'package', project: uuid }).isError, false);
+  assert.equal(call({ kind: 'report', project: uuid, profile: 'x' }).isError, true);
+  assert.equal(call({ kind: 'package', project: uuid, path: 'C:/x' }).isError, true);
+  assert.equal(offers.length, 1);
+  const path = join(dir, 'p.zip');
+  service.exportPackage(uuid, path);
+  const file = readFileSync(path).toString('latin1');
+  for (const name of ['LIESMICH.txt', 'master.xlsx', 'projekt.ptdb']) assert.ok(file.includes(name), name);
 });

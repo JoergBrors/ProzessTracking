@@ -98,6 +98,13 @@ function registerIpc(service: ReturnType<typeof startService>) {
     aiCancel: () => service('ai:cancel'),
     aiApply: (id: string) => service('ai:apply', id),
     aiDiscard: () => service('ai:discard'),
+    aiSaveFile: async (id: string) => {
+      const offered = await service('ai:file', id) as { name: string; kind: string };
+      const path = await pickSave('save_ai_' + offered.kind, offered.name);
+      if (!path) return false;
+      await service('ai:write', id, path);
+      return true;
+    },
     backupNow: (key: string) => service('backup', key),
     importJson: async (name: string) => {
       const path = await pickOpen('json', 'JSON-Backup aus der Browser-Version', ['json']);

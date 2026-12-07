@@ -2,7 +2,7 @@
 import type { AppService } from '../app-service.js';
 import { ask } from './assistant.js';
 import { randomUUID } from 'node:crypto';
-import { createMcpServer, type Proposal } from './mcp.js';
+import { createMcpServer, type FileOffer, type Proposal } from './mcp.js';
 import { listModels, testModel, type Fetch, type Message, type Profile, type Secret } from './providers.js';
 
 type Connection = { profile: Profile; secret: Secret; model: string };
@@ -24,7 +24,9 @@ const fake: Fetch = async (url, init) => {
   // "ergänze <Name>" assigns a resource to the first object of the project in focus
   const more = /^ergänze (.+)$/.exec(asked);
   const focus = /UUID ([0-9a-f-]{36})/.exec(String(init.body))?.[1];
-  const output = more ? (results.some((r: string) => r.includes('"applied":false')) ? say('Die Ergänzung liegt vor.') : call('project_extend', { project: focus, assignments: [{ object: 'AP-001', resources: [more[1]] }] }))
+  // "paket" offers the project package of the project in focus
+  const output = asked === 'paket' ? (results.some((r: string) => r.includes('"saved":false')) ? say('Das Paket liegt bereit.') : call('file_offer', { kind: 'package', project: focus }))
+    : more ? (results.some((r: string) => r.includes('"applied":false')) ? say('Die Ergänzung liegt vor.') : call('project_extend', { project: focus, assignments: [{ object: 'AP-001', resources: [more[1]] }] }))
     : wanted ? (results.length ? say('Der Entwurf liegt vor.') : call('project_draft', draft))
     : !results.length ? call('project_list', {})
     : change && results.length === 1 ? call('change_propose', { project: JSON.parse(results[0])[0].uuid, changes: [{ object: change[1], field: change[2], value: change[3] }] })
@@ -34,8 +36,13 @@ const fake: Fetch = async (url, init) => {
 
 export function createAssistant(service: AppService, version: string, simulated: boolean) {
   const fetcher: Fetch = simulated ? fake : (url, init) => fetch(url, init);
-  let plan: (Proposal & { id: string }) | null = null;
-  const mcp = createMcpServer(service, version, (p) => { plan = { ...p, id: randomUUID() }; });
+  type Change = Exclude<Proposal, { kind: 'file' }>;
+  let plan: (Change & { id: string }) | null = null;
+  let offer: (FileOffer & { id: string }) | null = null;
+  const mcp = createMcpServer(service, version, (p) => {
+    if (p.kind === 'file') offer = { ...p.file, id: randomUUID() };
+    else plan = { ...p, id: randomUUID() };
+  });
   let running: AbortController | null = null;
   return {
     models: (c: Connection) => listModels(fetcher, c.profile, c.secret, AbortSignal.timeout(30_000)),
@@ -48,10 +55,11 @@ export function createAssistant(service: AppService, version: string, simulated:
       running = new AbortController();
       // a draft stays until it is replaced, confirmed or discarded; a value preview belongs to its question
       if (plan?.kind === 'change') plan = null;
+      offer = null;
       const timer = setTimeout(() => running?.abort(), 180_000);
       try {
         const turn = await ask({ fetcher, ...c, mcp, signal: running.signal, ...(focus ? { focus: { uuid: focus.uuid, name: focus.name } } : {}) }, history, question.trim());
-        return { ...turn, plan: plan as (Proposal & { id: string }) | null };
+        return { ...turn, plan: plan as (Change & { id: string }) | null, file: offer as (FileOffer & { id: string }) | null };
       } finally {
         clearTimeout(timer);
         running = null;
@@ -69,5 +77,20 @@ export function createAssistant(service: AppService, version: string, simulated:
       return { project: { uuid: confirmed.project, name: confirmed.name } };
     },
     discard() { plan = null; },
+    /** Suggested file name of the offered file. */
+    file(id: unknown) {
+      if (!offer || offer.id !== id) throw Error('Dieses Dateiangebot ist nicht mehr gültig.');
+      const ext = offer.kind === 'package' ? 'zip' : 'xlsx';
+      return { name: `ProzessTracking-${offer.label.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/-+$/, '')}.${ext}`, kind: offer.kind };
+    },
+    /** Writes the offered file to the path the user chose in the save dialog. */
+    write(id: unknown, path: string) {
+      if (!offer || offer.id !== id) throw Error('Dieses Dateiangebot ist nicht mehr gültig.');
+      const { kind, project, profile } = offer;
+      if (kind === 'portfolio') service.exportPortfolio(path);
+      else if (kind === 'report') service.exportReport(project, profile, path);
+      else if (kind === 'package') service.exportPackage(project, path);
+      else service.exportProject(project, path, kind === 'master' ? 'master' : 'xlsx');
+    },
   };
 }
