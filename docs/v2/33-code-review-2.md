@@ -18,3 +18,14 @@ Angepasste Tests wegen gewollter Verhaltensänderung: `delegation.test.mjs` (Vor
 ## Aus der Restimplementierung (Abschnitt 11)
 Umgesetzt: Terminregeln wahlweise in Arbeitstagen (projektweit, nicht je Regel), Verlauf je Sprint, Migrationstests mit Dateien früherer Stände.
 **Nicht umgesetzt:** projektübergreifende Stammdaten und Scopes; Import vorhandener Excel-Dropdowns, benannter Bereiche, Prüfungen und Formeln; Konfigurations-Merge; erweiterte Formel-Engine; Programmmanagement; projektübergreifende Abhängigkeiten, Meilensteine und Ressourcen; Portfolioaggregation; mehrere Kanban-Boards mit stabilen Board- und Status-IDs; eigene Hybridlogik; versionierter Vorlagenmanager; Überarbeitung der zwölf Demos; Delegationsrückläufer- und Konfliktbeispiele.
+
+## Offene Punkte für ein späteres Release
+Entscheidung des Eigentümers (07.12.2026): Diese Punkte werden in einem späteren Release umgesetzt, sie sind nicht Teil des aktuellen Stands.
+
+- Projektübergreifende Stammdaten und Scopes
+- Import vorhandener Excel-Dropdowns, benannter Bereiche, Prüfungen und Formeln
+- Konfigurations-Merge und erweiterte Formel-Engine
+- Programmmanagement, Portfolioaggregation, projektübergreifende Abhängigkeiten, Meilensteine und Ressourcen
+- Mehrere Kanban-Boards (mit stabilen Board- und Status-IDs) und eigene Hybridlogik
+- Versionierte Vorlagenverwaltung
+- Überarbeitete Demos mit Delegationsrückläufer- und Konfliktbeispielen

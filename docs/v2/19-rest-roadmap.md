@@ -28,3 +28,14 @@ Offen: Programmebene, Vorlagenkatalog, zeitabhängige Kapazität. Voraussetzung 
 
 ## Aktualisierung 07.12.2026 (zweiter Review)
 Maßgeblich, wo ältere Abschnitte abweichen: `33-code-review-2.md` und `14-soll-ist-matrix.md` (Kennzahl dort: 21 von 48, mit externer Prüfung offen 25).
+
+## Offene Punkte für ein späteres Release
+Entscheidung des Eigentümers (07.12.2026): Diese Punkte werden in einem späteren Release umgesetzt, sie sind nicht Teil des aktuellen Stands.
+
+- Projektübergreifende Stammdaten und Scopes
+- Import vorhandener Excel-Dropdowns, benannter Bereiche, Prüfungen und Formeln
+- Konfigurations-Merge und erweiterte Formel-Engine
+- Programmmanagement, Portfolioaggregation, projektübergreifende Abhängigkeiten, Meilensteine und Ressourcen
+- Mehrere Kanban-Boards (mit stabilen Board- und Status-IDs) und eigene Hybridlogik
+- Versionierte Vorlagenverwaltung
+- Überarbeitete Demos mit Delegationsrückläufer- und Konfliktbeispielen
