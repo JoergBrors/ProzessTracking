@@ -10,7 +10,7 @@ import type { ReturnLine, DelegationStatus, EntryLayout, Issued, ProjectData, St
 import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } from '../domain/schema-ops.js';
 import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations } from '../domain/rules.js';
 import { validate } from '../domain/validate.js';
-import { checkCell, recomputeRow, validateDefinitions, withDefaults } from '../domain/v2/definitions.js';
+import { checkCell, dependencyProblems, recomputeRow, validateDefinitions, withDefaults } from '../domain/v2/definitions.js';
 import { nextNumber } from '../domain/v2/numbering.js';
 import { canonical, kindOf, todayKey } from '../domain/values.js';
 import { DEMOS, practiceSheets, type DemoKey } from '../domain/demos.js';
@@ -61,7 +61,7 @@ export class AppService {
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private queue: Promise<unknown> = Promise.resolve();
   /** Test hook: called at the interruption points of publishing a delegation file; a thrown error simulates a failure there. */
-  fault?: (point: 'after-file' | 'after-prepare' | 'after-publish' | 'apply-inside') => void;
+  fault?: (point: 'after-file' | 'after-prepare' | 'after-publish' | 'apply-inside' | 'value-inside') => void;
   private readonly debounceMs: number;
 
   private readonly dataDir: string;
@@ -284,25 +284,34 @@ export class AppService {
     const step = data.steps.find((t) => t.col === c);
     let value = step ? canonical(kindOf(step), text(raw)) : text(raw);
     // V2: a field with a definition is checked and normalized by its type, list, pattern and mandatory flag.
-    if (data.defs?.fields.some((f) => f.col === c)) {
-      const checked = checkCell(data.defs, data.headers, values, c, text(raw));
-      if (!checked.ok) throw Error(checked.error);
-      value = checked.value;
+    const field = data.defs?.fields.find((f) => f.col === c);
+    if (field) {
+      // a dependent value may always be emptied, so that its parent can be changed; a mandatory one then counts as open
+      if (field.parent !== undefined && text(raw).trim() === '') value = '';
+      else {
+        const checked = checkCell(data.defs!, data.headers, values, c, text(raw));
+        if (!checked.ok) throw Error(checked.error);
+        value = checked.value;
+      }
+    }
+    const after = values.map((v, i) => (i === c ? value : v));
+    if (data.defs) {
+      const broken = dependencyProblems(data.defs, data.headers, after).find((p) => data.defs!.fields.find((f) => f.col === p.col)?.parent === c);
+      if (broken && value !== values[c]) throw Error(`${broken.error}. Bitte „${data.headers[broken.col]}“ zuerst leeren oder ändern.`);
     }
     if (!canChange(data, values, c, value)) {
-      const next = values.slice();
-      next[c] = value;
-      const reasons = data.steps.flatMap((t) => missingReasons(data, next, t).map((x) => data.headers[t.col] + ': ' + x));
+      const reasons = data.steps.flatMap((t) => missingReasons(data, after, t).map((x) => data.headers[t.col] + ': ' + x));
       throw Error('Änderung nicht zulässig. ' + (reasons.slice(0, 5).join(' · ') || 'Wert oder Pflichtregel prüfen.'));
     }
-    this.repo.setCell(id, r, c, value);
-    if (values[c] !== value) this.log(id, [entry(this.repo.info(id).revision, 'Wert geändert', values[data.id] ?? '', data.headers[c] ?? '', values[c] ?? '', value)]);
-    // Formula fields of this object follow the change.
-    const after = values.map((v, i) => (i === c ? value : v));
+    // The value, the formula results of the object and the history entry are stored together or not at all.
     const computed = recomputeRow(data.defs, after);
-    for (let i = 0; i < computed.length; i++) if (computed[i] !== after[i]) this.repo.setCell(id, r, i, computed[i]!);
+    const changed = computed.map((v, i): [number, string] => [i, v]).filter(([i, v]) => i === c || v !== values[i]);
+    this.repo.setCells(id, r, changed, (revision) => {
+      if (values[c] !== value) this.log(id, [entry(revision, 'Wert geändert', values[data.id] ?? '', data.headers[c] ?? '', values[c] ?? '', value)]);
+      this.fault?.('value-inside');
+    });
     this.changed(id);
-    return { revision: this.repo.info(id).revision, conflicts: violations(data, data.rows[r]!.map((v, i) => (i === c ? value : v))).length, row: computed };
+    return { revision: this.repo.info(id).revision, conflicts: violations(data, after).length, row: computed };
   }
 
   /** Change history of a project (newest last, at most 2000 entries). */
@@ -731,12 +740,11 @@ export class AppService {
         const target = join(root, name), written = hashOf(file);
         const known = [this.repo.meta('master_hash:' + id), this.repo.meta('master_next:' + id)].filter(Boolean);
         const guard = () => {
-          if (!existsSync(target) || !known.length) return;
+          if (!existsSync(target)) return;
           const found = hashOf(readFileSync(target));
           if (found !== written && !known.includes(found)) throw Error(`Die Master-Datei „${name}“ wurde außerhalb der App geändert und wird nicht überschrieben. Übernehmen Sie die Änderungen per Merge oder legen Sie die Datei zur Seite.`);
         };
-        // A file of which the app has no fingerprint (older version, new folder) is kept as a copy before the first overwrite.
-        if (!known.length && existsSync(target)) copyFileSync(target, asideName(root, name));
+        // A file of which the app has no fingerprint (new folder, restored database) counts as changed outside: the user decides.
         this.repo.setMeta('master_next:' + id, written);
         await publishMaster(file, root, name, { delayMs: this.masterRetryMs, guard, ...(this.masterFault ? { fault: this.masterFault } : {}) });
         this.repo.setMeta('master_hash:' + id, written);
@@ -851,7 +859,7 @@ export class AppService {
       }
     }
     this.repo.setMeta('master_root', path ? resolve(path) : '');
-    for (const p of this.repo.list()) { for (const k of ['master_rev:', 'master_at:', 'master_hash:', 'master_next:']) /* the file name stays */ this.repo.setMeta(k + p.uuid, ''); this.setError('master:' + p.uuid, null); }
+    for (const p of this.repo.list()) { for (const k of ['master_rev:', 'master_at:']) /* file name and fingerprint stay: an own unchanged file is recognised, any other is protected */ this.repo.setMeta(k + p.uuid, ''); this.setError('master:' + p.uuid, null); }
     if (path) for (const p of this.repo.list()) await this.exportMaster(p.uuid).catch(() => {});
   }
 

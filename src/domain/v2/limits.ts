@@ -27,7 +27,12 @@ export function splitLong(sheets: Sheets): Sheets {
       if (!moved(c)) return c;
       const n = ++id;
       let count = 0;
-      for (let i = 0; i < c.length; i += PART) parts.push([String(n), String(++count), c.slice(i, i + PART)]);
+      for (let i = 0; i < c.length;) {
+        let end = Math.min(c.length, i + PART);
+        if (end < c.length && /[\ud800-\udbff]/.test(c[end - 1]!)) end--; // never between the halves of one character
+        parts.push([String(n), String(++count), c.slice(i, end)]);
+        i = end;
+      }
       return `${LEAD}${n}:${count}:${c.length}:${checksum(c)}⟧`;
     }) : r));
   }

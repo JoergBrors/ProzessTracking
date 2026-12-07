@@ -24,7 +24,7 @@ export function flowEvents(data: ProjectData, history: FlowEvent[]): FlowEvent[]
   return [...history.filter((e) => e.field === field && (!log.length || e.at < log[0]!.at)), ...log];
 }
 /** Evaluation moment of a day, so that app, Excel and reports calculate open durations alike. */
-export const asOf = (day: string) => day + 'T00:00:00.000Z';
+export const asOf = (day: string) => day + 'T23:59:59.999Z'; // the whole day counts
 
 /** Null without a board. The meaning of a column is configured (`kind`), never read from its name. A reopened object counts again when it is finished again. */
 export function flowOf(data: ProjectData, history: FlowEvent[], now: string): Flow | null {
@@ -42,7 +42,8 @@ export function flowOf(data: ProjectData, history: FlowEvent[], now: string): Fl
     let started = '', finished = '', blockedSince = '', blockedDays = 0, reopened = 0;
     if (!waiting.has(list[0]!.before) && list[0]!.before !== '') gaps.push(`${object}: Der erste aufgezeichnete Wechsel beginnt bei „${list[0]!.before}“; Früheres fehlt.`);
     if (list.some((e, i) => i > 0 && e.before !== list[i - 1]!.after)) gaps.push(`${object}: Zwischen den aufgezeichneten Wechseln fehlen Schritte.`);
-    for (const e of list) {
+    // changes after the evaluation moment are not part of this evaluation
+    for (const e of list.filter((x) => x.at <= now)) {
       // every completion counts for the week it happened in, also if the object was reopened later
       if (done.has(e.after) && !done.has(e.before)) { const w = isoWeek(e.at.slice(0, 10)); weeks.set(w, (weeks.get(w) ?? 0) + 1); }
       if (blockedSince && !blocked.has(e.after)) { blockedDays += days(blockedSince, e.at); blockedSince = ''; }

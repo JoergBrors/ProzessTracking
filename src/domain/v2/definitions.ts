@@ -3,7 +3,7 @@
 // Fields are referenced by column index (columns are only ever appended); formulas refer to columns as [#3] so that renaming a field cannot break them.
 import { FIELD_TYPES, regexProblem } from './contract.js';
 import { computeRow, orderFormulas, references, roundAway } from './formula.js';
-import { parseValue, VALUE_TYPES, type ValueType } from './fieldtypes.js';
+import { parseValue, VALUE_TYPES, type Source, type ValueType } from './fieldtypes.js';
 import { resolve, resolveMany, type ListEntry } from './lists.js';
 import { schemaProblem, type Counter } from './numbering.js';
 
@@ -72,6 +72,15 @@ export function validateDefinitions(input: unknown, headers: string[]): Definiti
     if (f.regex !== undefined && !regexIds.has(f.regex)) fail(`${name}: Regex „${f.regex}“ gibt es nicht`);
     if (f.counter !== undefined && (!counterIds.has(f.counter) || f.type !== 'Auto-ID')) fail(`${name}: Nummernkreis nur für Auto-ID und nur ein vorhandener`);
     if (f.default !== undefined && !str(f.default, 1000)) fail(`${name}: Standardwert`);
+    if (f.default && (VALUE_TYPES as readonly string[]).includes(f.type)) {
+      const p = parseValue(f.type as ValueType, f.default, 'datei');
+      if (!p.ok) fail(`${name}: Standardwert – ${p.error}`);
+    } else if (f.default && f.list !== undefined && f.parent === undefined) {
+      const r = f.type === 'Mehrfachauswahl' ? resolveMany(d.entries, f.list, f.default) : resolve(d.entries, f.list, f.default);
+      if (!r.ok) fail(`${name}: Standardwert – ${r.error}`);
+    }
+    const rx = f.default ? d.regexes.find((r) => r.id === f.regex) : undefined;
+    if (rx && !new RegExp(rx.pattern).test(f.default!)) fail(`${name}: Standardwert entspricht nicht dem Muster`);
   });
   unique('Felder', d.fields.map((f) => f.col));
 
@@ -92,22 +101,43 @@ export function exprFromNames(expr: string, headers: string[]): string {
 export const exprToNames = (expr: string, headers: string[]): string => expr.replace(/\[#(\d+)\]/g, (_, i: string) => `[${headers[Number(i)] ?? '?'}]`);
 
 /** Checks and normalizes one input value against the field definition. Returns the canonical text or an error message. */
-export function checkCell(defs: Definitions, headers: string[], row: string[], col: number, raw: string): { ok: true; value: string } | { ok: false; error: string } {
+export function checkCell(defs: Definitions, headers: string[], row: string[], col: number, raw: string, source: Source = 'eingabe'): { ok: true; value: string } | { ok: false; error: string } {
   const f = defs.fields.find((x) => x.col === col), name = headers[col]!;
   if (!f) return { ok: true, value: raw };
   const err = (error: string) => ({ ok: false as const, error: `${name}: ${error}` });
   let value = raw;
   if (raw.trim() === '') return f.mandatory ? err('Pflichtfeld') : { ok: true, value: '' };
   if (f.type === 'Formel' || f.type === 'Auto-ID') return err('wird berechnet bzw. vergeben und ist nicht von Hand änderbar');
-  if ((VALUE_TYPES as readonly string[]).includes(f.type)) { const p = parseValue(f.type as ValueType, raw); if (!p.ok) return err(p.error); value = p.value; }
+  if ((VALUE_TYPES as readonly string[]).includes(f.type)) { // an unchanged stored value is canonical and is never read again as German input
+    const p = parseValue(f.type as ValueType, raw, raw === row[col] ? 'datei' : source); if (!p.ok) return err(p.error); value = p.value; }
   else if (f.list !== undefined) {
     const parentId = f.parent === undefined ? undefined : resolve(defs.entries, defs.fields.find((x) => x.col === f.parent)?.list ?? '', row[f.parent] ?? '');
     if (parentId && !parentId.ok) return err('Obergruppe zuerst wählen');
-    if (f.type === 'Mehrfachauswahl') { const r = resolveMany(defs.entries, f.list, raw); if (!r.ok) return err(r.error); value = raw.split(';').map((s) => s.trim()).filter(Boolean).join('; '); }
+    if (f.type === 'Mehrfachauswahl') { const r = resolveMany(defs.entries, f.list, raw, parentId?.ok ? parentId.entry.id : undefined); if (!r.ok) return err(r.error); value = raw.split(';').map((s) => s.trim()).filter(Boolean).join('; '); }
     else { const r = resolve(defs.entries, f.list, raw, parentId?.ok ? parentId.entry.id : undefined); if (!r.ok) return err(r.error); value = r.entry.display; }
   }
   if (f.regex !== undefined) { const rx = defs.regexes.find((r) => r.id === f.regex)!; if (!new RegExp(rx.pattern).test(value)) return err(rx.error || 'entspricht nicht dem Muster'); }
   return { ok: true, value };
+}
+
+/** Dependent fields whose value no longer fits the value of their parent field. */
+export function dependencyProblems(defs: Definitions, headers: string[], row: string[]): { col: number; error: string }[] {
+  return defs.fields.filter((f) => f.parent !== undefined && (row[f.col] ?? '').trim() !== '').flatMap((f) => {
+    const r = checkCell(defs, headers, row, f.col, row[f.col]!, 'datei');
+    return r.ok ? [] : [{ col: f.col, error: r.error }];
+  });
+}
+
+/** A complete new object: defaults first, then every field is checked against the whole row. Missing mandatory values are reported. */
+export function checkRow(defs: Definitions, headers: string[], input: string[], id: number, source: Source): { row: string[]; errors: string[] } {
+  const filled = withDefaults(defs, input), row = filled.slice(), errors: string[] = [];
+  for (let col = 0; col < headers.length; col++) {
+    const f = defs.fields.find((x) => x.col === col);
+    if (col === id || !f || f.type === 'Formel' || (f.type === 'Auto-ID' && !filled[col])) continue;
+    const r = checkCell(defs, headers, filled, col, filled[col] ?? '', source);
+    if (r.ok) row[col] = r.value; else errors.push(r.error);
+  }
+  return { row: recomputeRow(defs, row), errors };
 }
 
 /** Fills empty fields that have a default value (new objects). */

@@ -24,16 +24,20 @@ export function parseDecimal(raw: string): number | null {
 const realDate = (y: number, m: number, d: number) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d; };
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 
-export function parseValue(type: ValueType, raw: string): Parsed {
+/** Where a value comes from: typed by a person (German notation) or read from a file or the database (canonical notation). */
+export type Source = 'eingabe' | 'datei';
+const decimal = (s: string, source: Source) => (source === 'datei' && /^-?\d+(\.\d+)?$/.test(s) && Math.abs(Number(s)) < 1e15 ? Number(s) : parseDecimal(s));
+
+export function parseValue(type: ValueType, raw: string, source: Source = 'eingabe'): Parsed {
   const s = raw.trim();
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(raw)) return bad('Steuerzeichen sind nicht erlaubt');
   if (s === '') return ok('');
   switch (type) {
     case 'Text': return s.length > TEXT_MAX ? bad(`Höchstens ${TEXT_MAX} Zeichen`) : ok(s);
     case 'Langtext': return raw.length > LONGTEXT_MAX ? bad(`Höchstens ${LONGTEXT_MAX} Zeichen`) : ok(raw.replace(/\r\n?/g, '\n'));
-    case 'Zahl': { const v = parseDecimal(s); return v === null ? bad('Keine Zahl') : ok(String(v)); }
-    case 'Währung': { const v = parseDecimal(s); return v === null ? bad('Kein Betrag') : ok(v.toFixed(2)); }
-    case 'Prozent': { const v = parseDecimal(s); return v === null ? bad('Kein Prozentwert') : ok(String(v)); }
+    case 'Zahl': { const v = decimal(s, source); return v === null ? bad('Keine Zahl') : ok(String(v)); }
+    case 'Währung': { const v = decimal(s, source); return v === null ? bad('Kein Betrag') : ok(v.toFixed(2)); }
+    case 'Prozent': { const v = decimal(s, source); return v === null ? bad('Kein Prozentwert') : ok(String(v)); }
     case 'Datum': {
       const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s), de = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(s);
       const [y, m, d] = iso ? [+iso[1]!, +iso[2]!, +iso[3]!] : de ? [+de[3]!, +de[2]!, +de[1]!] : [0, 0, 0];

@@ -27,8 +27,8 @@ export const choices = (all: ListEntry[], list: string, parentId?: string) =>
   entriesOf(all, list).filter((e) => e.active && (parentId === undefined || e.parent === parentId));
 
 /** Multiple choice: values separated by semicolon, every one must resolve, no repeats. Returns the entry ids in input order. */
-export function resolveMany(all: ListEntry[], list: string, shown: string): { ok: true; ids: string[] } | { ok: false; error: string } {
+export function resolveMany(all: ListEntry[], list: string, shown: string, parentId?: string): { ok: true; ids: string[] } | { ok: false; error: string } {
   const parts = shown.split(';').map((p) => p.trim()).filter(Boolean), ids: string[] = [];
-  for (const p of parts) { const r = resolve(all, list, p); if (!r.ok) return r; if (ids.includes(r.entry.id)) return { ok: false, error: `„${p}“ kommt mehrfach vor` }; ids.push(r.entry.id); }
+  for (const p of parts) { const r = resolve(all, list, p, parentId); if (!r.ok) return r; if (ids.includes(r.entry.id)) return { ok: false, error: `„${p}“ kommt mehrfach vor` }; ids.push(r.entry.id); }
   return { ok: true, ids };
 }

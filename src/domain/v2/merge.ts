@@ -2,7 +2,8 @@
 // Only values of existing objects and new objects are merged. Structure and configuration changes are reported, never applied silently.
 import { merge, NEW_OBJECT, type Change, type Returned } from '../delegation.js';
 import type { ProjectData } from '../model.js';
-import { checkCell, recomputeRow, withDefaults, type Definitions } from './definitions.js';
+import { violations } from '../rules.js';
+import { checkRow, type Definitions } from './definitions.js';
 import { parseId } from './numbering.js';
 
 /** The values of all objects when the master file was last written. */
@@ -42,21 +43,22 @@ export function planMerge(data: ProjectData, base: MergeBase, file: string[][], 
     const row = Array<string>(data.headers.length).fill('');
     row[data.id] = id;
     if (defs) {
-      for (const c of columns) {
-        const checked = checkCell(defs, data.headers, row, c, r[c] ?? '');
-        if (checked.ok) row[c] = checked.value; else reasons.push(`${data.headers[c]}: ${checked.error}`);
-      }
+      columns.forEach((c) => { row[c] = r[c] ?? ''; });
+      const checked = checkRow(defs, data.headers, row, data.id, 'datei');
+      checked.row.forEach((v, c) => { row[c] = v; });
+      reasons.push(...checked.errors);
       const counter = defs.counters.find((k) => k.id === defs!.fields.find((f) => f.col === data.id)?.counter);
       const parsed = counter ? parseId(counter.schema, id) : null;
       const block = counter && parsed ? counter.reservations.find((x) => parsed.seq >= x.from && parsed.seq <= x.to) : undefined;
       if (block) reasons.push(`Die Nummer liegt in der Reservierung für ${block.delegation}; neue Objekte dafür kommen über die Delegation.`);
       else if (counter && !parsed) reasons.push('Die ID passt nicht zum Nummernkreis.');
     } else columns.forEach((c) => { row[c] = r[c] ?? ''; });
+    if (violations(data, row).length) reasons.push('Die Werte verletzen Prozessregeln (Vorgänger oder Voraussetzungen).');
     const key = id + ' ' + NEW_OBJECT;
     const ok = !reasons.length;
     changes.push({ key, objectId: id, column: NEW_OBJECT, before: '', handedOut: '', after: columns.map((c) => row[c]).filter(Boolean).join(' · '), state: ok ? 'apply' : 'rejected', reason: reasons.join('; ') });
     if (ok && (accept ? accept.includes(key) : true)) {
-      rows.push(defs ? recomputeRow(defs, withDefaults(defs, row)) : row);
+      rows.push(row);
       result.applied++;
       // the main counter must never issue this number again
       if (defs) {

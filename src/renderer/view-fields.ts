@@ -1,5 +1,6 @@
 // "Felddefinitionen": types, lists, patterns, number ranges and formulas of the open project (V2).
 import { FIELD_TYPES } from '../domain/v2/contract.js';
+import { evalFormula } from '../domain/v2/formula.js';
 import { emptyDefinitions, exprFromNames, MASTER_DATA_KINDS, exprToNames, type CounterDef, type Definitions, type FieldDef, type RegexDef } from '../domain/v2/definitions.js';
 import { newCounter } from '../domain/v2/numbering.js';
 import type { ListEntry } from '../domain/v2/lists.js';
@@ -101,8 +102,10 @@ export function fieldsView(root: HTMLElement) {
         parts.push(field('Formel, z. B. [Budget] - [Ist]', h('input', { type: 'text', value: current ? exprToNames(current.expr, headers) : '', 'aria-label': 'Formel für ' + name,
           onchange: (e: Event) => {
             const text = (e.target as HTMLInputElement).value.trim();
-            defs.formulas = defs.formulas.filter((x) => x.col !== col);
-            if (text) { try { defs.formulas.push({ id: 'FX-' + col, col, expr: exprFromNames(text, headers) }); (e.target as HTMLElement).removeAttribute('aria-invalid'); } catch (err) { (e.target as HTMLElement).setAttribute('aria-invalid', 'true'); status('⚠ ' + (err as Error).message); } }
+            const others = defs.formulas.filter((x) => x.col !== col);
+            if (!text) defs.formulas = others;
+            // the former formula stays until the new one is readable
+            else { try { const expr = exprFromNames(text, headers); const problem = evalFormula(expr, () => 1); if (typeof problem === 'string' && problem !== 'Division durch null') throw Error(problem); defs.formulas = [...others, { id: 'FX-' + col, col, expr }]; (e.target as HTMLElement).removeAttribute('aria-invalid'); } catch (err) { (e.target as HTMLElement).setAttribute('aria-invalid', 'true'); status('⚠ ' + (err as Error).message); } }
           } })));
       }
       void cells;

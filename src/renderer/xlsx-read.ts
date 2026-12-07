@@ -1,5 +1,6 @@
 // XLSX reader ported from the PoC. Runs in the sandboxed renderer: no Node access, no formulas executed.
 import { importLimits } from '../domain/v2/limits.js';
+import { formatKind, numericCell, type CellKind } from '../domain/v2/cells.js';
 import type { SheetData } from '../domain/import.js';
 
 const decoder = new TextDecoder('utf-8');
@@ -61,21 +62,16 @@ async function unzip(buffer: ArrayBuffer, budget: number): Promise<Map<string, s
 
 export interface Workbook { sheets: string[]; read(index: number): SheetData & { formulas: number } }
 
-/** Built-in Excel number formats that show a date. */
-const DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
-/** Which cell styles (xf index) are date formats: built-in ids or custom formats with date letters outside quotes. */
-function dateStyles(styles: Document | null): Set<number> {
-  const out = new Set<number>();
-  if (!styles) return out;
+/** Per cell style (xf index): what its number format means, and the format code. */
+function cellStyles(styles: Document | null): { kind: CellKind; code: string }[] {
+  if (!styles) return [];
   const custom = new Map(nodes(styles, 'numFmt').map((n) => [Number(n.getAttribute('numFmtId')), n.getAttribute('formatCode') ?? '']));
   const cellXfs = nodes(styles, 'cellXfs')[0];
-  nodes(cellXfs ?? styles, 'xf').forEach((xf, i) => {
-    const id = Number(xf.getAttribute('numFmtId') ?? 0), code = (custom.get(id) ?? '').replace(/"[^"]*"|\.|\[[^\]]*\]/g, '');
-    if (DATE_FORMATS.has(id) || (custom.has(id) && /[ymd]/i.test(code) && !/^General$/i.test(code))) out.add(i);
+  return nodes(cellXfs ?? styles, 'xf').map((xf) => {
+    const id = Number(xf.getAttribute('numFmtId') ?? 0), code = custom.get(id);
+    return { kind: formatKind(id, code), code: code ?? '' };
   });
-  return out;
 }
-const isoOfSerial = (serial: number) => new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000).toISOString().slice(0, 10);
 
 /** `typed`: dates become ISO text and numbers canonical decimal text (used for master workbooks; the import wizard keeps the raw values). */
 export async function openWorkbook(file: File, options: { typed?: boolean } = {}): Promise<Workbook> {
@@ -89,7 +85,8 @@ export async function openWorkbook(file: File, options: { typed?: boolean } = {}
   const sheets = nodes(get('xl/workbook.xml'), 'sheet');
   if (!sheets.length) throw Error('Kein Tabellenblatt.');
   const rels = nodes(get('xl/_rels/workbook.xml.rels'), 'Relationship');
-  const dates = options.typed && z.has('xl/styles.xml') ? dateStyles(get('xl/styles.xml')) : new Set<number>();
+  const styles = z.has('xl/styles.xml') ? cellStyles(get('xl/styles.xml')) : [];
+  const date1904 = ['1', 'true'].includes(nodes(get('xl/workbook.xml'), 'workbookPr')[0]?.getAttribute('date1904') ?? '');
   const shared = z.has('xl/sharedStrings.xml') ? nodes(get('xl/sharedStrings.xml'), 'si').map((si) => nodes(si, 't').map((t) => t.textContent).join('')) : [];
   return {
     sheets: sheets.map((s) => s.getAttribute('name') ?? ''),
@@ -122,13 +119,12 @@ export async function openWorkbook(file: File, options: { typed?: boolean } = {}
           if (nodes(cell, 'f').length) formulas++;
           const v = type === 's' ? shared[Number(value)] ?? '' : type === 'inlineStr' ? nodes(cell, 't').map((t) => t.textContent).join('') : type === 'b' ? (value === '1' ? 'true' : 'false') : value;
           if (!String(v).trim()) continue;
-          if (options.typed && (type === null || type === 'n') && /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(String(v).trim())) {
-            const serial = Number(v);
-            values[column] = dates.has(Number(cell.getAttribute('s') ?? -1)) && serial >= 1 && serial < 2958466 ? isoOfSerial(serial) : String(serial);
-            if (column >= 250) throw Error('Maximal 250 befüllte Excel-Spalten.');
+          if (column >= 250) throw Error('Maximal 250 befüllte Excel-Spalten.');
+          if (type === null || type === 'n') {
+            const style = styles[Number(cell.getAttribute('s') ?? 0)];
+            values[column] = numericCell(String(v), style?.kind ?? 'number', { date1904, typed: !!options.typed, code: style?.code ?? '' });
             continue;
           }
-          if (column >= 250) throw Error('Maximal 250 befüllte Excel-Spalten.');
           values[column] = String(v);
         }
         if (values.some((v) => String(v ?? '').trim())) records.push({ number, values });

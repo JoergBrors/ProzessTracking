@@ -4,7 +4,9 @@
 
 import { RESULT_SHEETS } from './results.js';
 import { joinLong, TEXT_SHEET } from './limits.js';
-import { evalFormula } from './formula.js';
+import { computeRow, evalFormula, roundAway } from './formula.js';
+import { parseId } from './numbering.js';
+import { numberOf } from './fieldtypes.js';
 import { parseValue, VALUE_TYPES, type ValueType } from './fieldtypes.js';
 
 export type Sheets = Record<string, string[][]>;
@@ -93,6 +95,11 @@ function checkPlain(sheets: Sheets): Finding[] {
     if (!rows) { if (spec.required) out.push(find(name, 'sheet-missing', `Blatt „${name}“ fehlt`)); continue; }
     if (spec.columns.length && ![spec.columns, [...spec.columns, ...(TAIL[name] ?? [])]].some((ok) => JSON.stringify(rows[0]?.map((h) => String(h).trim())) === JSON.stringify(ok))) out.push(find(name, 'header', `Kopfzeile weicht ab; erwartet: ${spec.columns.join(' | ')}`));
   }
+  for (const [name, rows] of Object.entries(sheets)) {
+    const heads = (rows[0] ?? []).map((h) => String(h).trim()).filter(Boolean);
+    const twice = heads.find((h, i) => heads.indexOf(h) !== i);
+    if (twice) out.push(find(name, 'header', `Die Spalte „${twice}“ kommt mehrfach vor; die Zuordnung wäre mehrdeutig.`));
+  }
   if (out.some((f) => f.code === 'sheet-missing' || f.code === 'header')) return out;
 
   const T = (n: string) => table(sheets[n]);
@@ -169,11 +176,17 @@ function checkPlain(sheets: Sheets): Finding[] {
     const used = fields.filter((f) => f['Nummernkreis'] === nk['ID']);
     if (!used.length) out.push(find('Nummernkreise', 'range-unused', `${nk['ID']} wird von keinem Feld benutzt`, 'warn'));
     const last = Number(nk['Letzter Wert']);
-    const seqs = used.flatMap((f) => objects.map((o) => Number(/(\d+)$/.exec(o[f['Name']!] ?? '')?.[1] ?? NaN))).filter((n) => !Number.isNaN(n));
+    const states = T('Nummernkreis-Zustand').rows.filter((z) => z['Nummernkreis'] === nk['ID']);
+    const year = nk['Reset'] === 'Jährlich' ? states.find((z) => z['Jahr'])?.['Jahr'] : undefined;
+    const sequence = (id: string) => (year ? parseId(nk['Schema']!, id) : null);
+    const seqs = used.flatMap((f) => objects.map((o) => {
+      const id = o[f['Name']!] ?? '', p = sequence(id);
+      return p?.year !== undefined ? (String(p.year) === year ? p.seq : NaN) : Number(/(\d+)$/.exec(id)?.[1] ?? NaN);
+    })).filter((n) => !Number.isNaN(n));
     if (seqs.length && Math.max(...seqs) > last) out.push(find('Nummernkreise', 'counter-behind', `${nk['ID']}: Zähler ${last} liegt unter der höchsten vergebenen Nummer ${Math.max(...seqs)}`));
     if (nk['Reserviert von'] || nk['Reserviert bis']) {
       const from = Number(nk['Reserviert von']), to = Number(nk['Reserviert bis']);
-      if (!(from >= 0) || !(to >= from) || (from <= last && to > last)) out.push(find('Nummernkreise', 'reservation', `${nk['ID']}: Reservierung ${from}–${to} darf den Zähler ${last} nicht überschneiden (entweder ganz dahinter oder, wie die App sie anlegt, ganz bis zum Zähler)`));
+      if (!(from >= 0) || !(to >= from) || (from <= last && to > last && !(year && states.some((z) => z['Delegation'] === nk['Delegation'] && z['Reservierungsjahr'] && z['Reservierungsjahr'] !== year)))) out.push(find('Nummernkreise', 'reservation', `${nk['ID']}: Reservierung ${from}–${to} darf den Zähler ${last} nicht überschneiden (entweder ganz dahinter oder, wie die App sie anlegt, ganz bis zum Zähler)`));
       else reserved.push({ id: nk['ID']!, from, to });
       if (!nk['Delegation']) out.push(find('Nummernkreise', 'reservation', `${nk['ID']}: Reservierung ohne Delegation`));
     }
@@ -222,17 +235,35 @@ function checkPlain(sheets: Sheets): Finding[] {
   reserved.sort((a, b) => a.from - b.from);
   for (let i = 1; i < reserved.length; i++) if (reserved[i]!.id === reserved[i - 1]!.id && reserved[i]!.from <= reserved[i - 1]!.to) out.push(find('Nummernkreise', 'reservation-overlap', `Reservierungen von ${reserved[i]!.id} überlappen`));
 
-  // --- formulas: safe expression language, stored values are recomputed
+  // --- formulas: the same engine and rounding as the application
+  const usable: { fx: Record<string, string>; name: string }[] = [];
   for (const fx of formulas) {
     const target = fx['Zielart'] === 'Feld' ? fields.find((f) => f['Feld-ID'] === fx['Ziel']) : null;
     if (fx['Zielart'] === 'Feld' && (!target || target['Typ'] !== 'Formel')) { out.push(find('Formeln', 'formula-target', `${fx['ID']}: Ziel ${fx['Ziel']} ist kein Formelfeld`)); continue; }
     if (fx['Zielart'] !== 'Feld' && fx['Zielart'] !== 'Projekt') { out.push(find('Formeln', 'formula-target', `${fx['ID']}: Zielart „${fx['Zielart']}“ unbekannt`)); continue; }
-    if (fx['Zielart'] === 'Projekt') continue; // aggregations over all objects are specified in phase B
-    for (const o of objects) {
-      const v = evalFormula(fx['Ausdruck']!, (name) => { const x = o[name]; return x !== undefined && x !== '' && !Number.isNaN(Number(x)) ? Number(x) : null; });
-      if (typeof v === 'string') { out.push(find('Formeln', 'formula-eval', `${fx['ID']}: ${v}`)); break; }
-      if (Math.abs(Number(o[target!['Name']!]) - v) > 1e-9) out.push(find('Arbeitspakete', 'formula-value', `${o[idCol]}: „${target!['Name']}“ ist ${o[target!['Name']!]}, berechnet ${v}`));
-    }
+    if (fx['Zielart'] === 'Projekt') continue; // aggregations over all objects are not evaluated
+    usable.push({ fx: fx as Record<string, string>, name: target!['Name']! });
+  }
+  if (usable.length) {
+    const defs = usable.map((u) => ({ field: u.name, expr: u.fx['Ausdruck']! }));
+    try {
+      const reported = new Set<string>();
+      for (const o of objects) {
+        const values: Record<string, number | null> = {};
+        for (const [k, x] of Object.entries(o)) values[k] = numberOf(String(x ?? '').trim());
+        const result = computeRow(defs, values);
+        for (const u of usable) {
+          const stored = String(o[u.name] ?? '').trim(), v = result.values[u.name];
+          // missing operands or division by zero leave the field empty, as in the application
+          const expected = v === null || v === undefined ? null : roundAway(v, 2);
+          if (expected === null ? stored === '' : Math.abs(Number(stored) - expected) <= 1e-9 && stored !== '') continue;
+          if (reported.has(u.name)) continue;
+          reported.add(u.name);
+          out.push(find('Arbeitspakete', 'formula-value', `${o[idCol]}: „${u.name}“ ist ${stored || 'leer'}, berechnet ${expected ?? 'nichts'}`));
+        }
+      }
+    } catch (e) { out.push(find('Formeln', 'formula-eval', (e as Error).message)); }
+    for (const u of usable) { const problem = evalFormula(u.fx['Ausdruck']!, () => 1); if (typeof problem === 'string') out.push(find('Formeln', 'formula-eval', `${u.fx['ID']}: ${problem}`)); }
   }
 
   // --- dependencies: one source of truth, no cycles, schedule contradictions

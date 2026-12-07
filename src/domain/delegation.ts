@@ -1,6 +1,6 @@
 // Merging a returned delegation workbook: three-way comparison of handed-out, current and returned values.
 import type { ProjectData } from './model.js';
-import { checkCell, recomputeRow, withDefaults, type Definitions } from './v2/definitions.js';
+import { checkCell, checkRow, dependencyProblems, recomputeRow, type Definitions } from './v2/definitions.js';
 import { accept as acceptIds, checkReturned, parseId } from './v2/numbering.js';
 import { canChange, gateDescription, violations } from './rules.js';
 import { canonical, kindOf } from './values.js';
@@ -110,7 +110,7 @@ export function merge(data: ProjectData, returned: Returned, accept: string[] | 
       else if (row === undefined) change.reason = 'Objekt gibt es im Projekt nicht mehr.';
       else if (col < 0 || col === data.id) change.reason = 'Feld gibt es im Projekt nicht mehr.';
       else if (norm(change.before) === after) return; // already the same
-      else if (data.defs && (field = checkCell(data.defs, data.headers, rows[row]!, col, line[i + 1] ?? '')) && !field.ok) change.reason = field.error;
+      else if (data.defs && (field = checkCell(data.defs, data.headers, withLine(rows[row]!, data.headers, returned.columns, line), col, line[i + 1] ?? '', 'datei')) && !field.ok) change.reason = field.error;
       else {
         if (field?.ok) change.after = field.value;
         change.state = norm(change.before) === handedOut ? 'apply' : 'conflict';
@@ -135,6 +135,14 @@ export function merge(data: ProjectData, returned: Returned, accept: string[] | 
     }
   }
   if (data.defs) for (const r of new Set(changes.filter((c) => c.state !== 'rejected').map((c) => rowOf.get(c.objectId)).filter((r): r is number => r !== undefined))) rows[r] = recomputeRow(data.defs, rows[r]!);
+  // a parent taken without its dependent value (or the other way round) must not leave a combination that does not fit
+  if (data.defs) for (const change of changes) {
+    const row = rowOf.get(change.objectId), col = data.headers.indexOf(change.column);
+    if (row === undefined || change.state === 'rejected' || rows[row]![col] !== change.after) continue;
+    const former = new Set(dependencyProblems(data.defs, data.headers, data.rows[row]!).map((p) => p.col));
+    const bad = dependencyProblems(data.defs, data.headers, rows[row]!).find((p) => !former.has(p.col) && (p.col === col || data.defs!.fields.find((f) => f.col === p.col)?.parent === col));
+    if (bad) { rows[row]![col] = data.rows[row]![col]!; change.state = 'rejected'; change.reason = 'Passt nicht zusammen: ' + bad.error; applied--; }
+  }
   for (const { change, row, col } of pending) {
     const next = rows[row]!.slice();
     next[col] = change.after;
@@ -143,6 +151,13 @@ export function merge(data: ProjectData, returned: Returned, accept: string[] | 
   }
   const created = newObjects(data, returned, accept, rows, changes);
   return { changes, rows, applied: applied + created.applied, ...(created.defs ? { defs: created.defs } : {}) };
+}
+
+/** The row as the file would have it, so that a dependent value is checked against its new parent. */
+function withLine(row: string[], headers: string[], columns: string[], line: string[]): string[] {
+  const out = row.slice();
+  columns.forEach((name, i) => { const c = headers.indexOf(name); if (c >= 0) out[c] = line[i + 1] ?? ''; });
+  return out;
 }
 
 /** True if the reservation named by the baseline still exists in the project's number range. */
@@ -183,12 +198,12 @@ function newObjects(data: ProjectData, returned: Returned, accept: string[] | nu
     row[data.id] = id;
     const reasons = [...general, ...problems.filter((p) => p.startsWith(id + ':')).map((p) => p.slice(id.length + 2))];
     returned.columns.forEach((name, i) => {
-      const col = data.headers.indexOf(name), raw = line[i + 1] ?? '';
-      if (col < 0 || col === data.id) return;
-      const checked = checkCell(defs, data.headers, row, col, raw);
-      if (checked.ok) row[col] = checked.value; else reasons.push(checked.error);
+      const col = data.headers.indexOf(name);
+      if (col >= 0 && col !== data.id) row[col] = line[i + 1] ?? '';
     });
-    const done = recomputeRow(defs, withDefaults(defs, row));
+    const checked = checkRow(defs, data.headers, row, data.id, 'datei'), done = checked.row;
+    reasons.push(...checked.errors);
+    if (violations(data, done).length) reasons.push('Die Werte verletzen Prozessregeln (Vorgänger oder Voraussetzungen).');
     const change: Change = { key, objectId: id, column: NEW_OBJECT, before: '', handedOut: '', after: done.filter((v, c) => c !== data.id && v).join(' · '), state: reasons.length ? 'rejected' : 'apply', reason: reasons.join('; ') };
     changes.push(change);
     if (!reasons.length && (accept ? accept.includes(key) : true)) { rows.push(done); taken.push(id); }

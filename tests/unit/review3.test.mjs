@@ -1,0 +1,55 @@
+// Regression tests of the third review (docs/v2/34-code-review-3.md).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { formatKind, numericCell } from '../../dist/domain/v2/cells.js';
+import { parseValue } from '../../dist/domain/v2/fieldtypes.js';
+import { checkCell, checkRow, validateDefinitions } from '../../dist/domain/v2/definitions.js';
+import { splitLong, joinLong } from '../../dist/domain/v2/limits.js';
+import { flowOf, asOf } from '../../dist/domain/v2/flow.js';
+
+test('CR-39: canonical file values are not read as German input', () => {
+  for (const v of ['0.125', '1.234', '12.345', '-1.5']) assert.equal(parseValue('Zahl', v, 'datei').value, v);
+  assert.equal(parseValue('Zahl', '1.234').value, '1234');
+  assert.equal(parseValue('Zahl', '1.234,56', 'datei').value, '1234.56');
+  const d = { v: 1, fields: [{ col: 0, type: 'Zahl' }], lists: [], entries: [], regexes: [], formulas: [], counters: [] };
+  assert.equal(checkCell(d, ['N'], ['1.234'], 0, '1.234').value, '1.234', 'an unchanged value stays');
+});
+
+test('CR-40 to CR-42: percent, date systems, times and identifiers', () => {
+  const read = (raw, id, code, extra = {}) => numericCell(raw, formatKind(id, code), { typed: true, code, ...extra });
+  assert.equal(read('0.25', 9), '25');
+  assert.equal(read('25', 166, '0.0#\\ "%"'), '25', 'the former app format is a plain number');
+  assert.equal(read('45000', 14), '2023-03-15');
+  assert.equal(read('43538', 14, undefined, { date1904: true }), '2023-03-15');
+  assert.equal(read('45000.5', 22), '2023-03-15 12:00', 'a time is not cut off');
+  assert.equal(read('1.5', 46), '36:00', 'a duration is no date');
+  assert.equal(read('59', 14), '1900-02-28');
+  assert.equal(read('60', 14), '1900-02-29');
+  assert.equal(read('7', 170, '00000'), '00007');
+  assert.equal(read('1234567890123456789', 0), '1234567890123456789');
+});
+
+const lists = { v: 1, lists: [{ id: 'T', name: 'Team' }, { id: 'P', name: 'Person' }], regexes: [], formulas: [], counters: [],
+  entries: [{ id: 't1', list: 'T', display: 'Nord', active: true }, { id: 't2', list: 'T', display: 'Süd', active: true }, { id: 'p1', list: 'P', display: 'Ada', parent: 't1', active: true }],
+  fields: [{ col: 1, type: 'Mehrfachauswahl', list: 'P', parent: 2 }, { col: 2, type: 'Einzelauswahl', list: 'T' }] };
+
+test('CR-26, CR-50, CR-53: dependent multiple choice, new rows against the whole row, defaults are checked', () => {
+  const head = ['ID', 'Wer', 'Team'];
+  assert.deepEqual(checkRow(lists, head, ['a', 'Ada', 'Nord'], 0, 'datei').errors, []);
+  assert.equal(checkRow(lists, head, ['a', 'Ada', 'Süd'], 0, 'datei').errors.length, 1);
+  const bad = { ...lists, fields: [{ col: 2, type: 'Einzelauswahl', list: 'T', default: 'West' }] };
+  assert.throws(() => validateDefinitions(bad, head), /Standardwert/);
+});
+
+test('CR-30: changes of the evaluation day never give negative durations', () => {
+  const data = { headers: ['ID', 'S'], rel: { agile: { board: { statusCol: 1, columns: [{ name: 'Neu' }, { name: 'Arbeit' }] } } } };
+  const f = flowOf(data, [{ object: 'A', field: 'S', before: 'Neu', after: 'Arbeit', at: '2026-03-02T15:00:00.000Z' }], asOf('2026-03-02'));
+  assert.ok(f.rows[0].ageDays >= 0 && f.rows[0].blockedDays >= 0);
+});
+
+test('CR-33: long texts are never split inside a character', () => {
+  const sheets = { A: [['h'], ['x' + '\u{1F600}'.repeat(20000)]] };
+  const split = splitLong(sheets);
+  assert.ok(split.Zelltext.slice(1).every((r) => r[2].isWellFormed()));
+  assert.deepEqual(joinLong(split), sheets);
+});

@@ -270,18 +270,24 @@ export class Repository {
     });
   }
 
-  setCell(uuid: string, row: number, col: number, value: string) {
+  setCell(uuid: string, row: number, col: number, value: string) { this.setCells(uuid, row, [[col, value]]); }
+
+  /** Several values of one object in one transaction and one revision; `also` writes what belongs to it. */
+  setCells(uuid: string, row: number, values: [number, string][], also?: (revision: number) => void) {
     transaction(this.db, () => {
       const stored = this.meta('rel:' + uuid);
-      const rel = stored ? JSON.parse(stored) as NonNullable<ProjectData['rel']> : undefined;
-      if (rel?.agile?.board?.statusCol === col) {
-        const data = readData(this.db, uuid), old = data.rows[row]?.[col] ?? '';
-        if (old !== value) addEvents(this.db, uuid, [{ object: data.rows[row]![data.id]!.trim(), col, before: old, after: value, at: new Date().toISOString(), revision: this.info(uuid).revision + 1, source: 'Eingabe' }]);
+      const status = stored ? (JSON.parse(stored) as NonNullable<ProjectData['rel']>).agile?.board?.statusCol : undefined;
+      for (const [col, value] of values) {
+        if (col === status) {
+          const data = readData(this.db, uuid), old = data.rows[row]?.[col] ?? '';
+          if (old !== value) addEvents(this.db, uuid, [{ object: data.rows[row]![data.id]!.trim(), col, before: old, after: value, at: new Date().toISOString(), revision: this.info(uuid).revision + 1, source: 'Eingabe' }]);
+        }
+        const result = this.db.prepare(`UPDATE cell SET value = ? WHERE object_uuid = (SELECT uuid FROM object WHERE project_uuid = ? AND position = ?)
+          AND field_uuid = (SELECT uuid FROM field WHERE project_uuid = ? AND position = ?)`).run(value, uuid, row, uuid, col);
+        if (result.changes !== 1) throw Error('Objekt oder Feld nicht gefunden.');
       }
-      const result = this.db.prepare(`UPDATE cell SET value = ? WHERE object_uuid = (SELECT uuid FROM object WHERE project_uuid = ? AND position = ?)
-        AND field_uuid = (SELECT uuid FROM field WHERE project_uuid = ? AND position = ?)`).run(value, uuid, row, uuid, col);
-      if (result.changes !== 1) throw Error('Objekt oder Feld nicht gefunden.');
       this.touch(uuid);
+      also?.(this.info(uuid).revision);
     });
   }
 
