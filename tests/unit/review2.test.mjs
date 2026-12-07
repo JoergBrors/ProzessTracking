@@ -112,3 +112,29 @@ test('CR-16: merging an external file keeps it, publishes again and refuses a fi
   await service.exportMasterNow(id);
   assert.ok(readdirSync(folder).includes(name));
 });
+
+test('CR-20: status events live in their own table, survive writes and are migrated from schema 1', async (t) => {
+  const { Repository } = await import('../../dist/service/repository.js');
+  const { TABLES } = await import('../../dist/service/schema.js');
+  const { DatabaseSync } = await import('node:sqlite');
+  const path = join(tempDir(), 'p.db');
+  const data = { version: 1, headers: ['ID', 'S', 'N'], id: 0, label: 2, steps: [{ col: 1, required: false, deps: [] }], rows: [['A', 'Neu', 'n']], rel: { v: 1, blocks: [], blockOf: {}, links: [], agile: { sprints: [], sprintOf: {}, board } } };
+  let repo = new Repository(path);
+  const { uuid } = repo.create('x', data);
+  repo.setCell(uuid, 0, 1, 'Arbeit');
+  const next = repo.data(uuid); next.rows[0][1] = 'Fertig'; delete next.rel.statusLog;
+  repo.replace(uuid, 'x', next, repo.info(uuid).revision);
+  const log = repo.data(uuid).rel.statusLog;
+  assert.deepEqual(log.map((e) => [e.before, e.after, e.source, e.revision]), [['Neu', 'Arbeit', 'Eingabe', 2], ['Arbeit', 'Fertig', 'Änderung', 3]]);
+  assert.ok(!repo.meta('rel:' + uuid).includes('statusLog'));
+  // back to the schema 1 layout, as an older version stored it
+  repo.setMeta('rel:' + uuid, JSON.stringify({ ...data.rel, statusLog: [{ object: 'A', col: 1, before: 'Neu', after: 'Fertig', at: '2026-01-01T00:00:00.000Z' }] }));
+  repo.close();
+  const db = new DatabaseSync(path); db.exec('DROP TABLE status_event; PRAGMA user_version = 1'); db.close();
+  assert.equal(TABLES.length, 9);
+  repo = new Repository(path);
+  assert.deepEqual(repo.data(uuid).rel.statusLog.map((e) => [e.after, e.source]), [['Fertig', 'Bestand']]);
+  repo.remove(uuid);
+  assert.equal(repo.db.prepare('SELECT COUNT(*) AS n FROM status_event').get().n, 0);
+  repo.close();
+});

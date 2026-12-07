@@ -16,7 +16,7 @@ export const FORMAT_VERSION = 2;
 import { MGMT_SHEETS, MGMT_TAIL, managementProblems } from './management.js';
 import { TRACK_SHEETS } from './tracking.js';
 export const TAIL: Record<string, string[]> = { 'Adressaten': ['ID'], 'Historie': ['Zeitpunkt', 'Feld', 'Vorher', 'Nachher'], 'Listen': ['Art'], 'Delegation-Baseline': ['Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben', 'Zwischenstände', 'Vergleichsstand'] };
-Object.assign(TAIL, MGMT_TAIL, { 'Kanban': ['Art'], 'Projekt-Meilensteine': ['Baseline-Verlauf'] });
+Object.assign(TAIL, MGMT_TAIL, { 'Kanban': ['Art'], 'Statusereignisse': ['Ereignis-ID', 'Revision', 'Quelle'], 'Projekt-Meilensteine': ['Baseline-Verlauf'] });
 export const SHEETS: Record<string, { required: boolean; columns: string[] }> = {
   'Delegationshistorie': { required: false, columns: ['Delegations-ID', 'Rückgabe', 'Zeitpunkt', 'Datei geändert', 'Prüfsumme', 'Objekt-ID', 'Feld', 'Vorher', 'Nachher', 'Ergebnis', 'Grund'] },
   'Delegation-Daten': { required: false, columns: ['Delegations-ID', 'Spalte', 'Teil', 'Inhalt'] },

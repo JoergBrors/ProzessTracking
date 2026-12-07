@@ -27,7 +27,7 @@ export const LANE_KINDS = ['wartend', 'aktiv', 'blockiert'] as const;
 /** `kind` says what the column means for the flow figures; `done` marks the finished columns. Without `kind` the first column waits, the others are active. */
 export interface BoardColumn { name: string; wip?: number; done?: boolean; kind?: (typeof LANE_KINDS)[number] }
 /** One recorded change of a board status; written by the repository, never shortened. */
-export interface StatusEvent { object: string; col: number; before: string; after: string; at: string }
+export interface StatusEvent { object: string; col: number; before: string; after: string; at: string; id?: string; revision?: number; source?: string }
 export interface Board { statusCol: number; columns: BoardColumn[] }
 export interface Agile { sprints: Sprint[]; sprintOf: Record<string, string>; board?: Board }
 export const emptyAgile = (): Agile => ({ sprints: [], sprintOf: {} });

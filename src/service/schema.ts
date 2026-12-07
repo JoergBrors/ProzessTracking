@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 export const APPLICATION_ID = 0x50544442; // "PTDB"
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 // Composite foreign keys carry project_uuid so that no reference can cross projects.
 export const TABLES = [
@@ -13,7 +14,11 @@ export const TABLES = [
   `CREATE TABLE object (uuid TEXT PRIMARY KEY, project_uuid TEXT NOT NULL REFERENCES project(uuid) ON DELETE CASCADE, position INTEGER NOT NULL, external_id TEXT NOT NULL, UNIQUE (project_uuid, external_id), UNIQUE (project_uuid, position), UNIQUE (project_uuid, uuid)) STRICT`,
   `CREATE TABLE cell (project_uuid TEXT NOT NULL, object_uuid TEXT NOT NULL, field_uuid TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (object_uuid, field_uuid), FOREIGN KEY (project_uuid, object_uuid) REFERENCES object(project_uuid, uuid) ON DELETE CASCADE, FOREIGN KEY (project_uuid, field_uuid) REFERENCES field(project_uuid, uuid) ON DELETE CASCADE) STRICT`,
   `CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT`,
+  // since schema 2 (ADR 0022). No foreign key to project: a content replacement rewrites the project row and must not touch the events.
+  `CREATE TABLE status_event (project_uuid TEXT NOT NULL, event_uuid TEXT NOT NULL, object_uuid TEXT, field_uuid TEXT, object TEXT NOT NULL, col INTEGER NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL, at TEXT NOT NULL, revision INTEGER, source TEXT NOT NULL, PRIMARY KEY (project_uuid, event_uuid)) STRICT`,
 ];
+/** Tables of each schema version; files of older versions stay readable. */
+const tablesOf = (version: number) => (version === 1 ? TABLES.slice(0, -1) : TABLES);
 
 export function transaction<T>(db: DatabaseSync, work: () => T): T {
   db.exec('BEGIN IMMEDIATE');
@@ -28,8 +33,20 @@ export function transaction<T>(db: DatabaseSync, work: () => T): T {
 }
 
 export interface Migration { to: number; up(db: DatabaseSync): void }
-/** One entry per schema step. Empty while version 1 is the only version. */
-export const MIGRATIONS: Migration[] = [];
+/** One entry per schema step. */
+export const MIGRATIONS: Migration[] = [{
+  to: 2,
+  up(db) {
+    db.exec(TABLES.at(-1)!);
+    const put = db.prepare('INSERT INTO status_event VALUES (?,?,(SELECT uuid FROM object WHERE project_uuid = ? AND external_id = ?),(SELECT uuid FROM field WHERE project_uuid = ? AND position = ?),?,?,?,?,?,NULL,?)');
+    for (const row of db.prepare("SELECT key, value FROM meta WHERE key LIKE 'rel:%'").all()) {
+      const key = String(row['key']), p = key.slice(4), { statusLog, ...rel } = JSON.parse(String(row['value']));
+      if (!statusLog) continue;
+      for (const e of statusLog) put.run(p, randomUUID(), p, e.object, p, e.col, e.object, e.col, e.before, e.after, e.at, 'Bestand');
+      db.prepare('UPDATE meta SET value = ? WHERE key = ?').run(JSON.stringify(rel), key);
+    }
+  },
+}];
 
 /** Runs pending steps in one transaction each, after the caller-supplied safety copy. */
 export function migrate(db: DatabaseSync, beforeFirst: (from: number) => void, steps: Migration[] = MIGRATIONS, target = SCHEMA_VERSION): void {
@@ -62,8 +79,8 @@ export function checkDatabase(db: DatabaseSync): void {
   if (pragma(db, 'application_id') !== APPLICATION_ID) throw Error('Keine ProzessTracking-Datenbank.');
   const version = pragma(db, 'user_version') as number;
   if (version > SCHEMA_VERSION) throw Error('Datenbank stammt aus einer neueren Programmversion.');
-  if (version !== SCHEMA_VERSION) throw Error('Unbekannte Schemaversion.');
+  if (version < 1) throw Error('Unbekannte Schemaversion.');
   const actual = db.prepare('SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL').all().map((r) => String(r['sql']));
-  if (JSON.stringify(actual.sort()) !== JSON.stringify([...TABLES].sort())) throw Error('Datenbankschema weicht ab.');
+  if (JSON.stringify(actual.sort()) !== JSON.stringify([...tablesOf(version)].sort())) throw Error('Datenbankschema weicht ab.');
   if (pragma(db, 'quick_check') !== 'ok' || db.prepare('PRAGMA foreign_key_check').all().length) throw Error('Datenbank ist beschädigt.');
 }

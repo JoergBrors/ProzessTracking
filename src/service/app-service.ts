@@ -501,7 +501,7 @@ export class AppService {
       const issuedList = [...(data.issued ?? []), baseline];
       this.repo.saveIssued(id, issuedList);
       prepared = true;
-      if (next) { this.repo.replace(id, info.name, { ...next, issued: issuedList }, info.revision); this.changed(id); }
+      if (next) { this.repo.replace(id, info.name, { ...next, issued: issuedList }, info.revision, undefined, 'Excel-Import'); this.changed(id); }
       this.fault?.('after-prepare');
       renameSync(tmp, path);
       this.fault?.('after-publish');
@@ -644,7 +644,7 @@ export class AppService {
     this.repo.replace(id, info.name, { ...data, rows: result.rows, ...(result.defs ? { defs: result.defs } : {}), issued }, info.revision, (next) => {
       this.log(id, taken.map((c) => entry(next.revision, 'Delegation übernommen', c.objectId, c.column, c.before, c.after)));
       this.fault?.('apply-inside');
-    });
+    }, 'Delegation');
     this.changed(id);
     return { applied: result.applied, rejected };
   }
@@ -834,7 +834,7 @@ export class AppService {
     const info = this.repo.info(id), data = this.repo.data(id);
     const plan = planMerge(data, input.base, input.rows, accept as string[]);
     if (plan.applied) {
-      const next = this.repo.replace(id, info.name, { ...data, rows: plan.rows, ...(plan.defs ? { defs: plan.defs } : {}) }, info.revision);
+      const next = this.repo.replace(id, info.name, { ...data, rows: plan.rows, ...(plan.defs ? { defs: plan.defs } : {}) }, info.revision, undefined, 'Master-Merge');
       this.log(id, plan.changes.filter((c) => (accept as string[]).includes(c.key) && c.state !== 'rejected').map((c) => entry(next.revision, 'Master-Excel übernommen', c.objectId, c.column, c.before, c.after)));
       this.changed(id);
     }

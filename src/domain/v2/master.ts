@@ -138,7 +138,7 @@ function plainSheets(data: ProjectData, meta: MasterMeta, history: HistoryEntry[
     ...managementSheets(data),
     ...(data.rel?.plan ? planSheets(data) : {}),
     ...trackingSheets(data),
-    ...(data.rel?.statusLog?.length ? { 'Statusereignisse': [['Objekt-ID', 'Statusfeld', 'Vorher', 'Nachher', 'Zeitpunkt'], ...data.rel.statusLog.map((e) => [e.object, data.headers[e.col] ?? '', e.before, e.after, e.at])] } : {}),
+    ...(data.rel?.statusLog?.length ? { 'Statusereignisse': [['Objekt-ID', 'Statusfeld', 'Vorher', 'Nachher', 'Zeitpunkt', 'Ereignis-ID', 'Revision', 'Quelle'], ...data.rel.statusLog.map((e) => [e.object, data.headers[e.col] ?? '', e.before, e.after, e.at, e.id ?? '', String(e.revision ?? ''), e.source ?? ''])] } : {}),
     ...(data.rel?.audiences?.length ? { 'Adressaten': [['Profil', 'Ansichten', 'Scope', 'ID'], ...data.rel.audiences.map((a) => [a.name, a.sections.join('; '), [a.block ? 'Themenblock=' + a.block : 'Projekt', ...(a.fields.length ? ['Felder=' + a.fields.map((c) => data.headers[c]).join('|')] : [])].join('; '), a.id])] } : {}),
     ...(data.rel?.risks?.length ? { 'Risiken': [['ID', 'Risiko', 'Wahrscheinlichkeit', 'Auswirkung', 'Maßnahme', 'Verantwortlicher'], ...data.rel.risks.map((k) => [k.id, k.risk, k.probability, k.impact, k.measure, k.owner])] } : {}),
     ...(data.rel?.blocks.length ? { 'Themenblöcke': [['ID', 'Name', 'Übergeordnete ID', 'Objekte'], ...data.rel.blocks.map((b) => [b.id, b.name, b.parent ?? '', Object.entries(data.rel!.blockOf).filter(([, x]) => x === b.id).map(([o]) => o).join('; ')])] } : {}),
@@ -274,7 +274,7 @@ function fromPlain(sheets: Sheets): { name: string; data: ProjectData; history: 
   const rel: Relations = {
     v: 1,
     ...(tracking ? { tracking } : {}),
-    ...(body('Statusereignisse').length ? { statusLog: body('Statusereignisse').map(([object, field, before, after, at]) => ({ object: object!, col: headers.indexOf(field!), before: before ?? '', after: after ?? '', at: at! })) } : {}),
+    ...(body('Statusereignisse').length ? { statusLog: body('Statusereignisse').map(([object, field, before, after, at, id, revision, source]) => ({ object: object!, col: headers.indexOf(field!), before: before ?? '', after: after ?? '', at: at!, ...(id ? { id } : {}), ...(revision ? { revision: Number(revision) } : {}), ...(source ? { source } : {}) })) } : {}),
     ...(audiences.length ? { audiences } : {}), ...(risks.length ? { risks } : {}), ...(isEmptyManagement(mgmt) ? {} : { mgmt }),
     ...(agile ? { agile } : {}), ...(plan ? { plan } : {}),
     blocks: body('Themenblöcke').map(([bid, bname, parent]) => ({ id: bid!, name: bname!, ...(parent ? { parent } : {}) })),
