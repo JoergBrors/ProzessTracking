@@ -4,7 +4,8 @@ import { colName } from '../domain/columns.js';
 import { MARKER, META_SHEET } from '../domain/delegation.js';
 import { fieldGuide } from '../domain/guide.js';
 import type { ProjectData } from '../domain/model.js';
-import { waiting } from '../domain/rules.js';
+import { satisfied, waiting } from '../domain/rules.js';
+import { kindOf } from '../domain/values.js';
 import { escape, zip } from './xlsx.js';
 
 /** Per column: not handed over, shown locked, or open for input. */
@@ -31,19 +32,21 @@ const STYLES = `<styleSheet xmlns="${NS}">
 <xf borderId="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>
 <xf fontId="2" applyFont="1"/>
 <xf numFmtId="49" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1"/>
-</cellXfs></styleSheet>`;
+</cellXfs><dxfs count="1"><dxf><fill><patternFill patternType="solid"><bgColor rgb="FFEEEEEE"/></patternFill></fill></dxf></dxfs></styleSheet>`;
 
 interface Cell { v: string; s: number }
+interface Check { ref: string; formula: string; custom?: boolean; title?: string; error?: string }
 const cell = (v: string, s = PLAIN): Cell => ({ v, s });
 
-function sheet(rows: Cell[][], widths: number[], extra: { freeze?: boolean; validations?: { ref: string; choices: string[] }[] } = {}): string {
+function sheet(rows: Cell[][], widths: number[], extra: { freeze?: boolean; validations?: Check[]; shade?: { ref: string; formula: string }[] } = {}): string {
   const data = rows.map((r, i) => `<row r="${i + 1}">` + r.map((c, j) =>
     `<c r="${colName(j)}${i + 1}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${escape(c.v)}</t></is></c>`).join('') + '</row>').join('');
   const views = extra.freeze ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '';
   const cols = '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>';
   const checks = extra.validations?.length ? `<dataValidations count="${extra.validations.length}">` + extra.validations.map((v) =>
-    `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Ungültiger Wert" error="Bitte einen Wert aus der Liste wählen." sqref="${v.ref}"><formula1>"${escape(v.choices.join(','))}"</formula1></dataValidation>`).join('') + '</dataValidations>' : '';
-  return `<worksheet xmlns="${NS}">${views}${cols}<sheetData>${data}</sheetData><sheetProtection sheet="1" objects="1" scenarios="1" formatColumns="0" formatRows="0"/>${checks}</worksheet>`;
+    `<dataValidation type="${v.custom ? 'custom' : 'list'}" allowBlank="1" showErrorMessage="1" errorTitle="${escape(v.title ?? 'Ungültiger Wert')}" error="${escape(v.error ?? 'Bitte einen Wert aus der Liste wählen.')}" sqref="${v.ref}"><formula1>${escape(v.formula)}</formula1></dataValidation>`).join('') + '</dataValidations>' : '';
+  const shade = (extra.shade ?? []).map((s, i) => `<conditionalFormatting sqref="${s.ref}"><cfRule type="expression" dxfId="0" priority="${i + 1}"><formula>${escape(s.formula)}</formula></cfRule></conditionalFormatting>`).join('');
+  return `<worksheet xmlns="${NS}">${views}${cols}<sheetData>${data}</sheetData><sheetProtection sheet="1" objects="1" scenarios="1" formatColumns="0" formatRows="0"/>${shade}${checks}</worksheet>`;
 }
 
 /** Numbers reserved for this delegation: new objects may be entered under these ids. */
@@ -73,7 +76,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     ...(data.help?.intro ? [[cell('Über dieses Projekt', HEAD)], [cell(data.help.intro, WRAP)], []] : []),
     [cell('So füllen Sie die Datei aus', HEAD)],
     [cell('1. Wechseln Sie auf das Blatt „Erfassung“.')],
-    [cell('2. Füllen Sie nur die gelben Felder. Graue Felder sind gesperrt. Gesperrt sind auch Schritte, deren Vorgänger beim Ausgeben noch nicht erledigt war; sie bleiben offen.')],
+    [cell('2. Füllen Sie nur die gelben Felder. Graue Felder sind gesperrt. Schritte mit Vorgänger sind grau, bis der Vorgänger erledigt ist; dann stehen alle Werte zur Auswahl. Kann der Vorgänger in dieser Datei nicht ausgefüllt werden, ist die Zelle gesperrt.')],
     [cell('3. Lassen Sie Objekt-ID, Spalten und Zeilen unverändert.')],
     ...(reserved ? [[cell(`Neue Objekte: Die letzten ${reserved.ids.length} Zeilen haben eine reservierte Nummer (${reserved.ids[0]} bis ${reserved.ids[reserved.ids.length - 1]}). Füllen Sie nur so viele Zeilen aus, wie Sie brauchen; leere Zeilen verfallen.`)]] : []),
     [cell('4. Speichern Sie die Datei als .xlsx und senden Sie sie zurück. Sie kann personenbezogene Daten enthalten.')],
@@ -90,13 +93,47 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     guides.map((g) => cell(g.guide.example, g.mode === 'write' ? WRAP : LOCKED)),
   ];
 
+  // Dependencies: a step stays open for input if its predecessors can be completed in this file; dropdown and grey shading follow them.
+  const position = new Map(guides.map((g, i) => [g.col, i]));
+  const writableCols = new Set(guides.filter((g) => g.mode === 'write').map((g) => g.col));
+  const predecessors = (col: number): number[] => {
+    const t = data.steps.find((t) => t.col === col);
+    return t ? [...new Set([...t.deps, ...(t.gates ?? []).filter((g) => g.op === 'done' && g.whenDate == null).map((g) => g.source)])] : [];
+  };
+  const open = (row: string[], col: number): boolean => writableCols.has(col)
+    && !(waiting(data, row, col, today) && predecessors(col).some((p) => !writableCols.has(p) && !satisfied(data, row, p)));
+  const line = (row: string[]) => guides.map((g) => cell(row[g.col] ?? '', open(row, g.col) ? INPUT : LOCKED));
   const entry: Cell[][] = [
     guides.map((g) => cell(g.guide.name, HEAD)),
-    ...rowIndices.map((r) => guides.map((g) => cell(data.rows[r]![g.col]!, g.mode === 'write' && !waiting(data, data.rows[r]!, g.col, today) ? INPUT : LOCKED))),
-    ...(reserved?.ids ?? []).map((id) => guides.map((g) => (g.col === data.id ? cell(id, LOCKED) : cell('', g.mode === 'write' ? INPUT : LOCKED)))),
+    ...rowIndices.map((r) => line(data.rows[r]!)),
+    ...(reserved?.ids ?? []).map((id) => line(data.headers.map((_, col) => (col === data.id ? id : '')))),
   ];
-  const validations = guides.flatMap((g, i) => (g.mode === 'write' && g.guide.choices.length
-    ? [{ ref: `${colName(i)}2:${colName(i)}${rowIndices.length + (reserved?.ids.length ?? 0) + 1}`, choices: g.guide.choices }] : []));
+  const done = (col: number): string => {
+    const t = data.steps.find((t) => t.col === col)!, ref = `$${colName(position.get(col)!)}2`;
+    if (kindOf(t) === 'status') return t.required ? `${ref}="Erledigt"` : `OR(${ref}="Erledigt",${ref}="Nicht erforderlich")`;
+    return kindOf(t) === 'approval' ? `${ref}="Ja"` : `${ref}<>""`;
+  };
+  // Hidden sheet with the dropdown contents: Excel cannot switch between two lists written into the rule itself.
+  const lists: string[][] = [];
+  const range = (values: string[]): string => {
+    let i = lists.findIndex((l) => l.join() === values.join());
+    if (i < 0) i = lists.push(values) - 1;
+    return `_Listen!$${colName(i)}$1:$${colName(i)}$${Math.max(values.length, 1)}`;
+  };
+  const validations: Check[] = [], shade: { ref: string; formula: string }[] = [];
+  guides.forEach((g, i) => {
+    if (g.mode !== 'write') return;
+    const ref = `${colName(i)}2:${colName(i)}${entry.length}`;
+    const need = predecessors(g.col).filter((p) => writableCols.has(p));
+    const met = need.length > 1 ? `AND(${need.map(done).join(',')})` : need.length ? done(need[0]!) : '';
+    const hint = { title: 'Noch nicht möglich', error: 'Erst möglich, wenn erledigt ist: ' + need.map((p) => data.headers[p]).join(', ') };
+    if (met) shade.push({ ref, formula: `NOT(${met})` });
+    if (g.guide.choices.length) {
+      const t = data.steps.find((t) => t.col === g.col)!;
+      const early = kindOf(t) === 'status' ? (t.required ? ['Offen'] : ['Offen', 'Nicht erforderlich']) : kindOf(t) === 'approval' ? ['Nein'] : [];
+      validations.push(met ? { ref, formula: `IF(${met},${range(g.guide.choices)},${range(early)})`, ...hint } : { ref, formula: `"${g.guide.choices.join(',')}"` });
+    } else if (met) validations.push({ ref, formula: met, custom: true, ...hint });
+  });
 
   // What was handed out, so that the return can be compared against it.
   const writable = guides.filter((g) => g.mode === 'write');
@@ -109,8 +146,9 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
 
   const sheets = [
     { name: 'Deckblatt', xml: sheet(cover, [26, 22, 20, 30, 40, 30, 40]) },
-    { name: 'Erfassung', xml: sheet(entry, guides.map(() => 22), { freeze: true, validations }) },
+    { name: 'Erfassung', xml: sheet(entry, guides.map(() => 22), { freeze: true, validations, shade }) },
     { name: META_SHEET, xml: sheet(origin, [24]), hidden: true },
+    ...(lists.length ? [{ name: '_Listen', xml: sheet(Array.from({ length: Math.max(...lists.map((l) => l.length)) }, (_, r) => lists.map((l) => cell(l[r] ?? ''))), lists.map(() => 22)), hidden: true }] : []),
   ];
   const files: Record<string, string> = {
     '[Content_Types].xml': `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${TYPE}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${TYPE}.styles+xml"/>`
