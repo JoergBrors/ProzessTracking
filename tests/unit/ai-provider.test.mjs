@@ -17,6 +17,9 @@ const says = (content, calls) => json({ choices: [{ message: { content, ...(call
 
 test('endpoints: only the intended hosts get the key', () => {
   assert.equal(baseUrl(FOUNDRY), FOUNDRY.endpoint + '/openai/v1');
+  for (const tail of ['/openai/v1', '/openai/v1/', '/openai/v1/responses', '/openai/v1/chat/completions']) {
+    assert.equal(baseUrl({ kind: 'foundry', endpoint: 'https://example.services.ai.azure.com' + tail }), 'https://example.services.ai.azure.com/openai/v1', tail);
+  }
   assert.equal(baseUrl({ kind: 'openai', endpoint: 'https://evil.example' }), 'https://api.openai.com/v1');
   for (const endpoint of ['http://x.services.ai.azure.com', 'https://evil.example', 'https://x.services.ai.azure.com.evil.example', 'https://a:b@x.openai.azure.com', 'nix']) {
     assert.throws(() => baseUrl({ kind: 'foundry', endpoint }), { code: 'ENDPOINT' }, endpoint);

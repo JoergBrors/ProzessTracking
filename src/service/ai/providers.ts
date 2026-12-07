@@ -27,7 +27,8 @@ export function baseUrl(profile: Profile): string {
   if (url.protocol !== 'https:' || !azure || url.username || url.password || url.port || url.search || url.hash) {
     throw new ProviderError('ENDPOINT', 'Erlaubt ist nur ein https-Endpunkt von Azure, zum Beispiel https://<name>.services.ai.azure.com/api/projects/<projekt>.');
   }
-  return url.origin + url.pathname.replace(/\/+$/, '').replace(/\/openai\/v1$/, '') + '/openai/v1';
+  // the portal also shows full addresses such as …/openai/v1/responses: everything from /openai on is ours to add
+  return url.origin + url.pathname.replace(/\/openai(\/.*)?$/, '').replace(/\/+$/, '') + '/openai/v1';
 }
 
 function headers(profile: Profile, secret: Secret): Record<string, string> {
