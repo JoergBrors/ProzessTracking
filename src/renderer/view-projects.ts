@@ -15,7 +15,7 @@ function masterPanel(root: HTMLElement, name: () => string, done: (uuid: string)
   file.onchange = () => run(async () => {
     const book = await openWorkbook(file.files![0]!, { typed: true });
     const sheets: Record<string, string[][]> = {};
-    book.sheets.forEach((sheet, i) => { sheets[sheet] = book.read(i).records.map((r) => Array.from(r.values, (v) => String(v ?? ''))); });
+    book.sheets.forEach((sheet, i) => { const records = book.read(i, true).records; if (records.length) sheets[sheet] = records.map((r) => Array.from(r.values, (v) => String(v ?? ''))); });
     const skipped = skippedProfiles(sheets);
     await done(await pt['importMaster']!(name() === 'Neues Projekt' ? '' : name(), sheets));
     return skipped;
@@ -32,7 +32,7 @@ export function mergePanel(root: HTMLElement, uuid: string) {
     body.replaceChildren();
     const book = await openWorkbook(file.files![0]!, { typed: true });
     const sheets: Record<string, string[][]> = {};
-    book.sheets.forEach((sheet, i) => { sheets[sheet] = book.read(i).records.map((r) => Array.from(r.values, (v) => String(v ?? ''))); });
+    book.sheets.forEach((sheet, i) => { const records = book.read(i, true).records; if (records.length) sheets[sheet] = records.map((r) => Array.from(r.values, (v) => String(v ?? ''))); });
     const digest = await crypto.subtle.digest('SHA-256', await file.files![0]!.arrayBuffer());
     const plan = await pt['previewMasterMerge']!(uuid, sheets, [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, '0')).join(''));
     const changes: any[] = plan.changes;

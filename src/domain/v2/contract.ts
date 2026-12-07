@@ -82,8 +82,24 @@ export { evalFormula } from './formula.js';
 export function regexProblem(pattern: string): string | null {
   if (pattern.length > REGEX_MAX) return `Muster länger als ${REGEX_MAX} Zeichen`;
   try { new RegExp(pattern); } catch { return 'Muster ist kein gültiger regulärer Ausdruck'; }
-  if (/\([^)]*[+*}][^)]*\)[+*{]/.test(pattern)) return 'verschachtelte Quantoren (ReDoS-Gefahr)';
-  if (/\([^)]*\|[^)]*\)[+*]/.test(pattern)) return 'Alternative unter Quantor (ReDoS-Gefahr)';
+  // walk the pattern: a repeated group must contain neither a repetition nor an alternative, at any depth
+  const plain = pattern.replace(/\\./g, 'a').replace(/\[[^\]]*\]/g, 'a');
+  const groups: { repeats: boolean; either: boolean }[] = [];
+  let unbounded = 0;
+  for (let i = 0; i < plain.length; i++) {
+    const ch = plain[i]!, top = groups.at(-1);
+    if (ch === '(') groups.push({ repeats: false, either: false });
+    else if (ch === '|' && top) top.either = true;
+    else if (ch === '+' || ch === '*' || ch === '{') { if (top) top.repeats = true; if (ch !== '{' || /^\{\d+,\}/.test(plain.slice(i))) unbounded++; }
+    else if (ch === ')') {
+      const g = groups.pop()!, repeated = /^[+*{]/.test(plain.slice(i + 1));
+      if (repeated && g.repeats) return 'verschachtelte Quantoren (ReDoS-Gefahr)';
+      if (repeated && g.either) return 'Alternative unter Quantor (ReDoS-Gefahr)';
+      const parent = groups.at(-1);
+      if (parent) { parent.repeats ||= g.repeats; parent.either ||= g.either; }
+    }
+  }
+  if (unbounded > 3) return 'mehr als drei unbegrenzte Wiederholungen';
   if (/\\[1-9]/.test(pattern) || /\(\?[=!<]/.test(pattern)) return 'Rückverweis oder Lookaround liegt außerhalb der gemeinsamen Teilmenge';
   return null;
 }
@@ -241,7 +257,7 @@ function checkPlain(sheets: Sheets): Finding[] {
     const target = fx['Zielart'] === 'Feld' ? fields.find((f) => f['Feld-ID'] === fx['Ziel']) : null;
     if (fx['Zielart'] === 'Feld' && (!target || target['Typ'] !== 'Formel')) { out.push(find('Formeln', 'formula-target', `${fx['ID']}: Ziel ${fx['Ziel']} ist kein Formelfeld`)); continue; }
     if (fx['Zielart'] !== 'Feld' && fx['Zielart'] !== 'Projekt') { out.push(find('Formeln', 'formula-target', `${fx['ID']}: Zielart „${fx['Zielart']}“ unbekannt`)); continue; }
-    if (fx['Zielart'] === 'Projekt') continue; // aggregations over all objects are not evaluated
+    if (fx['Zielart'] === 'Projekt') { out.push(find('Formeln', 'formula-unsupported', `${fx['ID']}: Projektformeln werden nicht ausgeführt und nicht übernommen.`, 'warn')); continue; }
     usable.push({ fx: fx as Record<string, string>, name: target!['Name']! });
   }
   if (usable.length) {
@@ -401,8 +417,32 @@ function checkPlain(sheets: Sheets): Finding[] {
   return out;
 }
 
+/**
+ * Columns are recognised by their name, not their position (the work packages keep their own order: they define the project's columns).
+ * Field definitions follow the order of the work package columns, so sorting that sheet changes nothing. Unknown or double columns are left
+ * as they are and reported by the check.
+ */
+export function normalizeSheets(sheets: Record<string, string[][]>): Record<string, string[][]> {
+  const out = { ...sheets };
+  for (const [name, spec] of Object.entries(SHEETS)) {
+    const rows = out[name];
+    if (!rows?.length || !spec.columns.length || name === 'Arbeitspakete') continue;
+    const all = [...spec.columns, ...(TAIL[name] ?? [])], heads = rows[0]!.map((h) => String(h).trim());
+    if (new Set(heads).size !== heads.length || heads.some((h) => !all.includes(h)) || spec.columns.some((h) => !heads.includes(h))) continue;
+    const wanted = heads.some((h) => !spec.columns.includes(h)) ? all : spec.columns;
+    const at = wanted.map((h) => heads.indexOf(h));
+    out[name] = [wanted, ...rows.slice(1).map((r) => at.map((i) => (i < 0 ? '' : r[i] ?? '')))];
+  }
+  const fields = out['Felddefinitionen'], order = out['Arbeitspakete']?.[0]?.map((h) => String(h).trim());
+  if (fields && order) {
+    const place = (r: string[]) => { const i = order.indexOf(String(r[1] ?? '').trim()); return i < 0 ? order.length : i; };
+    out['Felddefinitionen'] = [fields[0]!, ...fields.slice(1).sort((a, b) => place(a) - place(b))];
+  }
+  return out;
+}
+
 export function checkMaster(...args: Parameters<typeof checkPlain>): ReturnType<typeof checkPlain> {
   let joined: Record<string, string[][]>;
   try { joined = joinLong(args[0] as Record<string, string[][]>); } catch (e) { return [{ severity: 'error', code: 'text', sheet: TEXT_SHEET, message: (e as Error).message }]; }
-  return checkPlain(joined, ...(args.slice(1) as []));
+  return checkPlain(normalizeSheets(joined), ...(args.slice(1) as []));
 }

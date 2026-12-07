@@ -25,16 +25,15 @@ export function olderReturn(i: Issued, hash: string, modified?: string): string 
 
 /**
  * Why a single value of a return must be chosen on purpose, or undefined for a clearly new one.
- * Time stamps and known former values are no proof of a version, so every doubtful case counts.
+ * A file time stamp is no proof of a newer version, so a field that was returned before is never preselected.
  */
-export function doubtfulValue(i: Issued, change: { object: string; field: string; after: string }, modified?: string): string | undefined {
+export function doubtfulValue(i: Issued, change: { object: string; field: string; after: string }): string | undefined {
   const rounds = history(i);
   const same = (l: { object: string; field: string }) => l.object === change.object && l.field === change.field;
   if (rounds.some((z) => z.lines.some((l) => same(l) && l.result === 'übernommen' && l.before === change.after))) return 'Reihenfolge unklar: Der Wert stand schon vor einer früher eingelesenen Rückgabe. Bitte bewusst auswählen.';
   const refused = rounds.find((z) => z.lines.some((l) => same(l) && l.result !== 'übernommen' && l.after === change.after));
   if (refused) return `Dieser Wert wurde bei Rückgabe ${refused.no} nicht übernommen. Bitte bewusst auswählen.`;
-  const taken = rounds.filter((z) => z.lines.some((l) => same(l) && l.result === 'übernommen'));
-  if (taken.length && !(modified && taken.every((z) => z.modified && z.modified < modified))) return 'Reihenfolge unklar: Das Feld wurde schon zurückgemeldet, und die Datei ist nicht nachweislich neuer. Bitte bewusst auswählen.';
+  if (rounds.some((z) => z.lines.some((l) => same(l) && l.result === 'übernommen'))) return 'Reihenfolge unklar: Das Feld wurde schon zurückgemeldet. Bitte bewusst auswählen.';
   return undefined;
 }
 

@@ -8,7 +8,8 @@ import { workbook } from './xlsx.js';
 
 /** Builds the file and checks it against the limits of the reader. Calculated result sheets are left out first; input data never is. */
 export function masterBook(data: ProjectData, sheets: Record<string, string[][]>, profile: ExcelProfile, limits = importLimits): Buffer {
-  const fits = (list: Record<string, string[][]>, file: Buffer) => file.length <= limits.xmlBytes && Object.keys(list).length + 1 <= limits.sheets && Object.values(list).every((r) => r.length <= limits.rows);
+  const fits = (list: Record<string, string[][]>, file: Buffer) => file.length <= limits.xmlBytes && Object.keys(list).length + 1 <= limits.sheets && Object.values(list).every((r) => r.length <= limits.rows && r.every((line) => line.length <= limits.columns && line.every((x) => x.length <= limits.cell)))
+    && (list['Zelltext'] ?? []).reduce((n, r) => n + (r[2]?.length ?? 0), 0) <= limits.textBytes;
   let file = build(data, sheets, profile);
   if (fits(sheets, file)) return file;
   const input = Object.fromEntries(Object.entries(sheets).filter(([n]) => !n.startsWith(RESULT_PREFIX)));

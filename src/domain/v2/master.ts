@@ -8,7 +8,7 @@ import { history } from './delegations.js';
 import { isEmptyManagement, managementFromSheets, managementSheets } from './management.js';
 import { HISTORY_HEADER, historyFromRows, historyRows, type HistoryEntry } from './history.js';
 import type { ProjectData } from '../model.js';
-import { FORMAT_VERSION, WEEKDAYS, type Sheets } from './contract.js';
+import { FORMAT_VERSION, WEEKDAYS, type Sheets, normalizeSheets } from './contract.js';
 import { exprFromNames, exprToNames, type Definitions, type FieldDef } from './definitions.js';
 import type { EntryLayout, ExcelColumn, Gate, Kind, Step } from '../model.js';
 import { validate } from '../validate.js';
@@ -316,4 +316,4 @@ function fromPlain(sheets: Sheets): { name: string; data: ProjectData; history: 
 }
 
 export function masterSheets(...args: Parameters<typeof plainSheets>) { return splitLong({ ...plainSheets(...args), ...resultSheets(args[0], { revision: args[1].revision, history: args[2] ?? [] }) }); }
-export function projectFromMaster(sheets: Parameters<typeof fromPlain>[0]) { return fromPlain(joinLong(sheets)); }
+export function projectFromMaster(sheets: Parameters<typeof fromPlain>[0]) { return fromPlain(normalizeSheets(joinLong(sheets))); }

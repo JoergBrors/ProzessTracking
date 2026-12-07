@@ -602,7 +602,7 @@ export class AppService {
     if (older) for (const c of result.changes) if (c.state !== 'rejected') { c.state = 'conflict'; c.reason = older; }
     // Content, not only the time stamp, decides what is preselected.
     for (const c of result.changes) if (c.state !== 'rejected' && c.state !== 'conflict') {
-      const doubt = doubtfulValue(handout, { object: c.objectId, field: c.column, after: c.after }, modified);
+      const doubt = doubtfulValue(handout, { object: c.objectId, field: c.column, after: c.after });
       if (doubt) { c.state = 'conflict'; c.reason = doubt; }
     }
     return { returned, result, handout, hash, modified };

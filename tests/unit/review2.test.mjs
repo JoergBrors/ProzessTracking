@@ -146,8 +146,7 @@ test('CR-23: a value is only preselected if it is clearly new', async () => {
   const ask = (field, after, modified) => doubtfulValue(i, { object: 'A', field, after }, modified);
   assert.match(ask('F', 'alt', '2026-03-09T00:00:00Z'), /schon vor/);
   assert.match(ask('G', 'nein', '2026-03-09T00:00:00Z'), /nicht übernommen/);
-  assert.match(ask('F', 'drittes'), /nicht nachweislich neuer/);
-  assert.equal(ask('F', 'drittes', '2026-03-09T00:00:00Z'), undefined);
+  assert.match(ask('F', 'drittes', '2026-03-09T00:00:00Z'), /schon zurückgemeldet/, 'a newer time stamp is no proof (CR-35)');
   assert.equal(ask('H', 'x'), undefined);
 });
 

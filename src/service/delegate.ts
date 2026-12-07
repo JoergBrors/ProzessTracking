@@ -118,7 +118,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
   const writableCols = new Set(guides.filter((g) => g.mode === 'write').map((g) => g.col));
   const requirements = (col: number): Gate[] => {
     const t = data.steps.find((t) => t.col === col);
-    return t ? [...t.deps.map((d): Gate => ({ source: d, op: 'done' })), ...(t.gates ?? []).filter((g) => excelCan(g, (c) => position.has(c)))] : [];
+    return t ? [...t.deps.map((d): Gate => ({ source: d, op: 'done' })), ...(t.gates ?? []).filter((g) => excelCan(g, (c) => position.has(c)) && !(g.whenDate != null && data.rel?.plan?.deadlineWorkdays))] /* Excel would count calendar days */ : [];
   };
   const live = (g: Gate) => g.whenDate != null || refsOf(g).some((c) => writableCols.has(c));
   const holds = (row: string[], g: Gate) => (g.op === 'done' ? satisfied(data, row, g.source) : gatePass(data, row, g));

@@ -7,6 +7,8 @@ import { parseValue, VALUE_TYPES, type Source, type ValueType } from './fieldtyp
 import { resolve, resolveMany, type ListEntry } from './lists.js';
 import { schemaProblem, type Counter } from './numbering.js';
 
+/** Longer texts are not matched against a pattern, which bounds the run time. */
+export const REGEX_INPUT_MAX = 500;
 export interface FieldDef {
   col: number; type: string; mandatory?: boolean; default?: string;
   list?: string; /** column of the parent field for a dependent list */ parent?: number; regex?: string; counter?: string;
@@ -116,7 +118,7 @@ export function checkCell(defs: Definitions, headers: string[], row: string[], c
     if (f.type === 'Mehrfachauswahl') { const r = resolveMany(defs.entries, f.list, raw, parentId?.ok ? parentId.entry.id : undefined); if (!r.ok) return err(r.error); value = raw.split(';').map((s) => s.trim()).filter(Boolean).join('; '); }
     else { const r = resolve(defs.entries, f.list, raw, parentId?.ok ? parentId.entry.id : undefined); if (!r.ok) return err(r.error); value = r.entry.display; }
   }
-  if (f.regex !== undefined) { const rx = defs.regexes.find((r) => r.id === f.regex)!; if (!new RegExp(rx.pattern).test(value)) return err(rx.error || 'entspricht nicht dem Muster'); }
+  if (f.regex !== undefined) { const rx = defs.regexes.find((r) => r.id === f.regex)!; if (value.length > REGEX_INPUT_MAX) return err(`Mit Muster höchstens ${REGEX_INPUT_MAX} Zeichen`); if (!new RegExp(rx.pattern).test(value)) return err(rx.error || 'entspricht nicht dem Muster'); }
   return { ok: true, value };
 }
 
@@ -138,6 +140,18 @@ export function checkRow(defs: Definitions, headers: string[], input: string[], 
     if (r.ok) row[col] = r.value; else errors.push(r.error);
   }
   return { row: recomputeRow(defs, row), errors };
+}
+
+/** Stored values that would not be valid any more under changed definitions. Nothing is changed. */
+export function definitionImpact(defs: Definitions, headers: string[], rows: string[][], id: number, former?: Definitions): { object: string; error: string }[] {
+  const out: { object: string; error: string }[] = [];
+  for (const row of rows) for (const f of defs.fields) {
+    const value = row[f.col] ?? '';
+    if (f.col === id || f.type === 'Formel' || f.type === 'Auto-ID' || value.trim() === '') continue;
+    const r = checkCell(defs, headers, row, f.col, value, 'datei');
+    if (!r.ok && (!former || checkCell(former, headers, row, f.col, value, 'datei').ok)) out.push({ object: row[id] ?? '', error: r.error });
+  }
+  return out;
 }
 
 /** Fills empty fields that have a default value (new objects). */

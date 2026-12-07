@@ -53,3 +53,22 @@ test('CR-33: long texts are never split inside a character', () => {
   assert.ok(split.Zelltext.slice(1).every((r) => r[2].isWellFormed()));
   assert.deepEqual(joinLong(split), sheets);
 });
+
+test('CR-37: repetitions inside repeated groups are refused at any depth', async () => {
+  const { regexProblem } = await import('../../dist/domain/v2/contract.js');
+  for (const p of ['((a+))+', '(?:x(a|b))*', 'a*a*a*a*', '(\\d{2,})+']) assert.ok(regexProblem(p), p);
+  for (const p of ['^AP-\\d{4}$', '^[A-Z]+-\\d+(-\\d+)?$', '^(Nord|Süd)$']) assert.equal(regexProblem(p), null, p);
+});
+
+test('CR-45, CR-47, CR-27: column and field definition order do not matter; a yearly number range survives the new year', async () => {
+  const { checkMaster } = await import('../../dist/domain/v2/contract.js');
+  const { masterSheets, projectFromMaster } = await import('../../dist/domain/v2/master.js');
+  const data = { version: 1, headers: ['ID', 'Name', 'Menge'], id: 0, label: 1, steps: [{ col: 2, required: false, deps: [], kind: 'number' }], rows: [['AP-2025-0009', 'a', '1.5'], ['AP-2026-0001', 'b', '2']],
+    defs: { v: 1, lists: [], entries: [], regexes: [], formulas: [], fields: [{ col: 0, type: 'Auto-ID', counter: 'NK' }, { col: 2, type: 'Zahl' }],
+      counters: [{ id: 'NK', name: 'NK', schema: 'AP-{YYYY}-{SEQ:4}', start: 1, step: 1, last: 1, year: 2026, reset: 'Jährlich', reservations: [] }] } };
+  const sheets = masterSheets(data, { id: 'x', name: 'x', revision: 1 });
+  assert.ok(!checkMaster(sheets).some((f) => f.code === 'counter-behind'));
+  const mixed = { ...sheets, 'Felddefinitionen': [sheets['Felddefinitionen'][0], ...sheets['Felddefinitionen'].slice(1).reverse()].map((r) => [...r].reverse()) };
+  assert.deepEqual(checkMaster(mixed).filter((f) => f.severity === 'error'), []);
+  assert.deepEqual(projectFromMaster(mixed).data.defs, projectFromMaster(sheets).data.defs);
+});
