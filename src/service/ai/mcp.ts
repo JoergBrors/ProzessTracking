@@ -42,6 +42,7 @@ const PLANNING = {
   milestones: { type: 'array' as const, description: 'Meilensteine mit vom Benutzer genanntem Termin', items: MILESTONE, free: true as const },
   costs: { type: 'array' as const, description: 'Kostenpositionen, nur mit vom Benutzer genannten oder bestätigten Beträgen', items: COST, free: true as const },
 };
+const FIELD = object({ name: { type: 'string' }, role: { type: 'string', enum: ['data', 'step'] } }, ['name', 'role']);
 const ASSIGN = object({ object: { type: 'string' }, resources: strings }, ['object', 'resources']);
 const RISK = object({ risk: { type: 'string' }, probability: { type: 'string', enum: ['Niedrig', 'Mittel', 'Hoch'] }, impact: { type: 'string', enum: ['Niedrig', 'Mittel', 'Hoch'] }, measure: { type: 'string' } }, ['risk', 'probability', 'impact']);
 const PROJECT = { project: { type: 'string' as const, description: 'UUID des Projekts aus project_list' } };
@@ -166,7 +167,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'project_extend', description: 'Ergänzt ein bestehendes Projekt: neue Arbeitspakete (Vorgänger als Objekt-ID oder Kennung eines neuen Pakets) und Ressourcen mit Zuordnung zu Objekten. Entfernt und überschreibt nichts. Ändert noch nichts: Der Benutzer bestätigt die Vorschau.',
-    inputSchema: schema({ ...PROJECT, tasks: { type: 'array', description: 'Neue Arbeitspakete', items: ADDED, free: true }, assignments: { type: 'array', description: 'Ressourcen je bestehendem Objekt', items: ASSIGN, free: true }, links: { type: 'array', description: 'Zusätzliche Vorgänger für bestehende Objekte (auch Kennungen neuer Pakete)', items: LINK, free: true }, ...PLANNING }, ['project']),
+    inputSchema: schema({ ...PROJECT, tasks: { type: 'array', description: 'Neue Arbeitspakete', items: ADDED, free: true }, assignments: { type: 'array', description: 'Ressourcen je bestehendem Objekt', items: ASSIGN, free: true }, links: { type: 'array', description: 'Zusätzliche Vorgänger für bestehende Objekte (auch Kennungen neuer Pakete)', items: LINK, free: true }, fields: { type: 'array', description: 'Neue Felder: data = Angabe, step = Prozessschritt mit Status', items: FIELD, free: true }, ...PLANNING }, ['project']),
     run: (s, a, propose) => {
       const { info } = project(s, a), { project: _, ...input } = a;
       let plan: ReturnType<AppService['planExtension']>;

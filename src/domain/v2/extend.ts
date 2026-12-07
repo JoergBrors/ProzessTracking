@@ -1,7 +1,7 @@
 // Project Builder (epic #19): adds work packages, dependencies and resources to an existing project. Only adds, never removes or
 // overwrites values. Pure domain code.
 import type { ProjectData } from '../model.js';
-import { addObject } from '../schema-ops.js';
+import { addColumn, addObject } from '../schema-ops.js';
 import { validate } from '../validate.js';
 import { recomputeRow, withDefaults } from './definitions.js';
 import { COST_KINDS } from './management.js';
@@ -9,7 +9,7 @@ import { validDate } from './schedule.js';
 import { emptyTracking } from './tracking.js';
 import { emptyRelations, hasCycle, REL_LIMITS, type Relations } from './relations.js';
 
-export interface ExtensionLine { kind: 'Arbeitspaket' | 'Vorgänger' | 'Ressource' | 'Zuordnung' | 'Meilenstein' | 'Kosten' | 'Hinweis'; object: string; text: string }
+export interface ExtensionLine { kind: 'Feld' | 'Arbeitspaket' | 'Vorgänger' | 'Ressource' | 'Zuordnung' | 'Meilenstein' | 'Kosten' | 'Hinweis'; object: string; text: string }
 export const EXTEND_LIMITS = { tasks: 200, assignments: 500 };
 const fail = (m: string): never => { throw new Error('Erweiterung: ' + m); };
 const text = (v: unknown, name: string, max: number): string => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : fail(`${name} fehlt oder ist länger als ${max} Zeichen`));
@@ -81,13 +81,20 @@ function numbering(used: Set<string>): () => string {
 }
 
 export function extendProject(source: ProjectData, input: unknown, today: string): { data: ProjectData; lines: ExtensionLine[] } {
-  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs'], 'Angaben');
-  const x = input as { tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown };
+  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs', 'fields'], 'Angaben');
+  const x = input as { tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown; fields?: unknown };
   const tasks = array(x.tasks, 'Arbeitspakete', EXTEND_LIMITS.tasks), assignments = array(x.assignments, 'Zuordnungen', EXTEND_LIMITS.assignments);
   if (tasks.length && source.defs?.fields.some((f) => f.col === source.id && f.counter)) fail('Dieses Projekt vergibt Objekt-IDs aus einem Nummernkreis; neue Objekte bitte unter „Objekte“ anlegen.');
   let data = source;
   const rel: Relations = structuredClone(source.rel ?? emptyRelations());
   const lines: ExtensionLine[] = [];
+  for (const f of array(x.fields, 'Felder', 20)) {
+    only(f, ['name', 'role'], 'Feld');
+    const name = text(f.name, 'Feldname', 120);
+    if (f.role !== 'data' && f.role !== 'step') fail(`${name}: Art ist data oder step`);
+    data = addColumn({ ...data, rel: undefined }, name, f.role);
+    lines.push({ kind: 'Feld', object: '', text: f.role === 'step' ? `${name} als Pflichtschritt: steht bei allen Objekten auf „Offen“ und senkt den Fortschritt` : `${name} als Datenfeld` });
+  }
   const existing = new Set(source.rows.map((r) => r[source.id]!.trim()));
   const next = numbering(new Set(existing)), keys = new Map<string, string>();
   for (const t of tasks) {

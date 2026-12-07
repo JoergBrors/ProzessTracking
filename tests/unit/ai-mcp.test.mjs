@@ -173,3 +173,16 @@ test('project package: a ZIP with master workbook, project file and note; offeri
   const file = readFileSync(path).toString('latin1');
   for (const name of ['LIESMICH.txt', 'master.xlsx', 'projekt.ptdb']) assert.ok(file.includes(name), name);
 });
+
+test('extension: new data field and process step for all objects', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-field-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const uuid = service.createDemo('Muster');
+  const input = { fields: [{ name: 'Notiz', role: 'data' }, { name: 'Nachkontrolle', role: 'step' }] };
+  const plan = service.planExtension(uuid, input);
+  await service.applyExtension(uuid, plan.revision, input);
+  const { data } = service.open(uuid);
+  assert.deepEqual(data.rows[2].slice(-2), ['', 'Offen']);
+  assert.throws(() => service.planExtension(uuid, input), /bereits vorhanden/);
+});
