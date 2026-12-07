@@ -1,0 +1,130 @@
+# Test packages on demand: the person who starts the run chooses the target (Windows EXE/MSI/MSIX, macOS DMG), the architecture and whether tests run first.
+# - Manual start only (workflow_dispatch): no run on push, pull request or tag. Nothing starts by itself.
+# - NO store deployment, NO release, NO signing, NO secrets: the job has read access to the repository and nothing else.
+#   It does not use the environment microsoft-store-production, the store workflows or any Store variable; STORE_PUBLISH_ENABLED has no effect here.
+# - Packages are unsigned test builds (macOS: ad hoc signed so that the bundle starts) and are kept as workflow artifacts for 14 days.
+name: Test packages (manual, no Store)
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which package to build
+        type: choice
+        required: true
+        default: windows-exe
+        options:
+          - windows-exe          # NSIS installer (.exe)
+          - windows-msi          # MSI installer
+          - windows-msix         # MSIX/APPX test package (unsigned, NOT uploaded to the Store)
+          - windows-all          # EXE + MSI + MSIX
+          - macos-dmg            # DMG (ad hoc signed, not notarized)
+          - all                  # every Windows and macOS package
+      arch:
+        description: Architecture
+        type: choice
+        required: true
+        default: x64
+        options: [x64, arm64, both]
+      run_tests:
+        description: Run npm test before packaging (slower)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: test-packages-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.make.outputs.matrix }}
+    steps:
+      - id: make
+        shell: bash
+        env:
+          TARGET: ${{ inputs.target }}
+          ARCH: ${{ inputs.arch }}
+        run: |
+          node -e '
+            const t = process.env.TARGET, a = process.env.ARCH;
+            const archs = a === "both" ? ["x64", "arm64"] : [a];
+            const win = t.startsWith("windows") || t === "all", mac = t.startsWith("macos") || t === "all";
+            const kinds = { "windows-exe": ["exe"], "windows-msi": ["msi"], "windows-msix": ["msix"], "windows-all": ["exe", "msi", "msix"], all: ["exe", "msi", "msix"] }[t] ?? [];
+            const include = [];
+            if (win) for (const arch of archs) for (const kind of kinds) include.push({ os: arch === "arm64" ? "windows-11-arm" : "windows-2025", platform: "win", kind, arch });
+            if (mac) for (const arch of archs) include.push({ os: arch === "arm64" ? "macos-15" : "macos-15", platform: "mac", kind: "dmg", arch });
+            console.log("matrix=" + JSON.stringify({ include }));
+          ' >> "$GITHUB_OUTPUT"
+  package:
+    needs: plan
+    name: ${{ matrix.platform }}-${{ matrix.kind }}-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run licenses
+      - if: inputs.run_tests
+        run: npx playwright install chromium
+      - if: inputs.run_tests
+        run: npm test
+      - run: npm run build
+
+      - name: Windows EXE (NSIS)
+        if: matrix.kind == 'exe'
+        run: npx electron-builder --win nsis --${{ matrix.arch }} --publish never
+      - name: Windows MSI
+        if: matrix.kind == 'msi'
+        run: npx electron-builder --win msi --${{ matrix.arch }} --publish never
+      - name: Windows MSIX (test package, unsigned; the Store configuration is only used for the manifest)
+        if: matrix.kind == 'msix'
+        run: npx electron-builder --win appx --${{ matrix.arch }} --config electron-builder.store.yml --publish never
+      - name: macOS DMG (ad hoc signed)
+        if: matrix.kind == 'dmg'
+        run: bash scripts/release/package-mac.sh unsigned ${{ matrix.arch }}
+
+      - name: Smoke test of the unpacked app (Windows)
+        if: matrix.platform == 'win' && matrix.kind == 'exe'
+        shell: bash
+        run: node scripts/smoke.mjs build.noindex/win*unpacked/ProzessTracking.exe
+      - name: Smoke test of the app (macOS arm64)
+        if: matrix.platform == 'mac' && matrix.arch == 'arm64'
+        run: |
+          codesign --force --deep --sign - build.noindex/mac-arm64/ProzessTracking.app
+          node scripts/smoke.mjs build.noindex/mac-arm64/ProzessTracking.app/Contents/MacOS/ProzessTracking
+
+      - name: Checksums
+        shell: bash
+        run: |
+          mkdir -p out
+          for f in build.noindex/*.exe build.noindex/*.msi build.noindex/*.dmg build.noindex/store/*.appx build.noindex/store/*.msix; do
+            [ -f "$f" ] && cp "$f" out/ || true
+          done
+          ls out | grep . || { echo "::error::No package was produced"; exit 1; }
+          (cd out && (sha256sum * 2>/dev/null || shasum -a 256 *) > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test-${{ matrix.platform }}-${{ matrix.kind }}-${{ matrix.arch }}-${{ github.run_number }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Summary
+        shell: bash
+        run: |
+          {
+            echo "### Test package ${{ matrix.platform }} ${{ matrix.kind }} ${{ matrix.arch }}"
+            echo "Commit ${{ github.sha }}. Unsigned test build, kept for 14 days. **Not uploaded to any Store, no release created.**"
+            echo '```'; cat out/SHA256SUMS.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -34,3 +34,11 @@ scripts/release/release-mac.sh arm64   # bzw. x64; lädt zur Notarisierung zu Ap
 - [ ] Zielordner mit echtem OneDrive und in Excel geöffneter Datei geprüft
 - [ ] Upgrade von RC1 unter Windows: Projekte nach dem Start vorhanden
 - [ ] Signaturstatus in den Release-Notizen (Windows: unsigniert)
+
+## Testpakete auf Abruf (ohne Store)
+Workflow `.github/workflows/test-packages.yml` (â€žTest packages (manual, no Store)â€œ), nur manueller Start (Actions â†’ Run workflow). Beim Start wird gefragt:
+- **target:** `windows-exe` (NSIS), `windows-msi`, `windows-msix` (unsigniertes Testpaket), `windows-all`, `macos-dmg` (ad hoc signiert, nicht notarisiert) oder `all`
+- **arch:** `x64`, `arm64` oder `both`
+- **run_tests:** vorher `npm test` ausfÃ¼hren (Standard: nein)
+
+Die Pakete liegen 14 Tage als Artefakt am Lauf, mit `SHA256SUMS.txt`. Der Workflow hat nur Leserechte, nutzt keine Umgebung, keine Secrets und keine Store-Skripte, erstellt kein Release und lÃ¶st kein Store-Deployment aus (`STORE_PUBLISH_ENABLED` hat hier keine Wirkung). Der Test `tests/unit/test-packages-workflow.test.mjs` sichert das zu. Signierte oder notarisierte Pakete entstehen weiterhin nur Ã¼ber `release.yml`.
