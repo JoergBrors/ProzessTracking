@@ -252,3 +252,10 @@ test('findings from real use: choice without values, single showIf value, no orp
   const history = [{ role: 'user', content: 'a' }, { role: 'assistant', content: '', toolCalls: [{ id: 'c', name: 'project_draft', arguments: big }], items: [{ type: 'function_call', arguments: big }] }, { role: 'tool', content: '{}', toolCallId: 'c' }, { role: 'user', content: 'b' }];
   assert.ok(JSON.stringify(slim(history)).length < 500);
 });
+
+test('fields that a rule reads stand before the step that needs them', () => {
+  const { data } = buildDesign(process_('Folge', [{ name: 'Abnahme', role: 'step', gates: [gate('Ergebnis', 'ohne Mangel'), { field: 'Team', op: 'filled', whenDate: 'Termin', days: 5 }] }, { name: 'Notiz', type: 'Text' }, list('Ergebnis', ['ohne Mangel']), { name: 'Team', type: 'Text' }, { name: 'Termin', type: 'Datum' }], 1), TODAY);
+  const step = col(data, 'Abnahme');
+  for (const name of ['Ergebnis', 'Team', 'Termin']) assert.ok(col(data, name) < step, name);
+  assert.ok(col(data, 'Notiz') > step);
+});

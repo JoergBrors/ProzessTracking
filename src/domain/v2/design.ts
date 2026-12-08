@@ -51,6 +51,17 @@ export interface BuiltDesign {
   };
 }
 
+/** A field that a step's rules read stands before that step, so that the object is filled from top to bottom. */
+function inputFirst(fields: DesignField[]) {
+  for (const step of fields.filter((f) => f.role === 'step')) {
+    const gates = (Array.isArray(step.gates) ? step.gates : []) as Record<string, unknown>[];
+    for (const name of gates.flatMap((g) => [g?.['field'], g?.['compare'], g?.['whenDate']])) {
+      const from = fields.findIndex((f) => f.name === name && f.role !== 'step' && f.role !== 'id' && f.role !== 'label'), at = fields.indexOf(step);
+      if (from > at) fields.splice(at, 0, ...fields.splice(from, 1));
+    }
+  }
+}
+
 export function buildDesign(input: unknown, today: string): BuiltDesign {
   only(input, ['name', 'type', 'goal', 'fields', 'objects', 'generate', 'links', 'milestones', 'costs', 'risks', 'board', 'sprints', 'workdays', 'deadlineWorkdays', 'durationField', 'assumptions', 'questions', 'unsupported', 'coverage', 'demo', 'resources', 'overrides'], 'Projekt');
   const d = input as Design;
@@ -76,6 +87,7 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
     if (f.role !== undefined && !['id', 'label', 'data', 'step'].includes(f.role)) fail(`${f.name}: role ist id, label, data oder step`);
     if (f.role !== 'step' && (f.after?.length || f.gates?.length || f.required !== undefined)) fail(`${f.name}: Regeln gehören an einen Prozessschritt (role step)`);
   }
+  inputFirst(fields);
   const headers = fields.map((f) => f.name);
   if (new Set(headers).size !== headers.length) fail('Feldnamen müssen eindeutig sein');
   if (fields.filter((f) => f.role === 'id').length > 1 || fields.filter((f) => f.role === 'label').length > 1) fail('Es gibt genau eine Objekt-ID und eine Bezeichnung');
