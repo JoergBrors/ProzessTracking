@@ -164,7 +164,8 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
 
   const log = h('div', { role: 'log', 'aria-label': 'Gespräch', className: 'chat-log' });
   log.tabIndex = 0;
-  const bubble = (m: Message) => h('div', { className: m.role === 'user' ? 'bubble mine' : 'bubble' }, h('strong', { className: 'who' }, m.role === 'user' ? 'Sie' : 'Assistent'), m.role === 'user' ? h('p', { className: 'pre' }, m.content) : markdown(m.content));
+  const bubble = (m: Message) => h('div', { className: m.role === 'user' ? 'bubble mine' : 'bubble' }, h('strong', { className: 'who' }, m.role === 'user' ? 'Sie' : 'Assistent'), m.role === 'user' ? h('p', { className: 'pre' }, m.content) : markdown(m.content),
+    m.role === 'user' ? null : button('Antwort melden', () => run(async () => { await pt['aiReport']!(m.content); }, '✓ Meldung an support@brors.net im E-Mail-Programm vorbereitet. Gesendet wird sie erst von Ihnen.'), { className: 'report', title: 'Unangemessene KI-Antwort melden / Report inappropriate AI content' }));
   const down = () => requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
   /** `asked`: the question that is on its way */
   const draw = (asked?: string) => {

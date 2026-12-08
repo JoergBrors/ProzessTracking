@@ -9,6 +9,8 @@ Status: umgesetzt auf `feature/v3-store-privacy`. Geprüft gegen die Store Polic
 - Automatische Folgeanfragen gehören zu der Anfrage, für die geprüft wurde, und enden mit dem Abbruch.
 - 10.5.3 und 10.5.5: Die Zustimmung ist nur mit einer nicht vorausgewählten Erklärung zu Daten Dritter und sensiblen Daten möglich.
 
+- 11.16: Unter jeder Antwort bereitet „Antwort melden“ eine E-Mail an die Support-Adresse vor; die Anwendung sendet selbst nichts.
+
 ## Verbleibende Abweichungen
 | Policy | Abweichung | Nötig |
 |---|---|---|
@@ -16,4 +18,4 @@ Status: umgesetzt auf `feature/v3-store-privacy`. Geprüft gegen die Store Polic
 | 10.5.3 | Die Anwendung kann die schriftliche Zustimmung Dritter weder erkennen noch nachweisen; sie verlässt sich auf die Erklärung des Anwenders. Ob das der Zertifizierung genügt, ist offen. | Bewertung durch den Eigentümer |
 | 10.5.4 | Datenbank, Gespräche, Sicherungen und Exporte liegen unverschlüsselt vor. | Verschlüsselung wäre eine größere Änderung |
 | 10.5.5 | Sensible Angaben werden nicht erkannt oder gesperrt. | – |
-| 11.16 | Keine Möglichkeit, unangemessene KI-Inhalte zu melden; die Store-Beschreibung nennt generative KI nur in den Versionshinweisen; die Angabe im Partner Center ist offen. | Vor Einreichung nötig |
+| 11.16 | Die Store-Beschreibung nennt generative KI nur in den Versionshinweisen; die Angabe im Partner Center ist offen. Meldungen müssen bearbeitet werden. | Vor Einreichung Beschreibung und Partner Center ergänzen |

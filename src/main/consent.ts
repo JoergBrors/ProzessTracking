@@ -2,7 +2,7 @@
 import { app, shell } from 'electron';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { grant, missing, POLICY_LINKS, providerRecipient, searchRecipient, serverRecipient, type ConsentRecord, type Recipient } from '../service/ai/consent.js';
+import { grant, missing, POLICY_LINKS, providerRecipient, reportMail, searchRecipient, serverRecipient, type ConsentRecord, type Recipient } from '../service/ai/consent.js';
 import { baseUrl, type Profile } from '../service/ai/providers.js';
 import * as ai from './ai.js';
 import * as servers from './mcp-servers.js';
@@ -34,6 +34,13 @@ export function demand(request: Request) {
 }
 export const records = () => read().map(({ name, at }) => ({ name, at }));
 export const revoke = () => rmSync(file(), { force: true });
+/** Opens the prepared report in the mail program; the application itself sends nothing. */
+export async function report(answer: unknown, simulated: boolean) {
+  const s = ai.status();
+  const url = reportMail(answer, app.getVersion(), s.kind ?? '', s.model ?? '');
+  if (!simulated) await shell.openExternal(url);
+  return url;
+}
 export function openPolicy(key: unknown) {
   const url = POLICY_LINKS[String(key)];
   if (url) void shell.openExternal(url);

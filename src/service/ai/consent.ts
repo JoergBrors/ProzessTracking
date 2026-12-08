@@ -35,3 +35,12 @@ export function grant(needed: Recipient[], records: ConsentRecord[], at: string)
   const ids = new Set(needed.map((n) => n.id));
   return [...records.filter((r) => !ids.has(r.id)), ...needed.map((n) => ({ id: n.id, name: n.name, at, version: NOTICE_VERSION }))];
 }
+
+/** Report of an unsuitable AI answer (Store Policy 11.16). Only prepared: the user reads it in the mail program and sends it. */
+export const REPORT_ADDRESS = 'support@brors.net';
+export function reportMail(answer: unknown, version: string, provider: string, model: string): string {
+  const text = Array.from(String(answer ?? '')); // by characters: a cut surrogate pair cannot be encoded
+  const body = ['Was ist an der Antwort unangemessen? / What is inappropriate?', '', '', 'Bitte vor dem Senden prüfen und personenbezogene oder vertrauliche Angaben entfernen. / Please remove personal or confidential information before sending.', '',
+    `ProzessTracking ${version} · ${provider} · ${model}`, '', '--- Anfang der Antwort / start of the answer ---', text.slice(0, 600).join('') + (text.length > 600 ? ' [gekürzt]' : '')].join('\r\n');
+  return `mailto:${REPORT_ADDRESS}?subject=${encodeURIComponent('Meldung einer KI-Antwort / AI content report')}&body=${encodeURIComponent(body)}`;
+}

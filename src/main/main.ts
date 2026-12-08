@@ -106,6 +106,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
     aiConsents: () => consent.records(),
     aiConsentRevoke: async () => { consent.revoke(); await service('ai:cancel'); await service('ai:externalDiscard'); },
     aiProviderPolicy: (key: unknown) => consent.openPolicy(key),
+    aiReport: (answer: unknown) => consent.report(answer, !app.isPackaged && process.env['PT_AI_FAKE'] === '1'),
     aiExternalApply: (id: string, destructive?: boolean) => { consent.demand(outward); return service('ai:externalApply', id, destructive); },
     aiAnswer: (dialog: string, id: string, value: unknown, how: string) => service('ai:answer', dialog, id, value, how),
     aiEditDraft: (dialog: string, patch: unknown) => service('ai:editDraft', dialog, patch),

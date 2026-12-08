@@ -40,6 +40,9 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await button(page, 'Fragen').click();
   await agree();
   await expect(page.locator('#status')).toContainText('Antwort erhalten');
+  // every answer can be reported; only a mail is prepared (simulated here)
+  await expect(page.getByRole('button', { name: 'Antwort melden' }).first()).toBeVisible();
+  expect(await page.evaluate(() => window.pt.aiReport('Beispiel'))).toContain('mailto:support@brors.net?subject=');
   // revoking is possible at once, without opening the view again
   await expect(page.locator('button', { hasText: 'Datenschutz-Einwilligung widerrufen' })).toBeEnabled();
   // another provider is asked about again; revoking stops everything

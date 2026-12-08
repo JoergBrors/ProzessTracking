@@ -4,7 +4,7 @@
 Joerg Brors, Kontakt: support@brors.net. Stand: 8. Dezember 2026.
 
 ## Lokale Daten
-Projekte, eingegebene Werte, Änderungsverlauf, Gespräche und Anforderungsdialoge des Assistenten werden auf Ihrem Computer gespeichert. Datenbank, Sicherungen und Exporte sind nicht verschlüsselt; schützen Sie sie durch Ihr Benutzerkonto und eine Datenträgerverschlüsselung. Der Herausgeber erhält diese Daten nicht. Die Anwendung sendet keine Telemetrie.
+Projekte, eingegebene Werte, Änderungsverlauf, Gespräche und Anforderungsdialoge des Assistenten werden auf Ihrem Computer gespeichert. Datenbank, Sicherungen und Exporte sind nicht verschlüsselt; schützen Sie sie durch Ihr Benutzerkonto und eine Datenträgerverschlüsselung. Der Herausgeber erhält diese Daten nicht, außer Sie senden sie ihm selbst. Die Anwendung sendet keine Telemetrie.
 
 ## Eigene Ordner
 Sicherungen, Kopien und Excel-Dateien werden in Ordner geschrieben, die Sie wählen. Ein synchronisierter Ordner wie OneDrive wird von dessen Anbieter übertragen. Eine exportierte .ptdb enthält auch die Fragen und Antworten des Anforderungsdialogs.
@@ -21,6 +21,9 @@ Enthalten Ihre Projekte Angaben zu anderen Personen, dürfen Sie diese nur mit d
 ## Ihre Möglichkeiten
 Die Einwilligung widerrufen Sie unter „Assistent“, „Anbieter einrichten“; danach wird nichts mehr übertragen. Bereits Übertragenes richtet sich nach den Bestimmungen des Empfängers. Ihre Daten sehen Sie in der Anwendung und in den Dateien. Gespräche und Projekte können Sie löschen; ältere Sicherungen behalten sie, bis sie rotiert oder gelöscht werden. Fragen und Ansprüche richten Sie an die genannte Adresse oder an eine Datenschutzaufsichtsbehörde.
 
+## Meldung von KI-Antworten
+„Antwort melden“ bereitet eine E-Mail an support@brors.net mit Version, Anbieter, Modell und dem Anfang der Antwort vor. Sie wird erst gesendet, wenn Sie sie in Ihrem E-Mail-Programm absenden. Der Herausgeber verwendet sie zur Bearbeitung der Meldung.
+
 ## Kinder
 Die Anwendung richtet sich nicht an Kinder.
 
@@ -30,7 +33,7 @@ Die Anwendung richtet sich nicht an Kinder.
 Joerg Brors, contact: support@brors.net. Last updated: 8 December 2026.
 
 ## Local data
-Projects, entered values, change history, and the assistant's conversations and requirement dialogs are stored on your computer. Database, backups, and exports are not encrypted; protect them with your user account and disk encryption. The publisher does not receive this data. The application sends no telemetry.
+Projects, entered values, change history, and the assistant's conversations and requirement dialogs are stored on your computer. Database, backups, and exports are not encrypted; protect them with your user account and disk encryption. The publisher does not receive this data unless you send it yourself. The application sends no telemetry.
 
 ## Your folders
 Backups, copies, and Excel files are written to folders you choose. A synchronized folder such as OneDrive is transmitted by its provider. An exported .ptdb file also contains the questions and answers of the requirements dialog.
@@ -46,6 +49,9 @@ If your projects contain information about other people, you may transmit it to 
 
 ## Your choices
 You revoke consent under "Assistent", "Anbieter einrichten"; nothing is transmitted afterwards. Data already transmitted is subject to the recipient's terms. You can see your data in the application and its files. You can delete conversations and projects; older backups keep them until rotated or deleted. Send questions and requests to the address above or to a data protection authority.
+
+## Reporting AI answers
+"Antwort melden" (report answer) prepares an email to support@brors.net with version, provider, model, and the beginning of the answer. It is sent only when you send it from your email program. The publisher uses it to handle the report.
 
 ## Children
 The application is not directed at children.
