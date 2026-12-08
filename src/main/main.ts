@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, utilityProcess, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { VIEW_DEFS, viewIndex } from '../domain/views.js';
 import * as ai from './ai.js';
+import * as mcpServers from './mcp-servers.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -96,9 +97,14 @@ function registerIpc(service: ReturnType<typeof startService>) {
     aiStatus: () => ai.status(),
     aiSave: (input: unknown) => ai.save(input),
     aiForget: () => ai.forget(),
+    aiServers: () => mcpServers.list(),
+    aiServerAdd: (input: unknown) => mcpServers.add(input),
+    aiServerRemove: (id: string) => mcpServers.remove(id),
+    aiServerLogin: (id: string) => mcpServers.login(id),
+    aiServerCheck: (id: string) => service('ai:serverCheck', mcpServers.one(id)),
     aiModels: () => service('ai:models', ai.connection()),
     aiTest: () => service('ai:test', ai.connection()),
-    aiAsk: (history: unknown, question: string, about?: string, chat?: string, attachment?: unknown, mode?: string) => service('ai:ask', ai.connection(), history, question, about, chat, attachment, mode),
+    aiAsk: (history: unknown, question: string, about?: string, chat?: string, attachment?: unknown, mode?: string) => service('ai:ask', { ...ai.connection(), ...(mode === 'mcp' ? { servers: mcpServers.all() } : {}) }, history, question, about, chat, attachment, mode),
     aiWindow: () => openChatWindow(),
     aiChats: () => service('ai:chats'),
     aiChat: (id: string) => service('ai:chat', id),

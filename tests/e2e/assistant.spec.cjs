@@ -134,5 +134,11 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await page.getByLabel('Ihre Frage').press('Enter');
   await expect(page.getByRole('log')).toContainText('[Anhang: image.png]');
   await expect(page.locator('.chip')).toBeHidden();
+  // external servers: only https, listed without a token, removable
+  await page.getByText('Externe MCP-Server', { exact: true }).click();
+  await button(page, 'Microsoft Learn hinzufügen').click();
+  await expect(page.getByText('https://learn.microsoft.com/api/mcp')).toBeVisible();
+  await button(page, 'Server entfernen').click();
+  await expect(page.getByText('Noch kein Server eingetragen.')).toBeVisible();
   await app.close();
 });

@@ -21,6 +21,34 @@ let about: { uuid: string; name: string } | null = null;
 const used = { input: 0, output: 0, requests: 0 };
 const reset = () => { messages = []; tools.length = 0; plan = null; about = null; offered = null; chatId = ''; Object.assign(used, { input: 0, output: 0, requests: 0 }); };
 
+/** External MCP servers: add, sign in, check, remove. */
+async function serverPanel() {
+  const rows = h('div'), note = h('p', { className: 'muted', role: 'status' });
+  const name = h('input', { type: 'text' }), url = h('input', { type: 'url', placeholder: 'https://…/mcp' }), token = h('input', { type: 'password', autocomplete: 'off' });
+  type Server = { id: string; name: string; url: string; signedIn: boolean };
+  const draw = (list: Server[]): void => rows.replaceChildren(...(list.length ? list.map((x) => h('div', { className: 'toolbar' },
+    h('span', {}, h('strong', {}, x.name), ` ${x.url}${x.signedIn ? ' · Token gespeichert' : ''}`), h('span', { className: 'spacer' }),
+    button('Prüfen', () => run(async () => {
+      note.textContent = 'Prüfen …';
+      try {
+        const r = await pt['aiServerCheck']!(x.id);
+        note.textContent = `${x.name}: nutzbar ${r.usable.join(', ') || 'nichts'}${r.blocked.length ? ` · gesperrt, weil nicht als „nur lesen“ gekennzeichnet: ${r.blocked.join(', ')}` : ''}`;
+      } catch (e) { note.textContent = ''; throw e; }
+    })),
+    button('Anmelden', () => run(async () => {
+      note.textContent = 'Bitte im Browser anmelden …';
+      try { draw(await pt['aiServerLogin']!(x.id)); } finally { note.textContent = ''; }
+    }, '✓ Angemeldet')),
+    button('Server entfernen', () => run(async () => draw(await pt['aiServerRemove']!(x.id)))))) : [h('p', { className: 'muted' }, 'Noch kein Server eingetragen.')]));
+  const add = (input: object) => run(async () => { draw(await pt['aiServerAdd']!(input)); name.value = url.value = token.value = ''; }, '✓ Server eingetragen');
+  draw(await pt['aiServers']!());
+  return h('details', { className: 'group' }, h('summary', {}, 'Externe MCP-Server'),
+    h('p', {}, 'Diese Dienste gehören nicht zu ProzessTracking. Genutzt werden sie nur bei der Antwortart „Externe MCP-Server fragen“, und nur mit Werkzeugen, die als „nur lesen“ gekennzeichnet sind.'),
+    rows, h('div', { className: 'two' }, field('Name des Servers', name), field('Adresse des Servers', url), field('Token (optional, statt Anmelden)', token)),
+    h('div', { className: 'toolbar' }, button('Server hinzufügen', () => add({ name: name.value, url: url.value, token: token.value })),
+      button('Microsoft Learn hinzufügen', () => add({ name: 'Microsoft Learn', url: 'https://learn.microsoft.com/api/mcp' }))), note);
+}
+
 /** `redraw` renders this view again; the side panel passes its own. */
 export async function assistantView(root: HTMLElement, redraw: () => unknown = () => state.render()) {
   const s = await pt['aiStatus']!();
@@ -245,9 +273,11 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   // the answer while it is being written
   const live = h('p', { className: 'bubble pre', hidden: true });
   pt.onAiText((text) => { live.hidden = false; live.textContent += text; live.scrollIntoView({ block: 'nearest' }); });
-  const mode = select([['', 'Standard'], ['deep', 'Gründlich (zweites Modell)'], ['web', 'Im Internet suchen (nur Foundry)']], '');
+  const mode = select([['', 'Standard'], ['deep', 'Gründlich (zweites Modell)'], ['web', 'Im Internet suchen (nur Foundry)'], ['mcp', 'Externe MCP-Server fragen']], '');
   const webNote = h('p', { className: 'muted', hidden: true }, 'Nur Ihre Frage wird gesendet, ohne Verlauf und Projektdaten. Die Websuche kann zusätzliche Kosten verursachen, und die Anfrage kann die Azure-Compliance-Grenze verlassen.');
-  mode.onchange = () => { webNote.hidden = mode.value !== 'web'; };
+  const mcpNote = h('p', { className: 'muted', hidden: true }, 'Nur Ihre Frage geht an den KI-Anbieter und, als Suchanfrage, an die eingebundenen MCP-Server; Verlauf, Projektdaten und Anhänge bleiben hier.');
+  mode.onchange = () => { webNote.hidden = mode.value !== 'web'; mcpNote.hidden = mode.value !== 'mcp'; };
+  const servers = await serverPanel();
   const returns = h('div');
   const send = button('Fragen', () => run(async () => {
     if (busy || !question.value.trim()) return;
@@ -286,7 +316,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   };
   const composer = h('div', { className: 'composer' }, chip, h('label', { className: 'unlabelled' }, h('span', { className: 'unseen' }, 'Ihre Frage'), question),
     h('div', { className: 'toolbar' }, h('label', { className: 'filebutton' }, attach, h('span', {}, '📎 Datei anhängen')), field('Art der Antwort', mode),
-      h('span', { className: 'spacer' }), button('Abbrechen', () => run(() => pt['aiCancel']!())), send), webNote);
+      h('span', { className: 'spacer' }), button('Abbrechen', () => run(() => pt['aiCancel']!())), send), webNote, mcpNote);
   const chat = h('section', { className: 'chat' }, h('h2', {}, 'Fragen zu Ihren Projekten'),
     h('div', { className: 'toolbar' }, chats, button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); choose(null); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), remove,
       h('span', { className: 'spacer' }), infoButton, location.hash === '#assistant' ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!())),
@@ -308,5 +338,5 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   chat.ondrop = (e) => take(e.dataTransfer, e);
   chat.onpaste = (e) => take(e.clipboardData, e);
   // the setup is open above the chat only until a provider is stored
-  root.append(...(s.configured ? [chat, h('section', {}, setup)] : [h('section', {}, setup), chat]));
+  root.append(...(s.configured ? [chat, h('section', {}, setup)] : [h('section', {}, setup), chat]), h('section', {}, servers));
 }

@@ -18,3 +18,6 @@ Die 30 neuesten Gespräche, einschließlich der dafür gelesenen Projektdaten, w
 
 ## Internetrecherche
 Nur nach Auswahl „Im Internet suchen“ und nur über Microsoft Foundry. Gesendet wird allein die Frage. Laut Microsoft können dabei Kosten entstehen und Daten außerhalb der Azure-Compliance-Grenze verarbeitet werden.
+
+## Externe MCP-Server
+Nur wenn der Benutzer einen Server einträgt und die Antwortart „Externe MCP-Server fragen“ wählt. An KI-Anbieter und Server gehen die Frage bzw. daraus gebildete Suchanfragen, keine Projektdaten, kein Verlauf, keine Anhänge. Es werden nur als „nur lesen“ gekennzeichnete Werkzeuge angeboten; diese Kennzeichnung stammt vom Server. Token liegen vom Betriebssystem geschützt in `mcp.json` im Datenordner, nicht in Sicherungen.

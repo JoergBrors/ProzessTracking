@@ -1,4 +1,7 @@
 // Epic #19: provider gateway and assistant loop against a simulated provider. No network, made-up keys.
+import { createHash } from 'node:crypto';
+import { gateway, serverUrl } from '../../dist/service/ai/remote-mcp.js';
+import { signIn } from '../../dist/service/ai/oauth.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -115,4 +118,42 @@ test('web research sends only the question and lists the sources', async () => {
 test('Vertex AI address is built from project and region only', () => {
   assert.equal(baseUrl({ kind: 'vertex', project: 'muster-projekt', region: 'europe-west3' }), 'https://europe-west3-aiplatform.googleapis.com/v1/projects/muster-projekt/locations/europe-west3/endpoints/openapi');
   assert.throws(() => baseUrl({ kind: 'vertex', project: 'muster-projekt', region: 'a.example.org/x' }));
+});
+
+test('external MCP: only https, only read-only tools, token goes to the server', async () => {
+  const seen = [];
+  const fetcher = async (url, init) => {
+    const body = JSON.parse(init.body);
+    seen.push(init.headers.Authorization);
+    if (body.id === undefined) return new Response(null, { status: 202 });
+    const result = body.method === 'tools/list' ? { tools: [{ name: 'search', annotations: { readOnlyHint: true } }, { name: 'delete' }] }
+      : body.method === 'tools/call' ? { content: [{ type: 'text', text: 'Treffer' }] } : {};
+    return new Response('event: message\ndata: ' + JSON.stringify({ jsonrpc: '2.0', id: body.id, result }) + '\n\n', { headers: { 'content-type': 'text/event-stream' } });
+  };
+  const g = await gateway(fetcher, [{ name: 'Muster', url: 'https://example.org/mcp', token: 'erfunden' }]);
+  assert.deepEqual((await g.rpc({ method: 'tools/list' })).result.tools.map((t) => t.name), ['s1_search']);
+  assert.equal((await g.rpc({ method: 'tools/call', params: { name: 's1_search', arguments: {} } })).result.content[0].text, 'Treffer');
+  assert.ok((await g.rpc({ method: 'tools/call', params: { name: 's1_delete', arguments: {} } })).error);
+  assert.ok(seen.every((a) => a === 'Bearer erfunden'));
+  assert.throws(() => serverUrl('http://example.org/mcp'), /https/);
+});
+
+test('MCP sign-in: discovery, registration, PKCE and redirect to this computer', async () => {
+  const reply = (body) => new Response(JSON.stringify(body));
+  let challenge = '', exchanged;
+  const fetcher = async (url, init) => {
+    if (url.endsWith('/mcp')) return new Response('', { status: 401, headers: { 'www-authenticate': 'Bearer resource_metadata="https://example.org/meta"' } });
+    if (url.endsWith('/meta')) return reply({ authorization_servers: ['https://example.org'] });
+    if (url.includes('/.well-known/oauth-authorization-server')) return reply({ authorization_endpoint: 'https://example.org/authorize', token_endpoint: 'https://example.org/token', registration_endpoint: 'https://example.org/register' });
+    if (url.endsWith('/register')) return reply({ client_id: 'c1' });
+    exchanged = new URLSearchParams(init.body);
+    return reply({ access_token: 'erfunden' });
+  };
+  const token = await signIn(fetcher, 'https://example.org/mcp', async (page) => {
+    const q = new URL(page).searchParams;
+    challenge = q.get('code_challenge');
+    await fetch(`${q.get('redirect_uri')}?code=abc&state=${q.get('state')}`);
+  });
+  assert.equal(token, 'erfunden');
+  assert.equal(createHash('sha256').update(exchanged.get('code_verifier')).digest('base64url'), challenge);
 });
