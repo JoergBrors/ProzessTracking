@@ -121,7 +121,7 @@ async function main() {
   const env = { ...process.env, PT_DATA_DIR: data, PT_TEST_PATHS: JSON.stringify({ mirrorRoot: path.join(dir, 'OneDrive'), backupRoot: path.join(dir, 'Sicherungen') }) };
   delete env.ELECTRON_RUN_AS_NODE;
   fs.mkdirSync(path.join(dir, 'OneDrive'));
-  const app = await _electron.launch({ args: ['--force-device-scale-factor=1', root], env, recordVideo: { dir: path.join(dir, 'video'), size: { width: W, height: H } } });
+  const app = await _electron.launch({ args: ['--force-device-scale-factor=1', '--lang=de-DE', root], env, recordVideo: { dir: path.join(dir, 'video'), size: { width: W, height: H } } });
   const page = await app.firstWindow();
   await page.evaluate(() => localStorage.setItem('pt.simple', '0'));
   await page.reload();
