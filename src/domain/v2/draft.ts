@@ -72,7 +72,7 @@ export function buildDraft(input: unknown, today: string): BuiltDraft {
     return { risk: named(text(r.risk, 'Risiko', 300)), probability: r.probability, impact: r.impact, measure: named(text(r.measure, 'Maßnahme', 300, true)) };
   });
   if (risks.length) rel.risks = risks.map((r, i) => ({ id: 'R' + (i + 1), ...r, owner: 'offen' }));
-  const notes = (v: unknown, n: string) => (list(v, n, DRAFT_LIMITS.notes) as unknown[]).map((x) => named(text(x, n, 200)));
+  const notes = (v: unknown, n: string) => (list(v, n, DRAFT_LIMITS.notes) as unknown[]).map((x) => named(text(x, n, 500)));
   const questions = notes(d.questions, 'Offene Fragen'), assumptions = notes(d.assumptions, 'Annahmen');
   const workdays = d.workdays === undefined ? [1, 2, 3, 4, 5] : weekdays(d.workdays);
   const unknown = shown.filter((t) => !t.days).length;

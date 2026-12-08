@@ -91,7 +91,7 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
     if (![r.probability, r.impact].every((v) => (LEVELS as readonly string[]).includes(v))) fail('Risiko: probability und impact sind ' + LEVELS.join(', '));
     return { risk: text(r.risk, 'Risiko', 300), probability: r.probability as string, impact: r.impact as string, measure: String(r.measure ?? '').slice(0, 300) };
   });
-  const notes = (v: unknown, n: string) => array(v, n, DESIGN_LIMITS.notes).map((x) => text(x, n, 300));
+  const notes = (v: unknown, n: string) => array(v, n, DESIGN_LIMITS.notes).map((x) => text(x, n, 500));
   const assumptions = notes(d.assumptions, 'Annahmen'), questions = notes(d.questions, 'Offene Fragen'), unsupported = notes(d.unsupported, 'Nicht unterstützt');
   const section = (title: string, items: string[]) => (items.length ? `\n\n${title}:\n` + items.map((x) => '- ' + x).join('\n') : '');
   const lines: ExtensionLine[] = [];

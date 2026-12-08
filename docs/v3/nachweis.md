@@ -1,6 +1,6 @@
 # Nachweismatrix zu `ki-definition.md`
 
-„Getestet“ heißt: automatisierte Tests mit simuliertem Anbieter. **Mit einem echten Modell wurde nichts davon geprüft.**
+„Getestet“ heißt: automatisierte Tests mit simuliertem Anbieter. **Mit echtem Modell** wurde nur die Modellprüfung ausgeführt (vom Eigentümer, `gpt-6.2-sol`, Prompt 3.4.0): 4 von 4 Fällen bestanden, zwei davon erst im zweiten Entwurfsversuch. Sie prüft die Art des Ergebnisses, nicht die fachliche Güte. Die dabei genannten Ablehnungsgründe sind in 3.4.1 berücksichtigt, noch ohne neuen Lauf.
 
 ## Befunde
 | ID | Stand | Umsetzung und Nachweis | Offen |
@@ -13,7 +13,7 @@
 | AI-CR-06 | umgesetzt, getestet | alle Fragearten einschließlich Gruppen und Auswahl vorhandener Projekte, Vorlagen, Ressourcen; Auswirkung über Folgefragen und Zuordnungen | Auswirkung nur so genau wie die Zuordnung des Modells |
 | AI-CR-07 | umgesetzt, getestet | Vorschau, Abhängigkeitsbild, Revisionsvergleich, Bearbeiten von Typen, Regeln, Fristen und Objektwerten | neue Bedingungen und Felder nur über das Gespräch |
 | AI-CR-08 | umgesetzt | Hilfe und Quelltextkommentar berichtigt | – |
-| AI-CR-09 | teilweise | Szenario- und Dialogtests; Bewertungsskript | Skript nicht ausgeführt (braucht eigenen Zugang) |
+| AI-CR-09 | teilweise | Szenario- und Dialogtests; Bewertungsskript | fachliche Bewertung der Entwürfe |
 | AI-CR-10 | umgesetzt, getestet | Entwurf in Etappen, Schrittprotokoll, Zustände über Neustart, unbeantwortete Frage mit „Erneut senden“ | bewusst kein selbsttätiges Senden an den Anbieter; nicht für Internetsuche und externe Server |
 
 ## Referenzszenarien
@@ -25,7 +25,7 @@
 | E2E-014 Anbietervertrag | Responses- und Chat-Completions-Format simuliert |
 
 ## Weiterhin offen
-- **Prüfung mit echtem Modell** (AI-CR-01, AI-CR-09): die Prüfung unter „Assistent“ → „Modell prüfen“ (oder `scripts/ai-eval.mjs`) führt der Eigentümer mit seinem Zugang aus.
+- **Fachliche Güte mit echtem Modell** (AI-CR-01, AI-CR-09): Entwürfe in der Anwendung durchsehen, insbesondere das NE4-Szenario.
 - Fachliche Widerspruchssuche und die Genauigkeit der Zuordnung Anforderung → Element hängen am Modell.
 
 ## Bewusst anders als beschrieben
