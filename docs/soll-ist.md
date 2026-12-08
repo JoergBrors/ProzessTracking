@@ -163,3 +163,6 @@ Nicht mit echtem Anbieter geprüft: Internetrecherche, Modell je Aufgabe und Ver
 ### V3-Nachtrag 2
 Ergänzt (Annahme des Umsetzers zur Priorität): externe MCP-Server mit `@` und Bestätigung; Verwaltungsaktionen mit Bestätigung; PDF-Bericht im Projektpaket; Fähigkeitsprüfung für Bilder und strukturierte Ausgaben; Token-Einsparung.
 Weiterhin offen: Anforderungs- und Annahmenmodell mit versionierten Entwürfen; Rechercheergebnisse als Quellen im Projekt; Prüfstatus und Hash je Export; Import-, Merge-, Wert-, Layout- und Delegationsoperationen als eigene Werkzeuge (siehe `inventory.ts`, Status „geplant“); Abnahme AI-E2E-001 und Bilderkennung mit echtem Modell; CI läuft nur bei Versions-Tags.
+
+### V3-Nachtrag 3
+Generischer Entwurf (Prozess, hybrid, agil, Vorlage), Fristregeln, Anforderungsdialog, modularer Prompt, Prozessdokumentation. Stand je Anforderung und offene Teile: `docs/v3/nachweis.md`.

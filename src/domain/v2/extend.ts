@@ -5,6 +5,7 @@ import { addColumn, addObject, applyRules, hasConditionalCycle } from '../schema
 import { validate } from '../validate.js';
 import { recomputeRow, withDefaults } from './definitions.js';
 import { addAgile, addDefinitions, addLayout } from './extend-setup.js';
+import { gateFrom, gateText } from './gates.js';
 import { COST_KINDS } from './management.js';
 import { validDate } from './schedule.js';
 import { emptyTracking } from './tracking.js';
@@ -121,11 +122,12 @@ export function extendProject(source: ProjectData, input: unknown, today: string
         if (!step.deps.includes(from)) { step.deps.push(from); said.push('erst nach ' + String(name)); }
       }
       for (const g of array(r.gates, 'Wertregeln', 20)) {
-        only(g, ['field', 'op', 'expected'], 'Wertregel');
-        if (!['filled', 'equals', 'done', 'positive'].includes(g.op)) fail('Wertregel: op ist filled, equals, done oder positive');
-        const gate = { source: col(g.field), op: g.op, ...(g.op === 'equals' ? { expected: text(g.expected, 'Erwarteter Wert', 200) } : {}) };
-        (step.gates ??= []).push(gate);
-        said.push(`nur wenn ${String(g.field)} ${{ filled: 'ausgefüllt ist', equals: 'gleich ' + g.expected + ' ist', done: 'erledigt ist', positive: 'positiv ist' }[g.op as 'filled']}`);
+        const gate = gateFrom(data.headers, g, fail);
+        // the same condition on the same source with a deadline replaces the former deadline instead of adding a second one
+        const former = (step.gates ??= []).findIndex((k) => k.source === gate.source && k.op === gate.op && k.whenDate === gate.whenDate && k.compare === gate.compare && k.expected === gate.expected);
+        if (former >= 0) step.gates[former] = gate;
+        else step.gates.push(gate);
+        said.push(`${former >= 0 ? 'Frist geändert' : 'nur wenn'}: ${gateText(data.headers, gate)}`);
       }
       if (said.length) lines.push({ kind: 'Regel', object: '', text: `${String(r.step)}: ${said.join(', ')}` });
     }

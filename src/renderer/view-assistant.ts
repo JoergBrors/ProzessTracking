@@ -3,6 +3,7 @@ import { openProject, pt, run, state, status } from './context.js';
 import { button, field, h, select, table } from './dom.js';
 import { markdown } from './markdown.js';
 import { returnPanel } from './view-delegate.js';
+import { designPreview, dialogForm, type DesignPreview, type Dialog } from './view-design.js';
 import { officeText } from './xlsx-read.js';
 
 type Message = { role: string; content: string };
@@ -10,17 +11,19 @@ let messages: Message[] = [];
 const tools: string[] = [];
 let busy = false;
 type Plan = { id: string } & (
+  | { kind: 'design'; preview: DesignPreview; revision: number }
   | { kind: 'manage'; project: string; name: string; text: string }
   | { kind: 'change'; project: string; name: string; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
   | { kind: 'extend'; project: string; name: string; lines: { kind: string; object: string; text: string }[] }
   | { kind: 'draft'; preview: { name: string; goal: string; tasks: { id: string; title: string; phase: string; days: string; after: string[]; resources: string[] }[]; risks: { risk: string; probability: string; impact: string; measure: string }[]; questions: string[]; assumptions: string[]; planning: { kind: string; object: string; text: string }[] } });
 let plan: Plan | null = null;
+let dialog: Dialog | null = null;
 let chatId = '';
 let offered: { id: string; name: string; label: string } | null = null;
 /** The project taken over in this conversation; follow-up questions are about it. */
 let about: { uuid: string; name: string } | null = null;
 const used = { input: 0, output: 0, requests: 0, cached: 0 };
-const reset = () => { messages = []; tools.length = 0; plan = null; about = null; offered = null; chatId = ''; Object.assign(used, { input: 0, output: 0, requests: 0, cached: 0 }); };
+const reset = () => { messages = []; tools.length = 0; plan = null; dialog = null; about = null; offered = null; chatId = ''; Object.assign(used, { input: 0, output: 0, requests: 0, cached: 0 }); };
 
 /** External MCP servers: add, sign in, check, remove. */
 async function serverPanel() {
@@ -140,6 +143,17 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     const p = plan;
     const close = () => { plan = null; drawPlan(); };
     const discard = () => button('Verwerfen', () => run(async () => { await pt['aiDiscard']!(true); close(); }));
+    if (p.kind === 'design') {
+      return proposal.replaceChildren(designPreview(p.preview, p.revision, h('div', { className: 'toolbar' },
+        button('Projekt anlegen', () => run(async () => {
+          try {
+            about = (await pt['aiApply']!(p.id)).project;
+            drawAbout();
+            await openProject(about!.uuid);
+          } finally { close(); }
+        }, '✓ Projekt angelegt'), { className: 'primary' }),
+        discard())));
+    }
     if (p.kind === 'draft') {
       const d = p.preview, notes = (title: string, items: string[]) => (items.length ? [h('h4', {}, title), h('ul', {}, ...items.map((x) => h('li', {}, x)))] : []);
       return proposal.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Projektentwurf: ' + d.name), h('p', {}, d.goal),
@@ -199,6 +213,11 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
         discard())));
   };
   drawPlan();
+  const form = h('div');
+  const drawForm = () => form.replaceChildren(dialogForm(dialog, () => {
+    question.value = 'Meine Antworten sind gespeichert. Bitte mach weiter: frage nur, was jetzt noch nötig ist, sonst entwirf das Projekt.';
+    send.click();
+  }));
   const download = h('div');
   const drawFile = () => {
     const f = offered;
@@ -220,7 +239,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     reset();
     if (id) {
       const found = await pt['aiChat']!(id);
-      chatId = id; messages = found.messages; about = found.about; plan = found.plan; Object.assign(used, found.usage);
+      chatId = id; messages = found.messages; about = found.about; plan = found.plan; dialog = found.dialog; Object.assign(used, found.usage);
     } else await pt['aiDiscard']!();
     await redraw();
   });
@@ -343,6 +362,8 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     drawUsage();
     messages = turn.messages;
     plan = turn.plan;
+    dialog = turn.dialog;
+    drawForm();
     offered = turn.file;
     drawFile();
     drawPlan();
@@ -375,6 +396,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     } finally { busy = false; send.disabled = false; live.hidden = true; live.textContent = ''; }
   }), { className: 'primary', disabled: !s.configured || busy });
   draw();
+  drawForm();
   question.onkeydown = (e) => {
     if (e.key === 'Escape') suggestions.hidden = true;
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
@@ -386,13 +408,13 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     h('div', { className: 'toolbar' }, h('label', { className: 'filebutton' }, attach, h('span', {}, '📎 Datei anhängen')), field('Art der Antwort', mode),
       h('span', { className: 'spacer' }), button('Abbrechen', () => run(() => pt['aiCancel']!())), send), webNote, mcpNote);
   const chat = h('section', { className: 'chat' }, h('h2', {}, 'Fragen zu Ihren Projekten'),
-    h('div', { className: 'toolbar' }, chats, button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); choose(null); drawCalls(null); reports.replaceChildren(); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), remove,
+    h('div', { className: 'toolbar' }, chats, button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); choose(null); drawCalls(null); reports.replaceChildren(); draw(); drawForm(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), remove,
       h('span', { className: 'spacer' }), infoButton, location.hash === '#assistant' ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!())),
       button('Delegations-Rücklauf einlesen', () => {
         if (!state.open) return status('Bitte zuerst das Projekt öffnen, aus dem delegiert wurde.');
         returnPanel(returns);
       })),
-    info, returns, context, log, live, proposal, reports, outbox, download, composer,
+    info, returns, context, log, live, form, proposal, reports, outbox, download, composer,
     h('p', { className: 'muted small' }, 'Enter sendet, Umschalt+Enter macht eine neue Zeile. Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'));
   // a file dropped anywhere on the chat, or pasted into it (screenshot, copied picture or file)
   const take = (data: DataTransfer | null, e: Event) => {

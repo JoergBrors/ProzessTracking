@@ -98,6 +98,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
     aiSave: (input: unknown) => ai.save(input),
     aiForget: () => ai.forget(),
     aiExternalApply: (id: string, destructive?: boolean) => service('ai:externalApply', id, destructive),
+    aiAnswer: (dialog: string, id: string, value: unknown, how: string) => service('ai:answer', dialog, id, value, how),
     aiExternalDiscard: () => service('ai:externalDiscard'),
     aiServers: () => mcpServers.list(),
     aiServerAdd: (input: unknown) => mcpServers.add(input),
@@ -122,8 +123,8 @@ function registerIpc(service: ReturnType<typeof startService>) {
       const offered = await service('ai:file', id) as { name: string; kind: string };
       const path = await pickSave('save_ai_' + offered.kind, offered.name);
       if (!path) return false;
-      const pdf = offered.kind === 'pdf' || offered.kind === 'package' ? await printPdf(await service('ai:html', id) as string) : undefined;
-      if (offered.kind === 'pdf') writeFileSync(path, pdf!);
+      const pdf = offered.kind === 'pdf' || offered.kind === 'package' || offered.kind === 'documentation' ? await printPdf(await service('ai:html', id) as string) : undefined;
+      if (offered.kind === 'pdf' || offered.kind === 'documentation') writeFileSync(path, pdf!);
       else await service('ai:write', id, path, pdf);
       return true;
     },

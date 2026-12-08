@@ -112,6 +112,17 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await page.getByLabel('Preis je 1 Mio. Eingabe-Token').fill('1');
   await page.getByLabel('Preis je 1 Mio. Ausgabe-Token').fill('2');
   await expect(page.getByText('Geschätzte Kosten')).toContainText('16 Eingabe- und 8 Ausgabe-Token');
+  // questions as a form, then a generic design that is created once
+  await button(page, 'Neues Gespräch').click();
+  await page.getByLabel('Ihre Frage').fill('dialog');
+  await button(page, 'Fragen').click();
+  await button(page, 'Vorschläge übernehmen').click();
+  await button(page, 'Antworten speichern und weiter').click();
+  await expect(page.getByRole('region', { name: 'Prozessschritte' })).toContainText('ab 5 Tage vor Termin');
+  const before = await count();
+  await button(page, 'Projekt anlegen').click();
+  await expect(page.locator('#status')).toContainText('Projekt angelegt');
+  expect(await count()).toBe(before + 1);
   // side panel: beside another view, gone in the assistant view
   await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Projekte' }).click();
   await button(page, 'Assistent im Seitenfeld').click();

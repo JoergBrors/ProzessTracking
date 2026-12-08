@@ -1,5 +1,10 @@
 // In-process MCP server (JSON-RPC 2.0, methods initialize, ping, tools/list, tools/call). No port, no process, no SQL, no file paths.
 // No tool writes: it reaches the data only through AppService and computes only with the domain engine (ADR 0024).
+import { randomUUID } from 'node:crypto';
+import { OPS } from '../../domain/model.js';
+import { PROJECT_TYPES } from '../../domain/v2/design.js';
+import { addQuestions, answer, ANSWER_TYPES, compare, newDialog, open as openQuestions, PRIORITIES, WORK_MODES, type Dialog } from '../../domain/v2/requirements.js';
+import { capabilities } from './capabilities.js';
 import { fieldGuide } from '../../domain/guide.js';
 import { nextStep } from '../../domain/graph.js';
 import type { ProjectData } from '../../domain/model.js';
@@ -22,9 +27,9 @@ type Schema = { type: 'object'; properties: Record<string, Property>; required: 
 export interface Plan { project: string; name: string; revision: number; changes: { object: string; field: string; value: string }[]; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
 /** A proposal waiting for the user: value changes or a new project. */
 /** A file the user may save; the model never sees or chooses a path. */
-export interface FileOffer { kind: 'master' | 'package' | 'excel' | 'report' | 'portfolio' | 'delegation' | 'pdf'; delegation?: { rows: number[]; modes: string[]; recipient: string }; project: string; profile: string; name: string; label: string }
+export interface FileOffer { kind: 'master' | 'package' | 'excel' | 'report' | 'portfolio' | 'delegation' | 'pdf' | 'documentation'; delegation?: { rows: number[]; modes: string[]; recipient: string }; project: string; profile: string; name: string; label: string }
 export interface Manage { action: 'rename' | 'duplicate' | 'archive' | 'unarchive' | 'backup' | 'template' | 'example'; project: string; revision: number; value: string; name: string; text: string }
-export type Proposal = ({ kind: 'manage' } & Manage) | ({ kind: 'file' } & { file: FileOffer }) | ({ kind: 'change' } & Plan) | { kind: 'extend'; project: string; name: string; revision: number; input: Args; lines: ReturnType<AppService['planExtension']>['lines'] } | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
+export type Proposal = { kind: 'dialog'; dialog: string } | { kind: 'design'; draft: Args; preview: ReturnType<AppService['planDesign']>['preview']; dialog: string; revision: number } | ({ kind: 'manage' } & Manage) | ({ kind: 'file' } & { file: FileOffer }) | ({ kind: 'change' } & Plan) | { kind: 'extend'; project: string; name: string; revision: number; input: Args; lines: ReturnType<AppService['planExtension']>['lines'] } | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
 interface Tool { name: string; description: string; inputSchema: Schema; run(service: AppService, args: Args, propose: (plan: Proposal) => void): unknown }
 
 export class ToolError extends Error {
@@ -46,7 +51,7 @@ const PLANNING = {
   costs: { type: 'array' as const, description: 'Kostenpositionen, nur mit vom Benutzer genannten oder bestätigten Beträgen', items: COST, free: true as const },
 };
 const FIELD = object({ name: { type: 'string' }, role: { type: 'string', enum: ['data', 'step'] } }, ['name', 'role']);
-const GATE = object({ field: { type: 'string' }, op: { type: 'string', enum: ['filled', 'equals', 'done', 'positive'] }, expected: { type: 'string' } }, ['field', 'op']);
+const GATE = object({ field: { type: 'string' }, op: { type: 'string', enum: OPS }, expected: { type: 'string' }, compare: { type: 'string', description: 'zweites Datumsfeld bei dateOrder' }, whenDate: { type: 'string', description: 'Datumsfeld; die Regel gilt erst ab days Tagen davor' }, days: { type: 'integer' } }, ['field', 'op']);
 const RULE = object({ step: { type: 'string' }, required: { type: 'boolean' }, after: strings, gates: { type: 'array', items: GATE } }, ['step']);
 const DEFINITION = object({ field: { type: 'string' }, type: { type: 'string' }, mandatory: { type: 'boolean' }, values: strings, regex: object({ pattern: { type: 'string' }, error: { type: 'string' } }, ['pattern', 'error']), formula: { type: 'string', description: 'Feldnamen in eckigen Klammern' }, numbering: object({ schema: { type: 'string', description: 'z. B. AB-{SEQ:4}' }, start: { type: 'integer' } }, ['schema']) }, ['field', 'type']);
 const SETUP = {
@@ -205,10 +210,10 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'file_offer', description: 'Bietet dem Benutzer eine Datei zum Speichern an: master (Master-Excel), package (ZIP mit Master-Excel und Projektdatei), excel (Datentabelle), report (Bericht eines vorhandenen Profils), portfolio, pdf (Auswertung als PDF, optional mit Berichtsprofil) oder delegation (Erfassungsdatei für Dritte: objects und editable angeben; beim Speichern wird die Delegation im Projekt vermerkt). Der Benutzer wählt selbst den Speicherort.',
-    inputSchema: schema({ kind: { type: 'string', description: 'master, package, excel, report, portfolio, pdf oder delegation' }, objects: { type: 'array', description: 'Objekt-IDs, nur bei delegation', items: { type: 'string' }, free: true }, editable: { type: 'array', description: 'Namen der Felder, die der Empfänger ausfüllt, nur bei delegation', items: { type: 'string' }, free: true }, recipient: { type: 'string', description: 'Empfänger, nur bei delegation' }, project: { type: 'string', description: 'UUID; nicht bei portfolio' }, profile: { type: 'string', description: 'Name des Berichtsprofils, nur bei report' } }, ['kind']),
+    inputSchema: schema({ kind: { type: 'string', description: 'master, package, excel, report, portfolio, pdf, documentation (Prozessbeschreibung, Datenwörterbuch, Abhängigkeiten) oder delegation' }, objects: { type: 'array', description: 'Objekt-IDs, nur bei delegation', items: { type: 'string' }, free: true }, editable: { type: 'array', description: 'Namen der Felder, die der Empfänger ausfüllt, nur bei delegation', items: { type: 'string' }, free: true }, recipient: { type: 'string', description: 'Empfänger, nur bei delegation' }, project: { type: 'string', description: 'UUID; nicht bei portfolio' }, profile: { type: 'string', description: 'Name des Berichtsprofils, nur bei report' } }, ['kind']),
     run: (s, a, propose) => {
       const kind = String(a['kind']) as FileOffer['kind'];
-      const labels = { master: 'Master-Excel', package: 'Projektpaket (ZIP)', excel: 'Excel-Datentabelle', report: 'Bericht', portfolio: 'Portfolio', delegation: 'Erfassungsdatei', pdf: 'Auswertung (PDF)' };
+      const labels = { master: 'Master-Excel', package: 'Projektpaket (ZIP)', excel: 'Excel-Datentabelle', report: 'Bericht', portfolio: 'Portfolio', delegation: 'Erfassungsdatei', pdf: 'Auswertung (PDF)', documentation: 'Prozessdokumentation (PDF)' };
       if (!Object.hasOwn(labels, kind)) throw new ToolError('INVALID_ARGUMENT', 'Unbekannte Dateiart.');
       let id = '', name = 'Portfolio', profile = '';
       let delegation: FileOffer['delegation'];
@@ -258,6 +263,65 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'capabilities_get', description: 'Tatsächliche Fähigkeiten dieser Version: Projektarten, Feldtypen, Regeloperatoren, Grenzen, Werkzeuge, Einschränkungen.', inputSchema: schema(),
+    run: () => capabilities(TOOLS.map((t) => t.name)),
+  },
+  {
+    name: 'requirements_ask', description: 'Stellt dem Benutzer strukturierte Rückfragen und speichert sie. Ohne dialog beginnt ein neuer Dialog. Je Frage: id, question, category, background, type (' + ANSWER_TYPES.join(', ') + '), options, default, priority (' + PRIORITIES.join(', ') + '), showIf {question, equals}, notBefore, min, max, answer (falls der Benutzer es schon gesagt hat). Bekannte Fragen werden nicht erneut gestellt.',
+    inputSchema: schema({ dialog: { type: 'string', description: 'Kennung des Dialogs' }, mode: { type: 'string', description: WORK_MODES.join(', ') }, title: { type: 'string', description: 'kurzer Titel' }, questions: { type: 'array', description: 'Fragen', items: { type: 'object' }, free: true } }, ['questions']),
+    run: (s, a, propose) => {
+      const mode = (WORK_MODES as readonly string[]).includes(String(a['mode'])) ? a['mode'] as Dialog['mode'] : 'PROJECT_CREATE';
+      const found = s.dialog(a['dialog']) ?? newDialog(randomUUID(), String(a['title'] ?? ''), mode, new Date().toISOString());
+      const { dialog, added, known } = addQuestions(found, a['questions']);
+      s.saveDialog(dialog);
+      propose({ kind: 'dialog', dialog: dialog.id });
+      return { dialog: dialog.id, state: dialog.state, added, alreadyKnown: known, open: openQuestions(dialog).map((q) => q.id), note: 'Der Benutzer sieht die Fragen als Formular.' };
+    },
+  },
+  {
+    name: 'requirements_get', description: 'Stand eines Anforderungsdialogs: Antworten, Herkunft, Status, zugeordnete Elemente und Unterschiede der letzten Entwurfsrevisionen.',
+    inputSchema: schema({ dialog: { type: 'string', description: 'Kennung des Dialogs' } }, ['dialog']),
+    run: (s, a) => {
+      const d = s.dialog(a['dialog']);
+      if (!d) throw new ToolError('NOT_FOUND', 'Dialog nicht gefunden.');
+      const [before, after] = d.drafts.slice(-2);
+      return { id: d.id, mode: d.mode, state: d.state, revision: d.revision, requirements: d.requirements, draftRevision: d.drafts.at(-1)?.revision ?? 0, draft: d.drafts.at(-1)?.input, changes: before && after ? compare(before.summary, after.summary) : [] };
+    },
+  },
+  {
+    name: 'requirements_answer', description: 'Speichert Antworten, die der Benutzer im Gespräch gegeben hat. how: answer (Standard), default, skip oder assume. Nennt die betroffenen Elemente.',
+    inputSchema: schema({ dialog: { type: 'string', description: 'Kennung des Dialogs' }, answers: { type: 'array', description: '[{id, value, how}]', items: { type: 'object' }, free: true } }, ['dialog', 'answers']),
+    run: (s, a, propose) => {
+      let d = s.dialog(a['dialog']);
+      if (!d) throw new ToolError('NOT_FOUND', 'Dialog nicht gefunden.');
+      const affected: string[] = [];
+      for (const x of (a['answers'] as any[]).slice(0, 40)) { const next = answer(d, String(x?.id), x?.value, ['default', 'skip', 'assume'].includes(x?.how) ? x.how : 'answer'); d = next.dialog; affected.push(...next.affected); }
+      s.saveDialog(d);
+      propose({ kind: 'dialog', dialog: d.id });
+      return { state: d.state, open: openQuestions(d).map((q) => q.id), affected: [...new Set(affected)], conflicting: d.requirements.filter((q) => q.status === 'CONFLICTING').map((q) => q.id) };
+    },
+  },
+  {
+    name: 'project_design', description: 'Entwirft ein vollständiges Prozess-, Hybrid-, Agil- oder Vorlagenprojekt (nichts wird angelegt). fields: [{name, role id|label|data|step, group, help, allowed, type (Feldtyp), mandatory, values, regex {pattern,error}, formula, numbering {schema}, kind (status|date|yesno|approval|number|text, nur step), required, after [Schrittnamen], gates [{field, op, expected, compare, whenDate, days}]}]. Objekte: objects [{values {Feldname: Wert}, phase, resources}] oder generate {count, prefix, label, phases [{name, size}], values {Feld: {cycle [..]} oder {from, stepDays, every}}}.',
+    inputSchema: schema({
+      name: { type: 'string', description: 'Projektname' }, type: { type: 'string', description: PROJECT_TYPES.join(', ') }, goal: { type: 'string', description: 'Ziel und Umfang' },
+      fields: { type: 'array', description: 'Felder und Prozessschritte', items: { type: 'object' }, free: true }, objects: { type: 'array', description: 'einzelne Objekte', items: { type: 'object' }, free: true },
+      generate: { type: 'object', description: 'viele Objekte', free: true }, links: { type: 'array', description: '[{from, to}] Objekt-IDs', items: { type: 'object' }, free: true },
+      ...PLANNING, risks: { type: 'array', description: 'Risiken', items: RISK, free: true }, board: SETUP.board, sprints: SETUP.sprints,
+      workdays: { type: 'array', description: '1=Montag', items: { type: 'integer' }, free: true }, deadlineWorkdays: { type: 'string', description: '"ja": Fristen in Arbeitstagen' }, durationField: { type: 'string', description: 'Feld mit der Dauer' },
+      assumptions: { type: 'array', description: 'Annahmen', items: { type: 'string' }, free: true }, questions: { type: 'array', description: 'offene Fragen', items: { type: 'string' }, free: true }, unsupported: { type: 'array', description: 'nicht Umsetzbares', items: { type: 'string' }, free: true },
+      coverage: { type: 'array', description: '[{requirement, elements}]', items: { type: 'object' }, free: true }, demo: { type: 'string', description: '"ja": Demoversion mit erfundenen Daten' }, dialog: { type: 'string', description: 'Kennung des Anforderungsdialogs' },
+    }, ['name', 'type', 'goal', 'fields']),
+    run: (s, a, propose) => {
+      const { dialog, demo, deadlineWorkdays, ...rest } = a as Args;
+      const design = { ...rest, ...(demo === 'ja' || demo === true ? { demo: true } : {}), ...(deadlineWorkdays === 'ja' || deadlineWorkdays === true ? { deadlineWorkdays: true } : {}) };
+      const done = s.designRevision(dialog, design);
+      propose({ kind: 'design', draft: design, preview: done.preview, dialog: done.dialog, revision: done.revision });
+      const p = done.preview;
+      return { applied: false, status: 'zur Freigabe bereit', dialog: done.dialog, draftRevision: done.revision, objects: p.objects, fields: p.fields.length, steps: p.steps.length, gates: p.steps.reduce((n, x) => n + x.gates.length, 0), ruleViolations: p.violations, unsupported: p.unsupported, openRequired: done.openRequired, changes: done.changes, note: 'Der Benutzer sieht die vollständige Vorschau und legt das Projekt selbst an.' };
+    },
+  },
+  {
     name: 'help_search', description: 'Sucht im Handbuch der Anwendung. Für Fragen zur Bedienung nutzen, statt zu raten.', inputSchema: schema({ query: { type: 'string', description: 'Suchwörter' } }, ['query']),
     run: (_s, a) => {
       const words = String(a['query']).toLocaleLowerCase('de-DE').split(/\s+/).filter((w) => w.length > 2);
@@ -301,8 +365,10 @@ export function createMcpServer(service: AppService, version: string, propose: (
       return reply({ content: [{ type: 'text', text: JSON.stringify(tool.run(service, args, propose)) }], isError: false });
     } catch (e) {
       // no stack and no path reaches a model
-      const code = e instanceof ToolError ? e.code : 'FAILED';
-      return reply({ content: [{ type: 'text', text: JSON.stringify({ code, message: e instanceof ToolError ? e.message : 'Die Abfrage ist fehlgeschlagen.' }) }], isError: true });
+      // messages of the domain checks are written for the user and let the model correct its input
+      const checked = e instanceof Error && /^(Entwurf|Erweiterung|Anforderungen|Wertregel|Definitionen):/.test(e.message);
+      const code = e instanceof ToolError ? e.code : checked ? 'INVALID' : 'FAILED';
+      return reply({ content: [{ type: 'text', text: JSON.stringify({ code, message: e instanceof ToolError || checked ? (e as Error).message : 'Die Abfrage ist fehlgeschlagen.' }) }], isError: true });
     }
   };
 }

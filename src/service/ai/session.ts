@@ -1,6 +1,8 @@
 // Calls of the assistant inside the data service. Nothing here runs unless the user has set up a provider and asks.
 import type { AppService } from '../app-service.js';
-import { ask, LIMITS, SYSTEM, type Attachment, type Turn } from './assistant.js';
+import { answer, summary } from '../../domain/v2/requirements.js';
+import { systemPrompt } from './prompt.js';
+import { ask, LIMITS, type Attachment, type Turn } from './assistant.js';
 import { randomUUID } from 'node:crypto';
 import { createMcpServer, type FileOffer, type Proposal } from './mcp.js';
 import { connect, gateway, type ExternalCall, type RemoteServer } from './remote-mcp.js';
@@ -31,7 +33,12 @@ const fake: Fetch = async (url, init) => {
   // "paket" offers the project package of the project in focus
   const external = body.tools?.some((t: any) => t.name === 's1_get_schema');
   const final = body.input.at(-1);
-  const output = external ? (final?.type === 'function_call_output' ? say(String(final.output).includes('Schema: front, back') ? 'Mit dem Schema weitergemacht.' : 'Ergebnis fehlt.') : call('s1_get_schema', {}))
+  // "dialog" asks questions; the stored answers lead to a design
+  const design = { name: 'Hausanschlüsse', type: 'process', goal: 'Testziel', fields: [{ name: 'Termin', type: 'Datum' }, { name: 'Team', type: 'Text' }, { name: 'Bau', role: 'step', gates: [{ field: 'Team', op: 'filled', whenDate: 'Termin', days: 5 }] }], generate: { count: 3, prefix: 'HA-', label: 'Hausanschluss' } };
+  const questions = [{ id: 'q1', question: 'Wie viele Tage vor dem Termin muss das Team feststehen?', type: 'integer', default: '5', priority: 'REQUIRED' }];
+  const output = asked === 'dialog' ? (final?.type === 'function_call_output' ? say('Bitte die Fragen beantworten.') : call('requirements_ask', { mode: 'PROCESS_CREATE', questions }))
+    : asked.startsWith('Meine Antworten') ? (final?.type === 'function_call_output' ? say('Der Entwurf liegt vor.') : call('project_design', { ...design, dialog: /Anforderungsdialog ([0-9a-f-]{36})/.exec(String(init.body))?.[1] }))
+    : external ? (final?.type === 'function_call_output' ? say(String(final.output).includes('Schema: front, back') ? 'Mit dem Schema weitergemacht.' : 'Ergebnis fehlt.') : call('s1_get_schema', {}))
     : asked.startsWith('paket') ? (results.some((r: string) => r.includes('"saved":false')) ? say('Das Paket liegt bereit.') : call('file_offer', { kind: 'package', project: focus }))
     : more ? (results.some((r: string) => r.includes('"applied":false')) ? say('Die Ergänzung liegt vor.') : call('project_extend', { project: focus, assignments: [{ object: 'AP-001', resources: [more[1]] }] }))
     : wanted ? (results.length ? say('Der Entwurf liegt vor.') : call('project_draft', draft))
@@ -56,10 +63,13 @@ const EXTERNAL = 'Beantworte die Frage mit den Werkzeugen der externen Dienste u
 
 export function createAssistant(service: AppService, version: string, simulated: boolean, onText: (text: string) => void = () => {}) {
   const fetcher: Fetch = simulated ? fake : (url, init) => fetch(url, init);
-  type Change = Exclude<Proposal, { kind: 'file' }>;
+  type Change = Exclude<Proposal, { kind: 'file' } | { kind: 'dialog' }>;
   let plan: (Change & { id: string }) | null = null;
   let offer: (FileOffer & { id: string }) | null = null;
+  let dialogId = '';
   const mcp = createMcpServer(service, version, (p) => {
+    if (p.kind === 'dialog') { dialogId = p.dialog; return; }
+    if (p.kind === 'design') dialogId = p.dialog;
     if (p.kind === 'file') offer = { ...p.file, id: randomUUID() };
     else plan = { ...p, id: randomUUID() };
   });
@@ -76,6 +86,7 @@ export function createAssistant(service: AppService, version: string, simulated:
   const restore = (stored: unknown) => {
     const p = stored as (Change & { id: string }) | undefined;
     try {
+      if (p?.kind === 'design') return { ...p, preview: service.planDesign(p.draft).preview };
       if (p?.kind === 'draft') { const { data: _, ...preview } = service.planDraft(p.draft); return { ...p, preview }; }
       if (p?.kind === 'extend') return { ...p, lines: service.planExtension(p.project, p.input).lines };
     } catch { /* no longer possible: dropped */ }
@@ -90,12 +101,12 @@ export function createAssistant(service: AppService, version: string, simulated:
     // long results of external tools are kept short in the stored conversation
     const messages = turn.stopped === 'approval' ? turn.messages : turn.messages.map((m) => (m.role === 'tool' && m.content.length > 20_000 ? { ...m, content: m.content.slice(0, 20_000) + ' [gekürzt]' } : m));
     service.saveChat({
-      id, title: former?.title ?? title.slice(0, 80), updatedAt: new Date().toISOString(), about, messages, ...(open?.kind === 'draft' || open?.kind === 'extend' ? { pending: open } : {}),
+      id, title: former?.title ?? title.slice(0, 80), updatedAt: new Date().toISOString(), about, messages, ...(open?.kind === 'draft' || open?.kind === 'extend' || open?.kind === 'design' ? { pending: open } : {}), ...(dialogId ? { dialog: dialogId } : {}),
       usage: { input: (former?.usage.input ?? 0) + turn.usage.input, output: (former?.usage.output ?? 0) + turn.usage.output, requests: (former?.usage.requests ?? 0) + turn.usage.requests, cached: ((former?.usage as Turn['usage'] | undefined)?.cached ?? 0) + (turn.usage.cached ?? 0) },
     });
     current = id;
     if (external) outsideChat = id;
-    return { ...turn, messages, pending: undefined, chat: id, plan: open, file: offer as (FileOffer & { id: string }) | null, external: describe() };
+    return { ...turn, messages, pending: undefined, chat: id, plan: open, file: offer as (FileOffer & { id: string }) | null, external: describe(), dialog: dialogId ? service.dialog(dialogId) : null };
   }
 
   /**
@@ -118,7 +129,7 @@ export function createAssistant(service: AppService, version: string, simulated:
       const answer = await remote.rpc(message);
       return last ? { ...answer, pending: last } : answer;
     };
-    const system = [joined ? SYSTEM + ' ' + JOINED : EXTERNAL, joined && focus ? `Das Gespräch bezieht sich auf das Projekt ${JSON.stringify(focus.name)} (UUID ${focus.uuid}).` : '', ...remote.instructions].filter(Boolean).join('\n');
+    const system = [joined ? systemPrompt(['create', 'change', 'analysis']) + ' ' + JOINED : EXTERNAL, joined && focus ? `Das Gespräch bezieht sich auf das Projekt ${JSON.stringify(focus.name)} (UUID ${focus.uuid}).` : '', ...remote.instructions].filter(Boolean).join('\n');
     if (!joined && (outsideChat !== String(chat ?? '') || JSON.stringify(outside).length > 400_000)) outside = [];
     let shown = history;
     const step = async (work: Message[], next: string | null, abort: AbortSignal): Promise<Turn> => {
@@ -165,6 +176,8 @@ export function createAssistant(service: AppService, version: string, simulated:
       const attachment = checked(attached);
       const focus = service.overview().projects.find((p) => p.uuid === about);
       running = new AbortController();
+      // the requirements dialog belongs to its conversation
+      dialogId = service.chat(chat)?.dialog ?? '';
       // a draft stays until it is replaced, confirmed or discarded; a value preview belongs to its question
       if (plan?.kind === 'change') plan = null;
       offer = null;
@@ -183,7 +196,7 @@ export function createAssistant(service: AppService, version: string, simulated:
         } else if (mode === 'mcp') {
           if (attachment) throw Error('Externe MCP-Server nehmen keine Anhänge mit.');
           turn = await outwards(c, model, history, question.trim(), chat, focus, running.signal);
-        } else turn = await ask({ fetcher, profile: c.profile, secret: c.secret, model, mcp, signal: running.signal, onText, ...(attachment ? { attachment } : {}), ...(focus ? { focus: { uuid: focus.uuid, name: focus.name } } : {}) }, history, question.trim());
+        } else turn = await ask({ fetcher, profile: c.profile, secret: c.secret, model, mcp, signal: running.signal, onText, ...(attachment ? { attachment } : {}), ...(focus ? { focus: { uuid: focus.uuid, name: focus.name } } : {}), ...(dialogId && service.dialog(dialogId) ? { context: summary(service.dialog(dialogId)!) } : {}) }, history, question.trim());
         return finish(turn, question.trim(), chat, focus?.uuid ?? '', mode === 'mcp' && c.explicit !== true);
       } finally {
         clearTimeout(timer);
@@ -198,9 +211,10 @@ export function createAssistant(service: AppService, version: string, simulated:
       const found = service.chat(id);
       if (!found) throw Error('Dieses Gespräch gibt es nicht mehr.');
       current = found.id;
+      dialogId = found.dialog ?? '';
       plan = restore(found.pending);
       const project = service.overview().projects.find((p) => p.uuid === found.about);
-      return { ...found, plan, about: project ? { uuid: project.uuid, name: project.name } : null };
+      return { ...found, plan, dialog: dialogId ? service.dialog(dialogId) : null, about: project ? { uuid: project.uuid, name: project.name } : null };
     },
     chatDelete(id: unknown) { service.deleteChat(id); },
     cancel() { running?.abort(); },
@@ -227,6 +241,7 @@ export function createAssistant(service: AppService, version: string, simulated:
         else service.archive(project, action === 'archive');
         return { project: { uuid: project, name } };
       }
+      if (confirmed.kind === 'design') return { project: { uuid: service.createDesign(confirmed.draft, confirmed.dialog, confirmed.revision), name: confirmed.preview.name } };
       if (confirmed.kind === 'draft') return { project: { uuid: service.createDraft(confirmed.draft), name: confirmed.preview.name } };
       if (confirmed.kind === 'extend') await service.applyExtension(confirmed.project, confirmed.revision, confirmed.input);
       else await service.applyChanges(confirmed.project, confirmed.revision, confirmed.changes);
@@ -234,6 +249,14 @@ export function createAssistant(service: AppService, version: string, simulated:
     },
     /** `forget`: the user rejected the proposal; otherwise it stays with its conversation. */
     discard(forget?: unknown) { if (forget === true) settle(); else forgetOutside(); plan = null; },
+    /** Answers from the form: checked and stored without asking the model. */
+    answer(dialog: unknown, id: unknown, value: unknown, how: unknown) {
+      const found = service.dialog(dialog);
+      if (!found) throw Error('Diesen Dialog gibt es nicht mehr.');
+      const next = answer(found, String(id), value, ['default', 'skip', 'assume'].includes(String(how)) ? how as 'skip' : 'answer');
+      service.saveDialog(next.dialog);
+      return { dialog: next.dialog, affected: next.affected };
+    },
     externalDiscard() { calls = null; },
     /** The user confirms the calls that were shown. Sent once, in order; after a failure nothing further is sent. */
     async externalApply(id: unknown, destructive?: unknown) {
@@ -258,13 +281,13 @@ export function createAssistant(service: AppService, version: string, simulated:
     /** Suggested file name of the offered file. */
     file(id: unknown) {
       if (!offer || offer.id !== id) throw Error('Dieses Dateiangebot ist nicht mehr gültig.');
-      const ext = offer.kind === 'package' ? 'zip' : offer.kind === 'pdf' ? 'pdf' : 'xlsx';
+      const ext = offer.kind === 'package' ? 'zip' : offer.kind === 'pdf' || offer.kind === 'documentation' ? 'pdf' : 'xlsx';
       return { name: `ProzessTracking-${offer.label.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/-+$/, '')}.${ext}`, kind: offer.kind };
     },
     /** The page that the main process prints, for an offered PDF. */
     html(id: unknown) {
-      if (!offer || offer.id !== id || (offer.kind !== 'pdf' && offer.kind !== 'package')) throw Error('Dieses Dateiangebot ist nicht mehr gültig.');
-      return service.reportHtml(offer.project, offer.profile);
+      if (!offer || offer.id !== id || (offer.kind !== 'pdf' && offer.kind !== 'package' && offer.kind !== 'documentation')) throw Error('Dieses Dateiangebot ist nicht mehr gültig.');
+      return offer.kind === 'documentation' ? service.documentationHtml(offer.project) : service.reportHtml(offer.project, offer.profile);
     },
     /** Writes the offered file to the path the user chose in the save dialog. */
     write(id: unknown, path: string, pdf?: Uint8Array) {
