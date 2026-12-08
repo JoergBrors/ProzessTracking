@@ -17,7 +17,7 @@
 - Kein Werkzeug schreibt Projekte. Geschrieben wird nur in `session.apply` nach Bestätigung.
 - Jede öffentliche Methode von `AppService` steht in `inventory.ts`; ein Test prüft das.
 - Neue Werkzeuge: Liste `DEFERRED` und Auslöser in `assistant.ts`, bei Schreibwirkung die Ausnahmeliste in `ai-mcp.test.mjs`.
-- Bei geändertem Prompt `PROMPT_VERSION` erhöhen und die Modellprüfung (`eval.ts`, in der App oder `scripts/ai-eval.mjs`) mit echtem Modell ausführen.
+- Bei geändertem Prompt `PROMPT_VERSION` erhöhen und die Modellprüfung (`eval.ts`; in der App oder mit `node scripts/ai-eval.mjs`, das ohne Umgebungsvariablen eine lokale Seite öffnet) mit echtem Modell ausführen.
 
 ## Neue Angabe im Entwurf
 1. In `design.ts` prüfen und in das vorhandene Datenmodell übersetzen.
