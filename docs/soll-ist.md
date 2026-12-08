@@ -166,3 +166,15 @@ Weiterhin offen: Anforderungs- und Annahmenmodell mit versionierten Entwürfen; 
 
 ### V3-Nachtrag 3
 Generischer Entwurf (Prozess, hybrid, agil, Vorlage), Fristregeln, Anforderungsdialog, modularer Prompt, Prozessdokumentation. Stand je Anforderung und offene Teile: `docs/v3/nachweis.md`.
+
+### V3-Nachtrag 4: Chat, offene Punkte, CI und Übernahme (08.12.2026)
+Gebaut: runder Chat-Knopf; Seitenfeld ohne Einstellungen, in der Breite verstellbar, ab- und andockbar; Projekt als wählbarer Kontext; aufklappbare Statuszeile; Auswertung der Blockaden; Delegationsstatus; Exportnachweis mit Prüfsumme; Quellen im Projekt; Anforderungsdialog in der `.ptdb`; neue Felder und Bedingungen im Entwurf. Damit sind ältere Angaben oben überholt, die ein andockbares Seitenfeld, dynamische Werkzeugauswahl, Rechercheergebnisse als Quellen oder Prüfsummen je Export als fehlend nennen. Die Tabelle selbst wurde nicht neu bewertet.
+
+CI-Prüfung: Workflow „Test packages“, [Lauf 48069613335](https://github.com/JoergBrors/ProzessTracking/actions/runs/48069613335), Commit `c84461e`, ohne Veröffentlichung.
+
+| Runner | Unit-Tests | Oberflächentests | Paket |
+|---|---|---|---|
+| Windows x64 und arm64 (EXE, MSI, MSIX) | 342 bestanden, 1 übersprungen | 82 bestanden, 1 übersprungen | gebaut |
+| macOS x64 und arm64 (DMG) | 336 bestanden, 7 übersprungen | 81 bestanden, 2 übersprungen | gebaut |
+
+Nicht geprüft: Developer-ID-Signatur und Notarisierung, Upload in den Microsoft Store, visuelle Referenzvergleiche und der Test mit vollem Datenträger (beides nur im Tag-Workflow), Installation auf einem Anwendergerät. Version bleibt 2.0.0; es gibt weder Tag noch Release. Epic #19 bleibt offen.
