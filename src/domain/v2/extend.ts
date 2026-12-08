@@ -1,7 +1,7 @@
 // Project Builder (epic #19): adds work packages, dependencies and resources to an existing project. Only adds, never removes or
 // overwrites values. Pure domain code.
 import type { ProjectData } from '../model.js';
-import { addColumn, addObject, applyRules, hasConditionalCycle } from '../schema-ops.js';
+import { addColumn, addObject, applyRules, hasConditionalCycle, layoutFields } from '../schema-ops.js';
 import { validate } from '../validate.js';
 import { recomputeRow, withDefaults } from './definitions.js';
 import { addAgile, addDefinitions, addLayout, changeDefinitions } from './extend-setup.js';
@@ -91,6 +91,23 @@ function numbering(used: Set<string>): () => string {
   return () => { let id: string; do id = prefix + String(++n).padStart(width, '0'); while (used.has(id)); used.add(id); return id; };
 }
 
+/** A field that a new rule reads is shown before its step. Only the input layout changes; columns and values stay. */
+function inputFirst(data: ProjectData, added: { step: number; source: number }[], lines: ExtensionLine[]): ProjectData {
+  const items = layoutFields(data);
+  let moved = false;
+  for (const { step, source } of added) {
+    if (data.steps.some((s) => s.col === source) || source === data.id || source === data.label) continue;
+    const from = items.findIndex((x) => x.col === source), at = items.findIndex((x) => x.col === step);
+    if (from < at && items[from]!.group === items[at]!.group) continue;
+    const [item] = items.splice(from, 1);
+    const target = items.findIndex((x) => x.col === step);
+    items.splice(target, 0, { ...item!, group: items[target]!.group });
+    lines.push({ kind: 'Layout', object: '', text: `${data.headers[source]} steht vor ${data.headers[step]}` });
+    moved = true;
+  }
+  return moved ? { ...data, layout: items } : data;
+}
+
 export function extendProject(source: ProjectData, input: unknown, today: string): { data: ProjectData; lines: ExtensionLine[] } {
   only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs', 'fields', 'rules', 'workdays', 'definitions', 'layout', 'board', 'sprints', 'definitionChanges', 'removeRules'], 'Angaben');
   const x = input as { definitionChanges?: unknown; removeRules?: unknown; tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown; fields?: unknown; rules?: unknown; workdays?: unknown; definitions?: unknown; layout?: unknown; board?: unknown; sprints?: unknown };
@@ -99,6 +116,7 @@ export function extendProject(source: ProjectData, input: unknown, today: string
   let data = source;
   const rel: Relations = structuredClone(source.rel ?? emptyRelations());
   const lines: ExtensionLine[] = [];
+  const read: { step: number; source: number }[] = [];
   for (const f of array(x.fields, 'Felder', 20)) {
     only(f, ['name', 'role'], 'Feld');
     const name = text(f.name, 'Feldname', 120);
@@ -135,6 +153,7 @@ export function extendProject(source: ProjectData, input: unknown, today: string
       }
       for (const g of array(r.gates, 'Wertregeln', 20)) {
         const gate = gateFrom(data.headers, g, fail);
+        for (const source of [gate.source, gate.compare, gate.whenDate]) if (source !== undefined && source !== null) read.push({ step: step.col, source });
         // the same condition on the same source with a deadline replaces the former deadline instead of adding a second one
         const former = (step.gates ??= []).findIndex((k) => k.source === gate.source && k.op === gate.op && k.whenDate === gate.whenDate && k.compare === gate.compare && k.expected === gate.expected);
         if (former >= 0) step.gates[former] = gate;
@@ -210,5 +229,6 @@ export function extendProject(source: ProjectData, input: unknown, today: string
   if (linked && hasCycle(rel.links)) fail('Die Vorgänger bilden einen Kreis');
   if (!lines.some((l) => l.kind !== 'Hinweis')) fail('Nichts Neues: Es gäbe keine Änderung.');
   const used = rel.blocks.length || rel.links.length || rel.mgmt || rel.tracking || source.rel;
+  data = inputFirst(data, read, lines);
   return { data: validate({ ...data, ...(used ? { rel } : {}) }), lines };
 }

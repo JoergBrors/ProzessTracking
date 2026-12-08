@@ -99,7 +99,8 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
     const gates = array(f.gates, 'Wertregeln', 30).map((g) => gateFrom(headers, g, fail));
     return [{ col: i, required: f.required !== false, deps, ...(f.kind ? { kind: f.kind } : {}), ...(gates.length ? { gates } : {}) }];
   });
-  const layout = fields.flatMap((f, i) => (f.group || f.width ? [{ col: i, group: f.group ? text(f.group, 'Gruppe', 80) : 'Angaben', width: f.width ?? 'half' as const }] : []));
+  // once there is a layout it lists every field, so that the shown order is the order of the draft
+  const layout = fields.some((f) => f.group || f.width) ? fields.map((f, i) => ({ col: i, group: f.group ? text(f.group, 'Gruppe', 80) : 'Angaben', width: f.width ?? 'half' as const })) : [];
   const helpFields = fields.flatMap((f, i) => (f.help || f.allowed ? [{ col: i, text: String(f.help ?? '').slice(0, 4000), values: String(f.allowed ?? '').slice(0, 4000) }] : []));
   const risks = array(d.risks, 'Risiken', DESIGN_LIMITS.risks).map((r) => {
     only(r, ['risk', 'probability', 'impact', 'measure'], 'Risiko');

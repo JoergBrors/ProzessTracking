@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ne4 } from '../fixtures/ne4-design.mjs';
 import { violations } from '../../dist/domain/rules.js';
+import { layoutFields } from '../../dist/domain/schema-ops.js';
 import { buildDesign, patchDesign } from '../../dist/domain/v2/design.js';
 import { buildDraft } from '../../dist/domain/v2/draft.js';
 import { addQuestions, answer, impact, newDialog } from '../../dist/domain/v2/requirements.js';
@@ -71,7 +72,7 @@ test('E2E-006 rollout to 80 sites in waves with resource master data', () => {
   const { data } = buildDesign(process_('Rollout', [{ name: 'Installiert', role: 'step', width: 'wide' }], 80, { resources: [{ name: 'Team Nord', capacity: 400, rate: 60 }], objects: [{ values: { 'Objekt-ID': 'Pilot' }, resources: ['Team Nord'] }] }), TODAY);
   assert.equal(data.rows.length, 81);
   assert.deepEqual(data.rel.mgmt.resources, [{ id: 'RS1', name: 'Team Nord', capacity: 400, rate: 60 }]);
-  assert.equal(data.layout[0].width, 'wide');
+  assert.equal(data.layout.find((x) => x.col === col(data, 'Installiert')).width, 'wide');
 });
 
 test('E2E-012 contradictions are refused or marked', () => {
@@ -258,4 +259,18 @@ test('fields that a rule reads stand before the step that needs them', () => {
   const step = col(data, 'Abnahme');
   for (const name of ['Ergebnis', 'Team', 'Termin']) assert.ok(col(data, name) < step, name);
   assert.ok(col(data, 'Notiz') > step);
+});
+
+test('a rule added later moves its input field before the step, in the layout only', (t) => {
+  const { service, call, proposals } = temp(t);
+  call('project_design', process_('Spaeter', [{ name: 'Abnahme', role: 'step', group: 'Ende' }, { name: 'Notiz', type: 'Text' }], 2));
+  const p = proposals.at(-1);
+  service.createDesign(p.draft, p.dialog, p.revision);
+  const uuid = service.dialog(p.dialog).project;
+  const plan = service.planExtension(uuid, { fields: [{ name: 'Ergebnis', role: 'data' }], rules: [{ step: 'Abnahme', gates: [{ field: 'Ergebnis', op: 'filled' }] }] });
+  const order = layoutFields(plan.data), at = (name) => order.findIndex((x) => x.col === plan.data.headers.indexOf(name));
+  assert.ok(at('Ergebnis') === at('Abnahme') - 1);
+  assert.equal(order[at('Ergebnis')].group, 'Ende');
+  assert.equal(plan.data.headers.at(-1), 'Ergebnis');
+  assert.ok(plan.lines.some((l) => /steht vor Abnahme/.test(l.text)));
 });
