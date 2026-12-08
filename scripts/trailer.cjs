@@ -4,7 +4,7 @@
 //   trailer-de-audiodescription.mp3     audio description track (what is shown), same length as the video
 //   trailer-de-thumbnail.png            thumbnail 1920x1080
 //   trailer-de-audiodescription.vtt     text of the audio description
-// Needs Windows (offline voice "Microsoft Hedda") and an ffmpeg: set FFMPEG=<path to ffmpeg.exe>.
+// Needs an ffmpeg (FFMPEG=<path>) and a voice: PIPER_MODEL (+ PIPER_PYTHON) or the Windows voice "Microsoft Hedda".
 // Run: FFMPEG=... npm run trailer   (output: build.noindex/trailer)
 const fs = require('node:fs');
 const os = require('node:os');
@@ -13,62 +13,64 @@ const { execFileSync } = require('node:child_process');
 const { _electron } = require('@playwright/test');
 
 const root = path.resolve(__dirname, '..');
-const out = path.join(root, 'build.noindex', 'trailer');
+const out = process.env.TRAILER_OUT || path.join(root, 'build.noindex', 'trailer');
 const ffmpeg = process.env.FFMPEG || 'ffmpeg';
-const W = 1920, H = 1080, PAD = 0.15;
+const W = 1920, H = 1080, PAD = 0.15, TARGET = 57; // seconds; the Store allows 60
 
 /** Story of the trailer. `say` is spoken and captioned; `describe` is the audio description for people who cannot see the picture. */
+const card = (c, small) => c.page.evaluate((text) => {
+  document.getElementById('brand-card')?.remove();
+  const d = document.createElement('div');
+  d.id = 'brand-card';
+  d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#132842;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 96px system-ui';
+  d.textContent = 'ProzessTracking';
+  const s = document.createElement('div');
+  s.style.cssText = 'font:400 40px system-ui;color:#7bd0d8;margin-top:24px';
+  s.textContent = text;
+  d.append(s);
+  document.body.append(d);
+}, small);
 const SCENES = [
-  { id: 'intro', say: 'ProzessTracking verfolgt Arbeitsprozesse für viele Objekte. Alles bleibt auf Ihrem Computer.',
-    describe: 'Die Startseite mit leerer Projektliste.',
-    act: async (c) => { await c.page.waitForTimeout(500); } },
-  { id: 'demo', say: 'Ein Klick legt ein Beispielprojekt an.',
-    describe: 'Der Zeiger klickt auf Demo B anlegen.',
-    act: async (c) => { await c.click(c.page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Beispiele & Vorlagen' })); await c.click(c.page.getByRole('button', { name: 'Demo B anlegen', exact: true })); await c.page.locator('#title', { hasText: 'Objekte' }).waitFor(); } },
-  { id: 'list', say: 'Objekte lassen sich suchen, filtern und sortieren.',
-    describe: 'Eine Tabelle mit Fortschritt und Status.',
-    act: async (c) => { await c.page.getByLabel('Objekt suchen').fill('NE4'); await c.page.waitForTimeout(400); await c.page.getByLabel('Objekt suchen').fill(''); } },
-  { id: 'flow', say: 'Der Prozessverlauf zeigt, was erledigt ist und was fehlt.',
-    describe: 'Ein Diagramm: erledigte Schritte grün, gesperrte rot.',
-    act: async (c) => { await c.click(c.page.getByRole('region', { name: 'Objektliste' }).getByRole('button', { name: 'NE4-004', exact: true })); await c.page.waitForTimeout(800); } },
-  { id: 'blocked', say: 'Ein Klick auf einen gesperrten Schritt führt zur fehlenden Voraussetzung.',
-    describe: 'Die Teamzuordnung wird als fehlend angezeigt und das Feld geöffnet.',
+  { id: 'intro', say: 'ProzessTracking: Prozesse für viele Objekte verfolgen.', describe: 'Der Name auf dunklem Grund.',
+    act: async (c) => { await card(c, 'Prozesse für viele Objekte'); await c.page.waitForTimeout(1500); await c.page.evaluate(() => document.getElementById('brand-card').remove()); } },
+  { id: 'import', say: 'Übernehmen Sie vorhandene Excel-Listen.', describe: 'Eine Excel-Liste wird geöffnet.',
+    act: async (c) => { await c.nav('Beispiele & Vorlagen'); await c.click(c.page.getByRole('button', { name: 'Übungsimport (Demo C)', exact: true })); await c.page.getByLabel('Tabellenblatt').waitFor(); await c.page.getByLabel('Tabellenblatt').selectOption({ label: 'Ausbauliste' }); } },
+  { id: 'template', say: 'Legen Sie Ihre Prozessschritte selbst fest.', describe: 'Die Prozessvorlage eines Beispielprojekts.',
+    act: async (c) => { await c.click(c.page.getByRole('button', { name: 'Import abbrechen', exact: true })); await c.click(c.page.getByRole('button', { name: 'Demo B anlegen', exact: true })); await c.page.locator('#title', { hasText: 'Objekte' }).waitFor(); await c.nav('Prozessvorlage'); } },
+  { id: 'dependencies', say: 'Abhängigkeiten sehen Sie als Diagramm.', describe: 'Schritte, durch Pfeile verbunden.',
+    act: async (c) => { await c.page.evaluate(() => (document.getElementById('pt-pointer').hidden = true)); // the thumbnail is taken here
+      await c.page.locator('#dependencies').evaluate((e) => e.scrollIntoView({ block: 'start' })); } },
+  { id: 'entry', say: 'Ein gesperrter Schritt zeigt, was noch fehlt.', describe: 'Ein Objekt mit rot markiertem Schritt.',
     act: async (c) => {
+      await c.page.evaluate(() => (document.getElementById('pt-pointer').hidden = false));
+      await c.nav('Objekte');
+      await c.click(c.page.getByRole('region', { name: 'Objektliste' }).getByRole('button', { name: 'NE4-004', exact: true }));
       const flow = c.page.locator('details.group', { hasText: 'Prozessverlauf dieses Objekts' });
       await c.click(flow.getByRole('button', { name: /^Montage, gesperrt/ }));
-      await c.page.waitForTimeout(900);
-      await c.click(flow.getByRole('button', { name: 'Gehe zu Teamzuordnung' }));
     } },
-  { id: 'table', say: 'Eingabe wie in Excel, als Tabelle oder als Karten für kleine Bildschirme.',
-    describe: 'Die Ansicht wechselt von Tabelle zu Karten.',
-    act: async (c) => { await c.click(c.page.getByRole('group', { name: 'Ansicht der Objekte' }).getByRole('button', { name: 'Tabelle', exact: true })); await c.page.waitForTimeout(700);
-      await c.click(c.page.getByRole('group', { name: 'Ansicht der Objekte' }).getByRole('button', { name: 'Karten', exact: true })); await c.page.waitForTimeout(500); } },
-  { id: 'dashboard', say: 'Das Dashboard fasst Fortschritt und Fristen zusammen.',
-    describe: 'Kennzahlen und eine Tabelle je Prozessschritt.',
+  { id: 'dashboard', say: 'Das Dashboard zeigt Fortschritt und Fristen.', describe: 'Kennzahlen und eine Tabelle je Schritt.',
     act: async (c) => { await c.nav('Dashboard'); } },
-  { id: 'backup', say: 'Geprüfte Sicherungen schützen Ihre Daten, auch in einem zweiten Ordner.',
-    describe: 'Sicherungsordner und Wiederherstellung.',
-    act: async (c) => { await c.nav('Sicherungen'); } },
-  { id: 'end', say: 'ProzessTracking. Offline, sicher und übersichtlich.',
-    describe: 'Der Name ProzessTracking auf dunklem Grund.',
-    act: async (c) => {
-      await c.page.evaluate(() => {
-        document.documentElement.style.overflow = 'hidden';
-        const d = document.createElement('div');
-        d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#132842;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 96px system-ui';
-        d.innerHTML = 'ProzessTracking<small style="font:400 40px system-ui;color:#7bd0d8;margin-top:24px">Offline. Sicher. Übersichtlich.</small>';
-        document.body.append(d);
-      });
-    } },
+  { id: 'delegation', say: 'Geben Sie Objekte als Excel-Datei weiter und lesen Sie die Ergebnisse zurück.', describe: 'Zwei Objekte werden zum Delegieren ausgewählt.',
+    act: async (c) => { await c.nav('Objekte'); await c.click(c.page.getByLabel('NE4-002 zum Delegieren auswählen')); await c.click(c.page.getByLabel('NE4-004 zum Delegieren auswählen')); await c.click(c.page.getByRole('button', { name: /Ausgewählte delegieren/ })); } },
+  { id: 'report', say: 'Im Portfolio vergleichen Sie Projekte und speichern sie als Excel.', describe: 'Eine Übersicht der Projekte.',
+    act: async (c) => { await c.nav('Portfolio'); } },
+  { id: 'end', say: 'ProzessTracking. Ihre Daten, Ihre Prozesse, Ihr Überblick.', describe: 'Der Name auf dunklem Grund.',
+    act: async (c) => { await card(c, 'Ihre Daten. Ihre Prozesse. Ihr Überblick.'); } },
 ];
 
 const ps = (script) => execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' });
 
-/** Speaks the text with the offline German voice into a WAV file. */
-function speak(text, file) {
-  const t = text.replaceAll("'", "''");
-  ps(`Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SelectVoice('Microsoft Hedda Desktop'); $s.Rate = 3; $s.SetOutputToWaveFile('${file}'); $s.Speak('${t}'); $s.Dispose()`);
-}
+/** Exchangeable speech synthesis. "piper": offline neural voice (PIPER_PYTHON, PIPER_MODEL). "sapi": the Windows voice Hedda. No voice, no trailer. */
+const TTS = {
+  piper: (text, file) => execFileSync(process.env.PIPER_PYTHON || 'python', ['-m', 'piper', '-m', process.env.PIPER_MODEL, '--length-scale', '0.9', '-f', file], { input: text, encoding: 'utf8', stdio: ['pipe', 'ignore', 'pipe'], env: { ...process.env, PYTHONUTF8: '1' } }),
+  sapi: (text, file) => {
+    const t = text.replaceAll("'", "''");
+    ps(`Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SelectVoice('Microsoft Hedda Desktop'); $s.Rate = 3; $s.SetOutputToWaveFile('${file}'); $s.Speak('${t}'); $s.Dispose()`);
+  },
+};
+const voice = process.env.TTS || (process.env.PIPER_MODEL ? 'piper' : 'sapi');
+if (!TTS[voice]) throw Error('Unbekannte Sprachsynthese: ' + voice);
+const speak = TTS[voice];
 /** Length of a PCM WAV file in seconds. */
 function wavSeconds(file) {
   const b = fs.readFileSync(file);
@@ -142,6 +144,7 @@ async function main() {
     mask(document.body);
     // A visible mouse pointer for the picture.
     const dot = document.createElement('div');
+    dot.id = 'pt-pointer';
     dot.style.cssText = 'position:fixed;z-index:100000;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;border:4px solid #e11d48;background:rgba(225,29,72,.25);pointer-events:none;left:-50px;top:-50px';
     document.body.append(dot);
     addEventListener('mousemove', (e) => { dot.style.left = e.clientX + 'px'; dot.style.top = e.clientY + 'px'; }, true);
@@ -164,12 +167,13 @@ async function main() {
   };
   const t0 = Date.now();
   const clock = () => (Date.now() - t0) / 1000;
-  for (const s of SCENES) {
+  for (const [i, s] of SCENES.entries()) {
     s.start = clock();
     // The narration starts with the scene while the pointer acts; the description follows.
     s.sayAt = s.start;
     s.descAt = s.sayAt + s.sayLen + 0.2;
-    const end = s.descAt + s.descLen + PAD;
+    // a scene lasts at least until its share of the target time, so the total does not depend on the voice
+    const end = Math.max(s.descAt + s.descLen + PAD, (TARGET * (i + 1)) / SCENES.length);
     await s.act(ctx);
     await page.waitForTimeout(Math.max(0, (end - clock()) * 1000));
     s.end = clock();
@@ -204,12 +208,14 @@ async function main() {
   const loud = 'loudnorm=I=-16:TP=-1.5:LRA=11';
   execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', video, '-i', narration, '-map', '0:v', '-map', '1:a', '-vf', `scale=${W}:${H},fps=30,format=yuv420p`,
     '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'slow', '-bf', '2', '-g', '15', '-flags', '+cgop', '-sc_threshold', '0', '-coder', 'cabac',
-    '-b:v', '50M', '-maxrate', '50M', '-bufsize', '100M', '-c:a', 'aac', '-profile:a', 'aac_low', '-ac', '2', '-ar', '48000', '-b:a', '384k', '-af', loud,
+    '-b:v', '50M', '-minrate', '50M', '-maxrate', '50M', '-bufsize', '50M', '-x264-params', 'nal-hrd=cbr', '-c:a', 'aac', '-profile:a', 'aac_low', '-ac', '2', '-ar', '48000', '-b:a', '384k', '-af', loud,
     '-movflags', '+faststart', '-use_editlist', '0', '-shortest', path.join(out, 'trailer-de.mp4')]);
   execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', description, '-af', loud, '-ac', '2', '-ar', '48000', '-c:a', 'libmp3lame', '-b:a', '192k', path.join(out, 'trailer-de-audiodescription.mp3')]);
   // Thumbnail: a still image of the trailer, 1920x1080 PNG.
   execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-ss', String(SCENES[3].start + 1.5), '-i', video, '-frames:v', '1', '-vf', `scale=${W}:${H}`, path.join(out, 'trailer-de-thumbnail.png')]);
   fs.rmSync(narration); fs.rmSync(description);
+  fs.writeFileSync(path.join(out, 'trailer-de-transcript.txt'), ['Sprechertext', ...SCENES.map((s) => s.say), '', 'Audiodeskription', ...SCENES.map((s) => s.describe), ''].join('\n'));
+  fs.writeFileSync(path.join(out, 'scenes.json'), JSON.stringify({ voice, duration: total, scenes: SCENES.map((s) => ({ id: s.id, start: s.start, end: s.end, say: s.say, describe: s.describe })) }, null, 1));
   fs.writeFileSync(path.join(out, 'README.txt'), [
     'ProzessTracking – Trailer für den Microsoft Store (Deutsch, Beispieldaten)', '',
     'Upload im Partner Center (Store-Eintrag > Trailer):',
@@ -219,7 +225,7 @@ async function main() {
     'trailer-de-audiodescription.mp3    Audiodeskription (MP3)', '',
     'Titel (höchstens 255 Zeichen): ProzessTracking in 60 Sekunden', '',
     'Nur zur Information: trailer-de.srt (Untertitel als SRT), trailer-de-audiodescription.vtt (Text der Audiodeskription).',
-    'Erzeugt mit: npm run trailer. Stimme: Microsoft Hedda (offline). Alle Daten im Bild sind Beispieldaten. Keine Altersfreigabe im Bild.', ''].join('\n'));
+    `Erzeugt mit: npm run trailer. Stimme: ${voice} (offline).` + ' Alle Daten im Bild sind Beispieldaten. Keine Altersfreigabe im Bild.', ''].join('\n'));
   console.log('Trailer written to ' + out + ' (' + total.toFixed(1) + ' s)');
 }
 main().catch((e) => { console.error(e); process.exit(1); });

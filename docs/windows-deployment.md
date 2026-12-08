@@ -64,23 +64,8 @@ Die Konfiguration steht in `electron-builder.store.yml`; sie erweitert `electron
 - **Nicht geprüft:** Installation, Start unter Store-Bedingungen und die Zertifizierung (Windows App Cert Kit) sind noch nicht getestet.
 - Veröffentlichung im Store nur mit Ihrer Freigabe.
 
-### Trailer für den Store
+### Store-Medien (Screenshots, Grafiken, Trailer)
 
-`npm run trailer` (Windows, Umgebungsvariable `FFMPEG` mit dem Pfad zu `ffmpeg.exe`) nimmt die laufende App mit Beispieldaten auf und schreibt nach `build.noindex/trailer`.
-Grundlage sind die Vorgaben des Partner Centers (Trailer, MSIX): MP4 oder MOV, höchstens 2 GB, 1920 × 1080, Vorschaubild als PNG 1920 × 1080, Titel höchstens 255 Zeichen,
-Untertitel als WebVTT (unter 50 MB), Audiodeskription als MP3 (unter 500 MB), empfohlen höchstens 60 Sekunden, keine Altersfreigabe im Bild.
-
-| Datei | Zweck |
-|---|---|
-| `trailer-de.mp4` | Video, H.264 High, AAC-LC Stereo 48 kHz, etwa −16 LUFS, Fast Start, ca. 59 s |
-| `trailer-de-thumbnail.png` | Vorschaubild 1920 × 1080 |
-| `trailer-de.vtt` (und `.srt`) | Untertitel |
-| `trailer-de-audiodescription.mp3` | Audiodeskription, gleiche Länge wie das Video |
-
-Die Stimme ist die Offline-Stimme „Microsoft Hedda“; persönliche Pfade werden im Bild ersetzt. Die Texte stehen in `scripts/trailer.cjs` und sind bei sichtbaren Änderungen anzupassen.
-Die Dateien werden nicht eingecheckt. Nur Deutsch. **Abweichungen:** Die Bitrate liegt tatsächlich bei etwa 6 Mbit/s, weil das Bild fast statisch ist (die Vorgabe nennt 50 Mbit/s für Zwischenformate). Für die Anzeige oben im Eintrag verlangt der Store zusätzlich ein Bild „Super hero art“ (16:9, ohne Text); es ist nicht erzeugt.
-
-### Super hero art
-
-`node scripts/hero-art.cjs` erzeugt in `build.noindex/store-art` das 16:9-Bild ohne Text (`super-hero-art-1920x1080.png` und `…-3840x2160.png`): ein Prozessverlauf aus erledigten (grün), offenen (gelb) und gesperrten (rot) Schritten.
-Wichtiges bleibt in der Mitte, weil manche Layouts oben und unten beschneiden.
+`npm run store:media` erzeugt das vollständige Upload-Paket. Voraussetzungen, Ablauf und Grenzen stehen in
+[publishing/microsoft-store/README.md](publishing/microsoft-store/README.md), die Entscheidung in
+[ADR 0028](adr/0028-store-media-pipeline.md). Die Einzelskripte `npm run trailer` und `node scripts/hero-art.cjs` bleiben nutzbar.
