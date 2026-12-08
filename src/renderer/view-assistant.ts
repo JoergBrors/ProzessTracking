@@ -71,10 +71,18 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
       s.configured ? button('Zugang entfernen', () => run(async () => { await pt['aiForget']!(); reset(); await redraw(); }, '✓ Zugang entfernt')) : null),
     result);
 
-  const log = h('div', { role: 'log', 'aria-label': 'Gespräch' });
-  const draw = () => log.replaceChildren(...messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content)
-    .map((m) => h('div', { className: 'card' }, h('strong', {}, m.role === 'user' ? 'Sie' : 'Assistent'), m.role === 'user' ? h('p', { className: 'pre' }, m.content) : markdown(m.content))),
-    tools.length ? h('p', { className: 'muted' }, 'Gelesen: ' + tools.join(', ')) : '');
+  const log = h('div', { role: 'log', 'aria-label': 'Gespräch', className: 'chat-log' });
+  log.tabIndex = 0;
+  const bubble = (m: Message) => h('div', { className: m.role === 'user' ? 'bubble mine' : 'bubble' }, h('strong', { className: 'who' }, m.role === 'user' ? 'Sie' : 'Assistent'), m.role === 'user' ? h('p', { className: 'pre' }, m.content) : markdown(m.content));
+  const down = () => requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+  /** `asked`: the question that is on its way */
+  const draw = (asked?: string) => {
+    const shown = messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content);
+    if (asked) shown.push({ role: 'user', content: asked });
+    log.replaceChildren(...(shown.length ? shown.map(bubble) : [h('p', { className: 'muted chat-empty' }, 'Stellen Sie eine Frage zu Ihren Projekten. Bilder fügen Sie mit Strg+V oder Cmd+V ein.')]),
+      tools.length ? h('p', { className: 'muted' }, 'Gelesen: ' + tools.join(', ')) : '');
+    down();
+  };
   const proposal = h('div');
   const context = h('p', { className: 'muted' });
   const drawAbout = () => { context.textContent = about ? 'Das Gespräch bezieht sich auf das Projekt „' + about.name + '“.' : ''; };
@@ -182,11 +190,43 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     await redraw();
   }, '✓ Gespräch gelöscht'), { disabled: true });
   await drawChats();
-  const question = h('textarea', { rows: 3, maxLength: 4000 });
-  const attach = h('input', { type: 'file', accept: '.png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.pptx,.txt,.md,.csv' });
+  const question = h('textarea', { rows: 2, maxLength: 4000, placeholder: 'Nachricht schreiben …' });
+  const attach = h('input', { type: 'file', className: 'unseen', accept: '.png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.pptx,.txt,.md,.csv' });
+  attach.setAttribute('aria-label', 'Anhang (Bild, PDF, Office oder Text, optional)');
+  // one attachment: chosen, dropped or pasted
+  let picked: File | null = null;
+  const chip = h('div', { className: 'chip', hidden: true });
+  const choose = (file: File | null) => {
+    picked = file;
+    chip.hidden = !file;
+    if (!file) { attach.value = ''; return chip.replaceChildren(); }
+    const preview = h('canvas', { hidden: true });
+    preview.setAttribute('aria-hidden', 'true');
+    // drawn on a canvas, so that the content security policy needs no exception for image addresses
+    if (file.type.startsWith('image/')) void createImageBitmap(file).then((image) => {
+      preview.height = 96;
+      preview.width = Math.max(1, Math.round(image.width * 96 / image.height));
+      preview.getContext('2d')!.drawImage(image, 0, 0, preview.width, preview.height);
+      preview.hidden = false;
+    }, () => {});
+    chip.replaceChildren(preview, h('span', {}, file.name), button('Anhang entfernen', () => choose(null)));
+  };
+  attach.onchange = () => choose(attach.files?.[0] ?? null);
+  /** Large screenshots and other image formats become a JPEG that the provider accepts. */
+  const shrink = async (f: File) => {
+    const image = await createImageBitmap(f), scale = Math.min(1, 2400 / Math.max(image.width, image.height));
+    const canvas = h('canvas', { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
+    return new File([blob!], f.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+  };
   const readAttachment = async () => {
-    const f = attach.files?.[0];
+    let f = picked;
     if (!f) return undefined;
+    if (f.type.startsWith('image/') && (f.size > 4_000_000 || !/^image\/(png|jpeg|webp)$/.test(f.type))) f = await shrink(f);
     if (f.size > 4_000_000) throw Error('Der Anhang ist größer als 4 MB.');
     const pdf = /\.pdf$/i.test(f.name);
     if (!pdf && !/^image\/(png|jpeg|webp)$/.test(f.type)) {
@@ -198,28 +238,16 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
       const reader = new FileReader();
       reader.onload = () => done(String(reader.result));
       reader.onerror = () => failed(Error('Der Anhang ist nicht lesbar.'));
-      reader.readAsDataURL(pdf ? new Blob([f], { type: 'application/pdf' }) : f);
+      reader.readAsDataURL(pdf ? new Blob([f!], { type: 'application/pdf' }) : f!);
     });
     return pdf ? { name: f.name, pdf: data } : { name: f.name, image: data };
   };
   // the answer while it is being written
-  const live = h('p', { className: 'card pre', hidden: true });
-  pt.onAiText((text) => { live.hidden = false; live.textContent += text; });
+  const live = h('p', { className: 'bubble pre', hidden: true });
+  pt.onAiText((text) => { live.hidden = false; live.textContent += text; live.scrollIntoView({ block: 'nearest' }); });
   const mode = select([['', 'Standard'], ['deep', 'Gründlich (zweites Modell)'], ['web', 'Im Internet suchen (nur Foundry)']], '');
   const webNote = h('p', { className: 'muted', hidden: true }, 'Nur Ihre Frage wird gesendet, ohne Verlauf und Projektdaten. Die Websuche kann zusätzliche Kosten verursachen, und die Anfrage kann die Azure-Compliance-Grenze verlassen.');
   mode.onchange = () => { webNote.hidden = mode.value !== 'web'; };
-  // drag and drop or paste a file instead of choosing it
-  const take = (files: FileList | undefined | null, e: Event) => {
-    if (!files?.length) return;
-    e.preventDefault();
-    const one = new DataTransfer();
-    one.items.add(files[0]!);
-    attach.files = one.files;
-    status('Anhang gewählt: ' + files[0]!.name);
-  };
-  question.ondragover = (e) => e.preventDefault();
-  question.ondrop = (e) => take(e.dataTransfer?.files, e);
-  question.onpaste = (e) => take(e.clipboardData?.files, e);
   const returns = h('div');
   const send = button('Fragen', () => run(async () => {
     if (busy || !question.value.trim()) return;
@@ -228,8 +256,10 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     live.textContent = '';
     status('Der Assistent arbeitet …');
     try {
-      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId, await readAttachment(), mode.value);
-      attach.value = '';
+      const attachment = await readAttachment();
+      draw(question.value);
+      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId, attachment, mode.value);
+      choose(null);
       chatId = turn.chat;
       used.input += turn.usage.input; used.output += turn.usage.output; used.requests += turn.usage.requests;
       drawUsage();
@@ -243,15 +273,40 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
       draw();
       await drawChats();
       status('✓ Antwort erhalten');
+    } catch (e) {
+      draw();
+      throw e;
     } finally { busy = false; send.disabled = false; live.hidden = true; live.textContent = ''; }
   }), { className: 'primary', disabled: !s.configured || busy });
   draw();
-  root.append(h('section', {}, setup), h('section', {}, h('h2', {}, 'Fragen zu Ihren Projekten'),
-    h('p', { className: 'muted' }, 'Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'),
-    h('div', { className: 'toolbar' }, chats, remove), context, log, live, proposal, download, field('Ihre Frage', question), field('Anhang (Bild, PDF, Office oder Text, optional)', attach), field('Art der Antwort', mode), webNote,
-    h('div', { className: 'toolbar' }, send, button('Abbrechen', () => run(() => pt['aiCancel']!())), button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), infoButton, location.hash === '#assistant' ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!())),
+  question.onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    if (!send.disabled) send.click();
+  };
+  const composer = h('div', { className: 'composer' }, chip, h('label', { className: 'unlabelled' }, h('span', { className: 'unseen' }, 'Ihre Frage'), question),
+    h('div', { className: 'toolbar' }, h('label', { className: 'filebutton' }, attach, h('span', {}, '📎 Datei anhängen')), field('Art der Antwort', mode),
+      h('span', { className: 'spacer' }), button('Abbrechen', () => run(() => pt['aiCancel']!())), send), webNote);
+  const chat = h('section', { className: 'chat' }, h('h2', {}, 'Fragen zu Ihren Projekten'),
+    h('div', { className: 'toolbar' }, chats, button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); choose(null); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), remove,
+      h('span', { className: 'spacer' }), infoButton, location.hash === '#assistant' ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!())),
       button('Delegations-Rücklauf einlesen', () => {
         if (!state.open) return status('Bitte zuerst das Projekt öffnen, aus dem delegiert wurde.');
         returnPanel(returns);
-      })), returns, info));
+      })),
+    info, returns, context, log, live, proposal, download, composer,
+    h('p', { className: 'muted small' }, 'Enter sendet, Umschalt+Enter macht eine neue Zeile. Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'));
+  // a file dropped anywhere on the chat, or pasted into it (screenshot, copied picture or file)
+  const take = (data: DataTransfer | null, e: Event) => {
+    const file = data?.files[0] ?? [...(data?.items ?? [])].find((x) => x.kind === 'file')?.getAsFile();
+    if (!file) return;
+    e.preventDefault();
+    choose(file);
+    status('Anhang gewählt: ' + file.name);
+  };
+  chat.ondragover = (e) => e.preventDefault();
+  chat.ondrop = (e) => take(e.dataTransfer, e);
+  chat.onpaste = (e) => take(e.clipboardData, e);
+  // the setup is open above the chat only until a provider is stored
+  root.append(...(s.configured ? [chat, h('section', {}, setup)] : [h('section', {}, setup), chat]));
 }

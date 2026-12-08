@@ -119,5 +119,20 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await expect(dock.getByLabel('Ihre Frage')).toBeVisible();
   await button(dock, 'Schließen').click();
   await expect(dock).toBeHidden();
+  // a copied picture is pasted into the chat and shown as a preview
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Assistent' }).click();
+  await page.getByLabel('Ihre Frage').evaluate(async (field) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 20, height: 10 });
+    canvas.getContext('2d').fillRect(0, 0, 20, 10);
+    const data = new DataTransfer();
+    data.items.add(new File([await new Promise((done) => canvas.toBlob(done))], 'image.png', { type: 'image/png' }));
+    field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('.chip canvas')).toBeVisible();
+  if (process.env.PT_SHOT) await page.screenshot({ path: process.env.PT_SHOT });
+  await page.getByLabel('Ihre Frage').fill('paket mit Bild');
+  await page.getByLabel('Ihre Frage').press('Enter');
+  await expect(page.getByRole('log')).toContainText('[Anhang: image.png]');
+  await expect(page.locator('.chip')).toBeHidden();
   await app.close();
 });

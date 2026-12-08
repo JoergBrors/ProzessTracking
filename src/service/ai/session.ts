@@ -15,7 +15,8 @@ const fake: Fetch = async (url, init) => {
   const results = body.input.filter((m: any) => m.type === 'function_call_output').map((m: any) => m.output);
   const call = (name: string, args: object) => [{ type: 'function_call', call_id: 'c' + results.length, name, arguments: JSON.stringify(args) }];
   const say = (text: string) => [{ type: 'message', content: [{ type: 'output_text', text }] }];
-  const asked = String(body.input.filter((m: any) => m.role === 'user').at(-1)?.content ?? '');
+  const last = body.input.filter((m: any) => m.role === 'user').at(-1)?.content;
+  const asked = String((Array.isArray(last) ? last.find((x: any) => x.type === 'input_text')?.text : last) ?? '');
   // "ändere <Objekt>|<Feld>|<Wert>" proposes a change
   const change = /^ändere (.+)\|(.+)\|(.*)$/.exec(asked);
   // "entwirf <Name>" proposes a project
