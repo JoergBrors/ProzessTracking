@@ -14,7 +14,7 @@
         "Sicherungen mit Prüfsumme und optionalem Zweitordner",
         "Alle Daten bleiben auf Ihrem Computer"
       ],
-      "releaseNotes": "Neue Ansichten für Objektliste und Details, sichtbarer Prozessverlauf, Delegation per Excel, bessere Sicherung.",
+      "releaseNotes": "Neu: optionaler KI-Assistent mit eigenem Anbieterzugang. Er beantwortet Fragen zu Projekten und schlägt Entwürfe und Änderungen vor, die erst nach Bestätigung übernommen werden.",
       "keywords": ["Prozess", "Tracking", "Projektverfolgung", "Excel", "Fortschritt", "Fristen", "Offline"]
     },
     "en-us": {
@@ -30,7 +30,7 @@
         "Backups with checksum and optional second folder",
         "All data stays on your computer"
       ],
-      "releaseNotes": "New views for the object list and details, always visible process flow, delegation through Excel, improved backups.",
+      "releaseNotes": "New: optional AI assistant using your own provider account. It answers questions about projects and proposes drafts and changes, which are applied only after you confirm.",
       "keywords": ["process", "tracking", "project tracking", "excel", "progress", "deadlines", "offline"]
     }
   }

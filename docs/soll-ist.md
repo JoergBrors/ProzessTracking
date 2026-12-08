@@ -178,3 +178,5 @@ CI-Prüfung: Workflow „Test packages“, [Lauf 48069613335](https://github.com
 | macOS x64 und arm64 (DMG) | 336 bestanden, 7 übersprungen | 81 bestanden, 2 übersprungen | gebaut |
 
 Nicht geprüft: Developer-ID-Signatur und Notarisierung, Upload in den Microsoft Store, visuelle Referenzvergleiche und der Test mit vollem Datenträger (beides nur im Tag-Workflow), Installation auf einem Anwendergerät. Version bleibt 2.0.0; es gibt weder Tag noch Release. Epic #19 bleibt offen.
+
+**Version 3.0.0 (08.12.2026):** Der Eigentümer hat Tag und Veröffentlichung angeordnet. Veröffentlicht werden unsignierte Windows-Installer; macOS und Microsoft Store nicht.
