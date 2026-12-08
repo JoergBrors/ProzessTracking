@@ -138,6 +138,10 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await page.getByText('Externe MCP-Server', { exact: true }).click();
   await button(page, 'Microsoft Learn hinzufügen').click();
   await expect(page.getByText('https://learn.microsoft.com/api/mcp')).toBeVisible();
+  await page.getByLabel('Ihre Frage').fill('');
+  await page.getByLabel('Ihre Frage').pressSequentially('@Mic');
+  await page.getByLabel('Ihre Frage').press('Enter');
+  await expect(page.getByLabel('Ihre Frage')).toHaveValue('@Microsoft-Learn ');
   await button(page, 'Server entfernen').click();
   await expect(page.getByText('Noch kein Server eingetragen.')).toBeVisible();
   await app.close();

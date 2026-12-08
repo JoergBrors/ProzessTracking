@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { signIn } from '../service/ai/oauth.js';
-import { serverUrl, type RemoteServer } from '../service/ai/remote-mcp.js';
+import { mention, serverUrl, type RemoteServer } from '../service/ai/remote-mcp.js';
 
 interface Stored { id: string; name: string; url: string; secret?: string }
 const file = () => join(app.getPath('userData'), 'mcp.json');
@@ -41,4 +41,9 @@ export async function login(id: unknown) {
   return list();
 }
 export const one = (id: unknown) => open(find(read(), id));
-export const all = () => read().map(open);
+/** All servers, or the ones named with "@" in the question. */
+export function select(named: unknown) {
+  const wanted = Array.isArray(named) ? named.map(String) : [];
+  const servers = read().filter((s) => !wanted.length || wanted.includes(mention(s.name))).map(open);
+  return { servers, explicit: wanted.length > 0 };
+}

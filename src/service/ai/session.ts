@@ -6,7 +6,7 @@ import { createMcpServer, type FileOffer, type Proposal } from './mcp.js';
 import { connect, gateway, type ExternalCall, type RemoteServer } from './remote-mcp.js';
 import { listModels, research, testModel, type Fetch, type Message, type Profile, type Secret } from './providers.js';
 
-type Connection = { profile: Profile; secret: Secret; model: string; /** optional models for special tasks */ strong?: string; vision?: string; /** external MCP servers */ servers?: RemoteServer[] };
+type Connection = { profile: Profile; secret: Secret; model: string; /** optional models for special tasks */ strong?: string; vision?: string; /** external MCP servers */ servers?: RemoteServer[]; /** the user named these servers with "@" */ explicit?: boolean };
 
 /** Stands in for a provider in tests of the user interface: calls one tool and repeats the project names. */
 const fake: Fetch = async (url, init) => {
@@ -74,7 +74,7 @@ export function createAssistant(service: AppService, version: string, simulated:
     } catch { /* no longer possible: dropped */ }
     return null;
   };
-  const describe = () => { const c = calls as { id: string; list: ExternalCall[] } | null; return c ? { id: c.id, calls: c.list.map(({ server, tool, args }) => ({ server, tool, args })) } : null; };
+  const describe = () => { const c = calls as { id: string; list: ExternalCall[] } | null; return c ? { id: c.id, calls: c.list.map(({ server, tool, args, destructive }) => ({ server, tool, args, destructive })) } : null; };
   return {
     models: (c: Connection) => listModels(fetcher, c.profile, c.secret, AbortSignal.timeout(30_000)),
     test: (c: Connection) => testModel(fetcher, c.profile, c.secret, c.model),
@@ -104,7 +104,7 @@ export function createAssistant(service: AppService, version: string, simulated:
           // as with the web search: only the question leaves, so that nothing from a project can reach an external server
           if (attachment) throw Error('Externe MCP-Server nehmen keine Anhänge mit.');
           const waiting: ExternalCall[] = [];
-          const remote = await gateway(fetcher, c.servers ?? [], running.signal, (call) => { if (waiting.length < 20) waiting.push(call); });
+          const remote = await gateway(fetcher, c.servers ?? [], running.signal, (call) => { if (waiting.length < 20) waiting.push(call); }, c.explicit === true);
           if (outsideChat !== String(chat ?? '') || JSON.stringify(outside).length > 200_000) outside = [];
           const found = await ask({ fetcher, profile: c.profile, secret: c.secret, model, mcp: remote.rpc, signal: running.signal, onText, system: EXTERNAL }, outside, question.trim());
           outside = found.messages;
@@ -161,8 +161,9 @@ export function createAssistant(service: AppService, version: string, simulated:
     discard(forget?: unknown) { if (forget === true) settle(); else forgetOutside(); plan = null; },
     externalDiscard() { calls = null; },
     /** The user confirms the calls that were shown. Sent once, in order; after a failure nothing further is sent. */
-    async externalApply(id: unknown) {
+    async externalApply(id: unknown, destructive?: unknown) {
       if (!calls || calls.id !== id) throw Error('Diese Aufrufe sind nicht mehr gültig.');
+      if (destructive !== true && calls.list.some((c) => c.destructive)) throw Error('Bitte die löschenden Aufrufe ausdrücklich bestätigen.');
       const list = calls.list;
       calls = null;
       const results: { tool: string; ok: boolean; text: string }[] = [];

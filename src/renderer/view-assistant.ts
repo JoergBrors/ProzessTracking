@@ -218,7 +218,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     await redraw();
   }, '✓ Gespräch gelöscht'), { disabled: true });
   await drawChats();
-  const question = h('textarea', { rows: 2, maxLength: 4000, placeholder: 'Nachricht schreiben …' });
+  const question = h('textarea', { rows: 2, maxLength: 4000, placeholder: 'Nachricht schreiben … (@ wählt einen MCP-Server)' });
   const attach = h('input', { type: 'file', className: 'unseen', accept: '.png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.pptx,.txt,.md,.csv' });
   attach.setAttribute('aria-label', 'Anhang (Bild, PDF, Office oder Text, optional)');
   // one attachment: chosen, dropped or pasted
@@ -279,20 +279,42 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   mode.onchange = () => { webNote.hidden = mode.value !== 'web'; mcpNote.hidden = mode.value !== 'mcp'; };
   const servers = await serverPanel();
   const returns = h('div');
+  // "@Server" in the question chooses external servers; typing "@" suggests them
+  const slug = (name: string) => name.trim().replace(/[^\p{L}\p{N}._-]+/gu, '-');
+  const known = async () => ((await pt['aiServers']!()) as { name: string }[]).map((x) => slug(x.name));
+  const suggestions = h('div', { className: 'toolbar', role: 'group', 'aria-label': 'MCP-Server wählen', hidden: true });
+  const before = () => /(^|\s)@([^\s@]*)$/.exec(question.value.slice(0, question.selectionStart));
+  const insert = (name: string) => {
+    const at = question.selectionStart, typed = before()?.[2] ?? '';
+    question.setRangeText(name + ' ', at - typed.length, at, 'end');
+    suggestions.hidden = true;
+    question.focus();
+  };
+  question.oninput = () => run(async () => {
+    const typed = before()?.[2];
+    const found = typed === undefined ? [] : (await known()).filter((n) => n.toLowerCase().startsWith(typed.toLowerCase()));
+    suggestions.replaceChildren(...found.map((n) => button('@' + n, () => insert(n))));
+    suggestions.hidden = !found.length;
+  });
   const outbox = h('div');
-  type Calls = { id: string; calls: { server: string; tool: string; args: string }[] };
+  type Calls = { id: string; calls: { server: string; tool: string; args: string; destructive: boolean }[] };
   const drawCalls = (pending: Calls | null) => {
     if (!pending) return outbox.replaceChildren();
+    const risky = pending.calls.some((c) => c.destructive);
+    const override = h('input', { type: 'checkbox' });
+    const sendCalls = button('Aufrufe senden', () => run(async () => {
+      const done = await pt['aiExternalApply']!(pending.id, override.checked);
+      outbox.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Ergebnis der Aufrufe'),
+        ...done.results.map((r: { tool: string; ok: boolean; text: string }) => h('div', {}, h('h4', {}, `${r.tool}: ${r.ok ? 'ausgeführt' : 'fehlgeschlagen'}`), h('pre', { className: 'pre scroll', tabIndex: 0 }, r.text))),
+        done.unsent ? h('p', { className: 'error' }, `${done.unsent} weitere Aufrufe wurden nicht gesendet.`) : null));
+    }), { className: 'primary', disabled: risky });
+    override.onchange = () => { sendCalls.disabled = !override.checked; };
     outbox.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Aufrufe an externe Dienste'),
-      ...pending.calls.map((c) => h('div', {}, h('h4', {}, `${c.server}: ${c.tool}`), h('pre', { className: 'pre scroll', tabIndex: 0 }, c.args))),
+      ...pending.calls.map((c) => h('div', {}, h('h4', {}, `${c.server}: ${c.tool}${c.destructive ? ' (löschend)' : ''}`), h('pre', { className: 'pre scroll', tabIndex: 0 }, c.args))),
       h('p', { className: 'muted' }, 'Noch ist nichts gesendet. Diese Aufrufe können Daten beim Dienst ändern; ProzessTracking kann das nicht rückgängig machen.'),
+      risky ? h('label', { className: 'check error' }, override, ' Ich will auch die löschenden Aufrufe senden.') : null,
       h('div', { className: 'toolbar' },
-        button('Aufrufe senden', () => run(async () => {
-          const done = await pt['aiExternalApply']!(pending.id);
-          outbox.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Ergebnis der Aufrufe'),
-            ...done.results.map((r: { tool: string; ok: boolean; text: string }) => h('div', {}, h('h4', {}, `${r.tool}: ${r.ok ? 'ausgeführt' : 'fehlgeschlagen'}`), h('pre', { className: 'pre scroll', tabIndex: 0 }, r.text))),
-            done.unsent ? h('p', { className: 'error' }, `${done.unsent} weitere Aufrufe wurden nicht gesendet.`) : null));
-        }), { className: 'primary' }),
+        sendCalls,
         button('Aufrufe verwerfen', () => run(async () => { await pt['aiExternalDiscard']!(); drawCalls(null); })))));
   };
   const send = button('Fragen', () => run(async () => {
@@ -303,8 +325,11 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     status('Der Assistent arbeitet …');
     try {
       const attachment = await readAttachment();
+      const names = [...question.value.matchAll(/(?:^|\s)@([\p{L}\p{N}._-]+)/gu)].map((m) => m[1]!);
+      const servers = names.length ? (await known()).filter((n) => names.some((x) => x.replace(/[.]+$/, '').toLowerCase() === n.toLowerCase())) : [];
+      suggestions.hidden = true;
       draw(question.value);
-      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId, attachment, mode.value);
+      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId, attachment, servers.length ? 'mcp' : mode.value, servers);
       choose(null);
       chatId = turn.chat;
       used.input += turn.usage.input; used.output += turn.usage.output; used.requests += turn.usage.requests;
@@ -327,11 +352,13 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   }), { className: 'primary', disabled: !s.configured || busy });
   draw();
   question.onkeydown = (e) => {
+    if (e.key === 'Escape') suggestions.hidden = true;
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
     e.preventDefault();
+    if (!suggestions.hidden) return (suggestions.firstElementChild as HTMLButtonElement).click();
     if (!send.disabled) send.click();
   };
-  const composer = h('div', { className: 'composer' }, chip, h('label', { className: 'unlabelled' }, h('span', { className: 'unseen' }, 'Ihre Frage'), question),
+  const composer = h('div', { className: 'composer' }, chip, h('label', { className: 'unlabelled' }, h('span', { className: 'unseen' }, 'Ihre Frage'), question), suggestions,
     h('div', { className: 'toolbar' }, h('label', { className: 'filebutton' }, attach, h('span', {}, '📎 Datei anhängen')), field('Art der Antwort', mode),
       h('span', { className: 'spacer' }), button('Abbrechen', () => run(() => pt['aiCancel']!())), send), webNote, mcpNote);
   const chat = h('section', { className: 'chat' }, h('h2', {}, 'Fragen zu Ihren Projekten'),

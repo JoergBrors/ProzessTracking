@@ -170,6 +170,8 @@ test('external MCP: an unmarked tool waits for confirmation, a destructive one i
   const waiting = [];
   const g = await gateway(fetcher, [{ name: 'Muster', url: 'https://example.org/mcp' }], undefined, (c) => waiting.push(c));
   assert.deepEqual((await g.rpc({ method: 'tools/list' })).result.tools.map((t) => t.name), ['s1_add_card']);
+  const named = await gateway(fetcher, [{ name: 'Muster', url: 'https://example.org/mcp' }], undefined, () => {}, true);
+  assert.deepEqual((await named.rpc({ method: 'tools/list' })).result.tools.map((t) => t.name), ['s1_add_card', 's1_drop']);
   const answer = await g.rpc({ method: 'tools/call', params: { name: 's1_add_card', arguments: { front: 'A' } } });
   assert.match(answer.result.content[0].text, /"executed":false/);
   assert.equal(sent.length, 0);
