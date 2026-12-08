@@ -143,6 +143,17 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await page.getByLabel('Ihre Frage').press('Enter');
   await expect(page.getByLabel('Ihre Frage')).toHaveValue('@Microsoft-Learn ');
   await button(page, 'Server entfernen').click();
+  // confirmed calls: the assistant continues with their results by itself
+  await page.getByLabel('Name des Servers').fill('Test');
+  await page.getByLabel('Adresse des Servers').fill('https://example.org/mcp');
+  await button(page, 'Server hinzufügen').click();
+  await page.getByLabel('Ihre Frage').fill('@Test importiere Karten');
+  await button(page, 'Fragen').click();
+  await expect(page.getByRole('log')).toContainText('Der Aufruf wartet.');
+  await button(page, 'Aufrufe senden').click();
+  await expect(page.getByRole('log')).toContainText('Mit dem Schema weitergemacht.');
+  await expect(page.getByText('Ergebnis der Aufrufe')).toBeVisible();
+  await button(page, 'Server entfernen').click();
   await expect(page.getByText('Noch kein Server eingetragen.')).toBeVisible();
   await app.close();
 });

@@ -296,7 +296,9 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     suggestions.replaceChildren(...found.map((n) => button('@' + n, () => insert(n))));
     suggestions.hidden = !found.length;
   });
-  const outbox = h('div');
+  const outbox = h('div'), reports = h('div');
+  // the servers of the last external question; set while the assistant continues after confirmed calls
+  let asked: string[] = [], follow: string[] | null = null;
   type Calls = { id: string; calls: { server: string; tool: string; args: string; destructive: boolean }[] };
   const drawCalls = (pending: Calls | null) => {
     if (!pending) return outbox.replaceChildren();
@@ -304,9 +306,14 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     const override = h('input', { type: 'checkbox' });
     const sendCalls = button('Aufrufe senden', () => run(async () => {
       const done = await pt['aiExternalApply']!(pending.id, override.checked);
-      outbox.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Ergebnis der Aufrufe'),
+      outbox.replaceChildren();
+      reports.replaceChildren(h('details', { className: 'card' }, h('summary', {}, 'Ergebnis der Aufrufe'),
         ...done.results.map((r: { tool: string; ok: boolean; text: string }) => h('div', {}, h('h4', {}, `${r.tool}: ${r.ok ? 'ausgeführt' : 'fehlgeschlagen'}`), h('pre', { className: 'pre scroll', tabIndex: 0 }, r.text))),
         done.unsent ? h('p', { className: 'error' }, `${done.unsent} weitere Aufrufe wurden nicht gesendet.`) : null));
+      // hand the results to the model, which takes the next step; further changes need confirmation again
+      follow = asked;
+      question.value = 'Bitte mit den Ergebnissen der Aufrufe weitermachen.';
+      send.click();
     }), { className: 'primary', disabled: risky });
     override.onchange = () => { sendCalls.disabled = !override.checked; };
     outbox.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Aufrufe an externe Dienste'),
@@ -326,10 +333,14 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     try {
       const attachment = await readAttachment();
       const names = [...question.value.matchAll(/(?:^|\s)@([\p{L}\p{N}._-]+)/gu)].map((m) => m[1]!);
-      const servers = names.length ? (await known()).filter((n) => names.some((x) => x.replace(/[.]+$/, '').toLowerCase() === n.toLowerCase())) : [];
+      const continued = follow;
+      follow = null;
+      const servers = continued ?? (names.length ? (await known()).filter((n) => names.some((x) => x.replace(/[.]+$/, '').toLowerCase() === n.toLowerCase())) : []);
+      const kind = continued || servers.length ? 'mcp' : mode.value;
+      asked = servers;
       suggestions.hidden = true;
       draw(question.value);
-      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId, attachment, servers.length ? 'mcp' : mode.value, servers);
+      const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId, attachment, kind, servers);
       choose(null);
       chatId = turn.chat;
       used.input += turn.usage.input; used.output += turn.usage.output; used.requests += turn.usage.requests;
@@ -362,13 +373,13 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     h('div', { className: 'toolbar' }, h('label', { className: 'filebutton' }, attach, h('span', {}, '📎 Datei anhängen')), field('Art der Antwort', mode),
       h('span', { className: 'spacer' }), button('Abbrechen', () => run(() => pt['aiCancel']!())), send), webNote, mcpNote);
   const chat = h('section', { className: 'chat' }, h('h2', {}, 'Fragen zu Ihren Projekten'),
-    h('div', { className: 'toolbar' }, chats, button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); choose(null); drawCalls(null); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), remove,
+    h('div', { className: 'toolbar' }, chats, button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); choose(null); drawCalls(null); reports.replaceChildren(); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), remove,
       h('span', { className: 'spacer' }), infoButton, location.hash === '#assistant' ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!())),
       button('Delegations-Rücklauf einlesen', () => {
         if (!state.open) return status('Bitte zuerst das Projekt öffnen, aus dem delegiert wurde.');
         returnPanel(returns);
       })),
-    info, returns, context, log, live, proposal, outbox, download, composer,
+    info, returns, context, log, live, proposal, reports, outbox, download, composer,
     h('p', { className: 'muted small' }, 'Enter sendet, Umschalt+Enter macht eine neue Zeile. Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'));
   // a file dropped anywhere on the chat, or pasted into it (screenshot, copied picture or file)
   const take = (data: DataTransfer | null, e: Event) => {
