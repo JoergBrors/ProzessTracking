@@ -180,3 +180,5 @@ CI-Prüfung: Workflow „Test packages“, [Lauf 48069613335](https://github.com
 Nicht geprüft: Developer-ID-Signatur und Notarisierung, Upload in den Microsoft Store, visuelle Referenzvergleiche und der Test mit vollem Datenträger (beides nur im Tag-Workflow), Installation auf einem Anwendergerät. Version bleibt 2.0.0; es gibt weder Tag noch Release. Epic #19 bleibt offen.
 
 **Version 3.0.0 (08.12.2026):** Der Eigentümer hat Tag und Veröffentlichung angeordnet. Veröffentlicht werden unsignierte Windows-Installer; macOS und Microsoft Store nicht.
+
+**Version 3.0.1 (08.12.2026):** Datenschutz und Einwilligung (#22), Store-Medienpaket (#24). Der Eigentümer hat Tag und Veröffentlichung angeordnet; unsignierte Windows-Installer, keine Store-Einreichung.
