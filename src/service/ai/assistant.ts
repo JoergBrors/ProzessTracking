@@ -48,7 +48,7 @@ export async function ask(
   history: Message[], question: string | null,
 ): Promise<Turn> {
   const { fetcher, profile, secret, model, mcp, signal, limits = LIMITS, focus, onText, attachment } = options;
-  const about = focus ? `Der Benutzer hat das Projekt ${JSON.stringify(focus.name)} (UUID ${focus.uuid}) übernommen; es ist angelegt bzw. geändert. Beziehe Fragen ohne Projektangabe darauf und ändere es mit change_propose oder project_extend, nicht mit einem neuen Entwurf.` : '';
+  const about = focus ? `Der Benutzer hat das Projekt ${JSON.stringify(focus.name)} (UUID ${focus.uuid}) als Kontext dieses Gesprächs; es besteht bereits. Beziehe Fragen ohne Projektangabe darauf und ändere es mit change_propose oder project_extend, nicht mit einem neuen Entwurf.` : '';
   const system = options.system ?? systemPrompt(options.context ? ['create', ...topics(question ?? '')] : topics(question ?? '', history.filter((m) => m.role === 'user').slice(-3).map((m) => m.content).join(' ')), [about, options.context ?? ''].filter(Boolean).join('\n'));
   const usage: Turn['usage'] = { input: 0, output: 0, requests: 0 };
   let id = 0;

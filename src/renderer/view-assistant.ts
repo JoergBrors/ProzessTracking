@@ -22,10 +22,14 @@ let dialog: Dialog | null = null;
 let chatId = '';
 let unfinished = '';
 let offered: { id: string; name: string; label: string } | null = null;
-/** The project taken over in this conversation; follow-up questions are about it. */
+/** The project this conversation is about: the open one for a new conversation, the chosen one, or the one just taken over. */
 let about: { uuid: string; name: string } | null = null;
+/** The user has chosen the context; it no longer follows the open project. */
+let chosen = false;
+/** Lets the side panel follow the project that is opened beside it. */
+export let followProject = () => {};
 const used = { input: 0, output: 0, requests: 0, cached: 0 };
-const reset = () => { messages = []; tools.length = 0; plan = null; dialog = null; about = null; offered = null; chatId = ''; unfinished = ''; Object.assign(used, { input: 0, output: 0, requests: 0, cached: 0 }); };
+const reset = () => { messages = []; tools.length = 0; plan = null; dialog = null; about = null; chosen = false; offered = null; chatId = ''; unfinished = ''; Object.assign(used, { input: 0, output: 0, requests: 0, cached: 0 }); };
 
 /** External MCP servers: add, sign in, check, remove. */
 async function serverPanel() {
@@ -118,8 +122,27 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     down();
   };
   const proposal = h('div');
-  const context = h('p', { className: 'muted' });
-  const drawAbout = () => { context.textContent = about ? 'Das Gespräch bezieht sich auf das Projekt „' + about.name + '“.' : ''; };
+  const projectChoice = h('select'), facts = h('p', { className: 'muted', role: 'status' });
+  type Summary = { uuid: string; name: string; objects: number; progress: number; openSteps: number; blockedSteps: number; overdue: number };
+  let projects: Summary[] = [];
+  const contextCard = h('div', { className: 'card context' });
+  const openAbout = button('Projekt öffnen', () => run(async () => { await openProject(about!.uuid); await state.render(); }));
+  const drawContext = () => {
+    const p = projects.find((x) => x.uuid === about?.uuid);
+    projectChoice.replaceChildren(h('option', { value: '' }, 'Kein bestimmtes Projekt'), ...projects.map((x) => h('option', { value: x.uuid }, x.name)));
+    projectChoice.value = p?.uuid ?? '';
+    facts.textContent = p ? `${p.objects} Objekte · ${p.progress} % erledigt · ${p.openSteps} offene Schritte, davon ${p.blockedSteps} blockiert · ${p.overdue} überfällig`
+      : 'Der Assistent kann alle Projekte lesen; nennen Sie in der Frage, welches Sie meinen.';
+    openAbout.hidden = !p || location.hash === '#assistant';
+  };
+  const drawAbout = () => void run(async () => {
+    projects = (await pt['overview']!()).projects;
+    if (!chosen && !chatId && !messages.length) about = state.open ? { uuid: state.open.uuid, name: state.open.name } : null;
+    drawContext();
+  });
+  projectChoice.onchange = () => { chosen = true; about = projects.find((x) => x.uuid === projectChoice.value) ?? null; drawContext(); };
+  contextCard.append(h('div', { className: 'toolbar' }, field('Projekt im Gespräch', projectChoice), openAbout), facts);
+  followProject = drawAbout;
   // prices are the user's own entry per model: providers do not report them with an answer
   const priceKey = 'pt.ai.price.' + (s.model ?? '');
   const stored = (() => { try { return JSON.parse(localStorage.getItem(priceKey) ?? '{}'); } catch { return {}; } })();
@@ -426,7 +449,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
         if (!state.open) return status('Bitte zuerst das Projekt öffnen, aus dem delegiert wurde.');
         returnPanel(returns);
       })),
-    info, returns, context, log, live, resume, form, proposal, reports, outbox, download, composer,
+    info, returns, contextCard, log, live, resume, form, proposal, reports, outbox, download, composer,
     h('p', { className: 'muted small' }, 'Enter sendet, Umschalt+Enter macht eine neue Zeile. Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'));
   // a file dropped anywhere on the chat, or pasted into it (screenshot, copied picture or file)
   const take = (data: DataTransfer | null, e: Event) => {

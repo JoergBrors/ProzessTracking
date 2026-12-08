@@ -17,7 +17,7 @@ import { scheduleView } from './view-schedule.js';
 import { structureView } from './view-structure.js';
 import { fieldsView } from './view-fields.js';
 import { layoutView, templateView } from './view-template.js';
-import { assistantView } from './view-assistant.js';
+import { assistantView, followProject } from './view-assistant.js';
 
 const RENDER: Record<ViewId, (root: HTMLElement) => unknown> = {
   projects: projectsView, samples: samplesView, dashboard: dashboardView, objects: objectsView, template: templateView, layout: layoutView, fields: fieldsView, structure: structureView,
@@ -71,7 +71,8 @@ setInterval(() => void showHealth(), 3000);
 
 // The assistant beside the other views. It is rendered when opened and keeps its input while you move through the application.
 const dock = h('aside', { id: 'dock', hidden: true, 'aria-label': 'Assistent im Seitenfeld' });
-const dockToggle = button('Assistent im Seitenfeld', () => run(async () => { if (dock.hidden) await openDock(); else closeDock(); }), { id: 'dock-toggle' });
+const dockToggle = button('💬', () => run(async () => { if (dock.hidden) await openDock(); else closeDock(); }), { id: 'dock-toggle', title: 'Assistent im Seitenfeld' });
+dockToggle.setAttribute('aria-label', 'Assistent im Seitenfeld');
 dockToggle.setAttribute('aria-expanded', 'false');
 function closeDock() {
   dock.hidden = true;
@@ -111,6 +112,7 @@ state.render = async () => {
   const id = VIEW_DEFS[state.view]!.id;
   if (id === 'assistant') closeDock();
   dockToggle.hidden = id === 'assistant' || !viewVisible('assistant');
+  if (!dock.hidden) followProject();
   const root = h('div');
   void showHealth();
   try {
@@ -159,7 +161,7 @@ await run(async () => applyAppearance(await pt['settings']!()));
 // the assistant's own window shows only the assistant
 const solo = location.hash === '#assistant';
 if (!solo) {
-  document.getElementById('current')!.after(dockToggle);
+  document.body.append(dockToggle);
   document.getElementById('shell')!.append(dock);
 }
 if (solo) { document.body.classList.add('solo'); state.view = viewIndex('assistant'); }

@@ -63,7 +63,7 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await expect(page.locator('#status')).toContainText('Projekt angelegt');
   expect(await count()).toBe(had + 1);
   await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Assistent' }).click();
-  await expect(page.getByText('bezieht sich auf das Projekt „Gartenhausboden“')).toBeVisible();
+  await expect(page.getByLabel('Projekt im Gespräch').locator('option:checked')).toHaveText('Gartenhausboden');
   await page.getByLabel('Ihre Frage').fill('ergänze Martina');
   await button(page, 'Fragen').click();
   await expect(page.getByRole('region', { name: 'Vorgeschlagene Ergänzungen' })).toContainText('Martina');
@@ -150,6 +150,12 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await button(page, 'Assistent im Seitenfeld').click();
   const dock = page.getByRole('complementary', { name: 'Assistent im Seitenfeld' });
   await expect(dock.getByLabel('Ihre Frage')).toBeVisible();
+  // the context can be changed in the chat
+  const context = dock.getByLabel('Projekt im Gespräch');
+  await context.selectOption({ label: 'Kein bestimmtes Projekt' });
+  await expect(dock.getByText('Der Assistent kann alle Projekte lesen')).toBeVisible();
+  await context.selectOption({ index: 1 });
+  await expect(dock.getByText(/Objekte · \d+ % erledigt/)).toBeVisible();
   await button(dock, 'Schließen').click();
   await expect(dock).toBeHidden();
   // a copied picture is pasted into the chat and shown as a preview
