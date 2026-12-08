@@ -1,6 +1,7 @@
 import { pt, run, state } from './context.js';
 import { button, field, h, pill, select, table } from './dom.js';
 import { tip } from './help.js';
+import { showPolicy } from './consent.js';
 
 const date = (iso: string) => new Date(iso).toLocaleString('de-DE');
 const PRIVACY = 'Die Datei kann personenbezogene Daten enthalten und ist nicht verschlüsselt. Exportieren?';
@@ -103,7 +104,8 @@ export async function settingsView(root: HTMLElement) {
     applyAppearance({ theme: theme.value, fontScale: Number(scale.value) });
   }, '✓ Gespeichert');
   const act = (action: () => Promise<unknown>) => run(async () => { await action(); await state.render(); }, '✓ Gespeichert');
-  root.append(h('section', {}, h('h2', {}, 'Darstellung'), h('div', { className: 'toolbar' }, field('Farbschema', theme), field('Schriftgröße', scale))),
+  root.append(h('section', {}, h('h2', {}, 'Datenschutz'), button('Datenschutzerklärung anzeigen', showPolicy)),
+    h('section', {}, h('h2', {}, 'Darstellung'), h('div', { className: 'toolbar' }, field('Farbschema', theme), field('Schriftgröße', scale))),
     h('section', {}, h('h2', {}, 'Lokaler Sicherungsordner ', tip('backuproot')), h('p', {}, s.backupRoot),
       button('Ordner wählen …', () => act(() => pt['chooseBackupRoot']!())),
       h('p', { className: 'muted' }, 'Sicherungen entstehen nur bei laufender App: spätestens 60 Sekunden nach Änderungen, beim Projektwechsel, beim Beenden und als Tagesstand (heute und vier Tage davor). Frühere Ordner bleiben unter „Sicherungen“ sichtbar.')),

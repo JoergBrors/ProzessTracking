@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, utilityProcess, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { VIEW_DEFS, viewIndex } from '../domain/views.js';
 import * as ai from './ai.js';
+import * as consent from './consent.js';
 import * as mcpServers from './mcp-servers.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
@@ -79,6 +80,8 @@ async function pickSave(key: string, name: string): Promise<string | null> {
 }
 
 function registerIpc(service: ReturnType<typeof startService>) {
+  // what the calls that wait for confirmation were asked with
+  let outward: consent.Request = { mode: 'mcp' };
   // File paths never cross into the renderer's control: previewed files are remembered here.
   let previewed: string | null = null;
   const preview = async (path: string) => {
@@ -97,20 +100,29 @@ function registerIpc(service: ReturnType<typeof startService>) {
   Object.assign(handlers, {
     aiStatus: () => ai.status(),
     aiSave: (input: unknown) => ai.save(input),
-    aiForget: () => ai.forget(),
-    aiExternalApply: (id: string, destructive?: boolean) => service('ai:externalApply', id, destructive),
+    aiForget: async () => { consent.revoke(); await service('ai:cancel'); await service('ai:externalDiscard'); return ai.forget(); },
+    aiConsentOpen: (request: consent.Request) => consent.open(request),
+    aiConsentGive: (request: consent.Request, declared: unknown) => consent.give(request, declared),
+    aiConsents: () => consent.records(),
+    aiConsentRevoke: async () => { consent.revoke(); await service('ai:cancel'); await service('ai:externalDiscard'); },
+    aiProviderPolicy: (key: unknown) => consent.openPolicy(key),
+    aiExternalApply: (id: string, destructive?: boolean) => { consent.demand(outward); return service('ai:externalApply', id, destructive); },
     aiAnswer: (dialog: string, id: string, value: unknown, how: string) => service('ai:answer', dialog, id, value, how),
     aiEditDraft: (dialog: string, patch: unknown) => service('ai:editDraft', dialog, patch),
     aiExternalDiscard: () => service('ai:externalDiscard'),
     aiServers: () => mcpServers.list(),
     aiServerAdd: (input: unknown) => mcpServers.add(input),
     aiServerRemove: (id: string) => mcpServers.remove(id),
-    aiServerLogin: (id: string) => mcpServers.login(id),
-    aiServerCheck: (id: string) => service('ai:serverCheck', mcpServers.one(id)),
-    aiModels: () => service('ai:models', ai.connection()),
-    aiTest: () => service('ai:test', ai.connection()),
-    aiAsk: (history: unknown, question: string, about?: string, chat?: string, attachment?: unknown, mode?: string, named?: string[]) => service('ai:ask', { ...ai.connection(), ...(mode === 'mcp' ? mcpServers.select(named) : {}) }, history, question, about, chat, attachment, mode),
-    aiEval: (model: string, index: number) => service('ai:evaluate', ai.connection(), model, index),
+    aiServerLogin: (id: string) => { consent.demand({ server: id }); return mcpServers.login(id); },
+    aiServerCheck: (id: string) => { consent.demand({ server: id }); return service('ai:serverCheck', mcpServers.one(id)); },
+    aiModels: () => { consent.demand({}); return service('ai:models', ai.connection()); },
+    aiTest: () => { consent.demand({}); return service('ai:test', ai.connection()); },
+    aiAsk: (history: unknown, question: string, about?: string, chat?: string, attachment?: unknown, mode?: string, named?: string[]) => {
+      consent.demand({ mode, named });
+      if (mode === 'mcp') outward = { mode, named };
+      return service('ai:ask', { ...ai.connection(), ...(mode === 'mcp' ? mcpServers.select(named) : {}) }, history, question, about, chat, attachment, mode);
+    },
+    aiEval: (model: string, index: number) => { consent.demand({}); return service('ai:evaluate', ai.connection(), model, index); },
     aiWindow: () => openChatWindow(),
     aiDock: () => { window?.webContents.send('pt:command', 'dock'); window?.focus(); chatWindow?.close(); },
     aiChats: () => service('ai:chats'),

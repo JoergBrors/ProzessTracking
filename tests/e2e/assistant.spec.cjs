@@ -21,12 +21,37 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await page.getByLabel('Projekt-Endpunkt').fill('https://beispiel.services.ai.azure.com/api/projects/demo');
   await page.getByLabel('Schlüssel', { exact: true }).fill('erfundener-schluessel');
   await page.getByLabel('Modell oder Deployment').fill('test-modell');
-  await button(page, 'Speichern').click();
-  await expect(page.locator('#alert')).toContainText('zustimmen');
   expect(fs.existsSync(path.join(dir, 'ai.json'))).toBe(false);
-  await page.getByLabel('Ich stimme dieser Übertragung zu.').check();
   await button(page, 'Speichern').click();
   await expect(button(page, 'Fragen')).toBeEnabled();
+  // nothing leaves the computer without consent: the main process refuses, even if the window asks directly
+  const direct = () => page.evaluate(() => window.pt.aiAsk([], 'Hallo').then(() => 'gesendet', (e) => e.message));
+  expect(await direct()).toContain('Einwilligung');
+  const notice = page.getByRole('dialog', { name: 'Datenschutz und KI-Nutzung' });
+  const accept = notice.getByRole('button', { name: 'Zustimmen und KI verwenden / Accept and use AI' });
+  await page.getByLabel('Ihre Frage').fill('Hallo');
+  await button(page, 'Fragen').click();
+  await expect(notice.getByRole('checkbox')).not.toBeChecked();
+  await expect(accept).toBeDisabled();
+  await notice.getByRole('button', { name: 'Ablehnen / Decline' }).click();
+  await expect(page.locator('#status')).toContainText('nichts übertragen');
+  expect(await page.evaluate(() => window.pt.aiChats())).toHaveLength(0);
+  const agree = async () => { await notice.getByRole('checkbox').check(); await accept.click(); await expect(notice).toBeHidden(); };
+  await button(page, 'Fragen').click();
+  await agree();
+  await expect(page.locator('#status')).toContainText('Antwort erhalten');
+  // another provider is asked about again; revoking stops everything
+  const open = () => page.evaluate(() => window.pt.aiConsentOpen({}).then((x) => x.length));
+  expect(await open()).toBe(0);
+  const former = await page.evaluate(() => window.pt.aiStatus());
+  await page.evaluate(() => window.pt.aiSave({ kind: 'openai', key: 'erfunden', model: 'm' }));
+  expect(await open()).toBe(1);
+  await page.evaluate((s) => window.pt.aiSave({ kind: s.kind, endpoint: s.endpoint, type: s.type, key: 'erfunden', model: s.model }), former);
+  await page.evaluate(() => window.pt.aiConsentRevoke());
+  expect(await direct()).toContain('Einwilligung');
+  await button(page, 'Neues Gespräch').click();
+  // later notices (new recipient: search, MCP server, after revoking) are accepted as they appear
+  await page.addLocatorHandler(notice, agree);
   expect(fs.readFileSync(path.join(dir, 'ai.json'), 'utf8')).not.toContain('erfundener-schluessel');
   expect(JSON.stringify(await page.evaluate(() => window.pt.aiStatus()))).not.toContain('erfundener');
   // another host needs the key again

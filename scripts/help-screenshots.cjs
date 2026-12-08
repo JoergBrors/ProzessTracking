@@ -239,11 +239,13 @@ async function main() {
   await page.getByLabel('Projekt-Endpunkt').fill('https://beispiel.services.ai.azure.com/api/projects/demo');
   await page.getByLabel('Schlüssel', { exact: true }).fill('erfundener-schluessel');
   await page.getByLabel('Modell oder Deployment').fill('beispiel');
-  await page.getByLabel('Ich stimme dieser Übertragung zu.').check();
   await button('Speichern').click();
   await page.locator('#status').getByText('Anbieter gespeichert').waitFor();
   await page.getByLabel('Ihre Frage').fill('dialog');
   await button('Fragen').click();
+  const notice = page.getByRole('dialog', { name: 'Datenschutz und KI-Nutzung' });
+  await notice.getByRole('checkbox').check();
+  await notice.getByRole('button', { name: 'Zustimmen und KI verwenden / Accept and use AI' }).click();
   await button('Vorschläge übernehmen').click();
   await button('Antworten speichern und weiter').click();
   await page.getByRole('region', { name: 'Prozessschritte' }).waitFor();

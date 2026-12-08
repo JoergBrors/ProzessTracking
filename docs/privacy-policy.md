@@ -1,0 +1,51 @@
+# Datenschutzerklärung ProzessTracking
+
+## Verantwortlich
+Joerg Brors, Kontakt: support@brors.net. Stand: 8. Dezember 2026.
+
+## Lokale Daten
+Projekte, eingegebene Werte, Änderungsverlauf, Gespräche und Anforderungsdialoge des Assistenten werden auf Ihrem Computer gespeichert. Datenbank, Sicherungen und Exporte sind nicht verschlüsselt; schützen Sie sie durch Ihr Benutzerkonto und eine Datenträgerverschlüsselung. Der Herausgeber erhält diese Daten nicht. Die Anwendung sendet keine Telemetrie.
+
+## Eigene Ordner
+Sicherungen, Kopien und Excel-Dateien werden in Ordner geschrieben, die Sie wählen. Ein synchronisierter Ordner wie OneDrive wird von dessen Anbieter übertragen. Eine exportierte .ptdb enthält auch die Fragen und Antworten des Anforderungsdialogs.
+
+## KI-Assistent
+Freiwillig und erst nach Ihrer Einwilligung. Übertragen werden Ihre Frage, der Gesprächsverlauf, die dafür gelesenen Projektdaten und gewählte Anhänge an den von Ihnen eingerichteten Anbieter (Microsoft Foundry, OpenAI, Google Gemini oder Google Vertex AI), bei der Internetsuche die Frage, bei externen MCP-Servern die Frage oder daraus gebildete Angaben und, wenn Sie den Server mit „@“ nennen, nach Bestätigung auch Inhalte aus Projekten. Empfänger verarbeiten die Daten nach ihren eigenen Bestimmungen, möglicherweise außerhalb der EU.
+
+## Zugangsdaten
+Schlüssel und Token werden vom Betriebssystem verschlüsselt gespeichert, nur über https an den zugehörigen Dienst gesendet, nicht protokolliert und nicht in Sicherungen oder Exporte übernommen.
+
+## Personen Dritter
+Enthalten Ihre Projekte Angaben zu anderen Personen, dürfen Sie diese nur mit deren ausdrücklicher schriftlicher Zustimmung an externe Dienste übertragen. Widerruft eine Person, entfernen Sie ihre Angaben vor weiteren Anfragen und löschen Sie die betreffenden Gespräche. Die Anwendung erkennt solche Angaben nicht selbst.
+
+## Ihre Möglichkeiten
+Die Einwilligung widerrufen Sie unter „Assistent“, „Anbieter einrichten“; danach wird nichts mehr übertragen. Bereits Übertragenes richtet sich nach den Bestimmungen des Empfängers. Ihre Daten sehen Sie in der Anwendung und in den Dateien. Gespräche und Projekte können Sie löschen; ältere Sicherungen behalten sie, bis sie rotiert oder gelöscht werden. Fragen und Ansprüche richten Sie an die genannte Adresse oder an eine Datenschutzaufsichtsbehörde.
+
+## Kinder
+Die Anwendung richtet sich nicht an Kinder.
+
+# ProzessTracking Privacy Policy
+
+## Controller
+Joerg Brors, contact: support@brors.net. Last updated: 8 December 2026.
+
+## Local data
+Projects, entered values, change history, and the assistant's conversations and requirement dialogs are stored on your computer. Database, backups, and exports are not encrypted; protect them with your user account and disk encryption. The publisher does not receive this data. The application sends no telemetry.
+
+## Your folders
+Backups, copies, and Excel files are written to folders you choose. A synchronized folder such as OneDrive is transmitted by its provider. An exported .ptdb file also contains the questions and answers of the requirements dialog.
+
+## AI assistant
+Optional and only after your consent. Your question, the conversation history, the project data read for it, and chosen attachments are transmitted to the provider you set up (Microsoft Foundry, OpenAI, Google Gemini, or Google Vertex AI); for web search the question; for external MCP servers the question or information derived from it and, if you name a server with "@", project content after your confirmation. Recipients process data under their own terms, possibly outside the EU.
+
+## Credentials
+Keys and tokens are stored encrypted by the operating system, sent only over https to the service they belong to, not logged, and not included in backups or exports.
+
+## Other people
+If your projects contain information about other people, you may transmit it to external services only with their express written consent. If a person withdraws, remove their information before further requests and delete the affected conversations. The application does not detect such information itself.
+
+## Your choices
+You revoke consent under "Assistent", "Anbieter einrichten"; nothing is transmitted afterwards. Data already transmitted is subject to the recipient's terms. You can see your data in the application and its files. You can delete conversations and projects; older backups keep them until rotated or deleted. Send questions and requests to the address above or to a data protection authority.
+
+## Children
+The application is not directed at children.

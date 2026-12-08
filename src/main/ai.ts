@@ -23,7 +23,6 @@ export function status() {
 export function save(input: any) {
   const kind = input?.kind as ProviderKind;
   if (!['foundry', 'openai', 'gemini', 'vertex'].includes(kind)) throw Error('Bitte einen Anbieter wählen.');
-  if (input.consent !== true) throw Error('Bitte der Übertragung an den Anbieter zustimmen.');
   const profile: Profile = { kind, ...(kind === 'foundry' ? { endpoint: text(input.endpoint, 300) } : {}), ...(kind === 'openai' && text(input.project, 100) ? { project: text(input.project, 100) } : {}), ...(kind === 'vertex' ? { project: text(input.project, 100), region: text(input.region, 40) } : {}) };
   const target = baseUrl(profile), before = read(), key = text(input.key, 8000);
   const type: Secret['type'] = kind === 'vertex' || (kind === 'foundry' && input.type === 'token') ? 'token' : 'key';
