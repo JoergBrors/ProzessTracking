@@ -4,7 +4,7 @@ import type { ProjectData } from '../model.js';
 import { addColumn, addObject, applyRules, hasConditionalCycle } from '../schema-ops.js';
 import { validate } from '../validate.js';
 import { recomputeRow, withDefaults } from './definitions.js';
-import { addAgile, addDefinitions, addLayout } from './extend-setup.js';
+import { addAgile, addDefinitions, addLayout, changeDefinitions } from './extend-setup.js';
 import { gateFrom, gateText } from './gates.js';
 import { COST_KINDS } from './management.js';
 import { validDate } from './schedule.js';
@@ -92,8 +92,8 @@ function numbering(used: Set<string>): () => string {
 }
 
 export function extendProject(source: ProjectData, input: unknown, today: string): { data: ProjectData; lines: ExtensionLine[] } {
-  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs', 'fields', 'rules', 'workdays', 'definitions', 'layout', 'board', 'sprints'], 'Angaben');
-  const x = input as { tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown; fields?: unknown; rules?: unknown; workdays?: unknown; definitions?: unknown; layout?: unknown; board?: unknown; sprints?: unknown };
+  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs', 'fields', 'rules', 'workdays', 'definitions', 'layout', 'board', 'sprints', 'definitionChanges', 'removeRules'], 'Angaben');
+  const x = input as { definitionChanges?: unknown; removeRules?: unknown; tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown; fields?: unknown; rules?: unknown; workdays?: unknown; definitions?: unknown; layout?: unknown; board?: unknown; sprints?: unknown };
   const tasks = array(x.tasks, 'Arbeitspakete', EXTEND_LIMITS.tasks), assignments = array(x.assignments, 'Zuordnungen', EXTEND_LIMITS.assignments);
   if (tasks.length && source.defs?.fields.some((f) => f.col === source.id && f.counter)) fail('Dieses Projekt vergibt Objekt-IDs aus einem Nummernkreis; neue Objekte bitte unter „Objekte“ anlegen.');
   let data = source;
@@ -106,7 +106,19 @@ export function extendProject(source: ProjectData, input: unknown, today: string
     data = addColumn({ ...data, rel: undefined }, name, f.role);
     lines.push({ kind: 'Feld', object: '', text: f.role === 'step' ? `${name} als Pflichtschritt: steht bei allen Objekten auf „Offen“ und senkt den Fortschritt` : `${name} als Datenfeld` });
   }
-  data = addLayout(addDefinitions({ ...data, rel: undefined }, x.definitions, lines), x.layout, lines);
+  data = addLayout(changeDefinitions(addDefinitions({ ...data, rel: undefined }, x.definitions, lines), x.definitionChanges, lines), x.layout, lines);
+  // rules are removed before new ones are added, so that a rule can be replaced in one proposal
+  for (const r of array(x.removeRules, 'Zu entfernende Regeln', 50)) {
+    only(r, ['step', 'after', 'gateField'], 'Regel entfernen');
+    const col = data.headers.indexOf(String(r.step)), step = data.steps.find((s) => s.col === col) ?? fail(`${String(r.step)} ist kein Prozessschritt`);
+    const deps = array(r.after, 'Vorgängerschritte', 100).map(String);
+    const kept = step.deps.filter((d) => !deps.includes(data.headers[d]!));
+    const gates = (step.gates ?? []).filter((g) => data.headers[g.source] !== r.gateField);
+    if (kept.length === step.deps.length && gates.length === (step.gates ?? []).length) fail(`${String(r.step)}: diese Regel gibt es nicht`);
+    const said = [...step.deps.filter((d) => !kept.includes(d)).map((d) => 'nicht mehr nach ' + data.headers[d]), ...(step.gates ?? []).filter((g) => !gates.includes(g)).map((g) => 'entfällt: ' + gateText(data.headers, g))];
+    data = { ...data, steps: data.steps.map((s) => (s === step ? { ...s, deps: kept, ...(gates.length ? { gates } : { gates: undefined }) } : s)) };
+    lines.push({ kind: 'Regel', object: '', text: `${String(r.step)}: ${said.join(', ')}` });
+  }
   const rules = array(x.rules, 'Regeln', 100);
   if (rules.length) {
     const col = (v: unknown) => { const i = data.headers.indexOf(String(v)); return i < 0 ? fail(`Feld ${String(v)} gibt es nicht`) : i; };

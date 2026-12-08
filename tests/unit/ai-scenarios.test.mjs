@@ -173,3 +173,36 @@ test('answers given after a draft make its approval invalid and create nothing',
   assert.throws(() => service.createDesign(p.draft, dialog, p.revision), /nicht mehr gültig/);
   assert.equal(service.overview().projects.length, 0);
 });
+
+test('existing definitions and rules can be changed; values stay and the preview counts what no longer fits', (t) => {
+  const { service, call, proposals } = temp(t);
+  call('project_design', process_('Ändern', [list('Farbe', ['rot', 'blau']), { name: 'A', role: 'step' }, { name: 'B', role: 'step', after: ['A'], gates: [{ field: 'Farbe', op: 'filled' }] }], 2,
+    { generate: { count: 2, prefix: 'O-', label: 'O', values: { Farbe: { cycle: ['rot'] } } } }));
+  const p = proposals.at(-1);
+  service.createDesign(p.draft, p.dialog, p.revision);
+  const uuid = service.dialog(p.dialog).project;
+  const plan = service.planExtension(uuid, { definitionChanges: [{ field: 'Farbe', deactivateValues: ['rot'] }], removeRules: [{ step: 'B', after: ['A'], gateField: 'Farbe' }] });
+  assert.ok(plan.lines.some((l) => /passen danach nicht mehr/.test(l.text)), JSON.stringify(plan.lines));
+  assert.deepEqual(plan.data.steps.find((s) => s.col === plan.data.headers.indexOf('B')).deps, []);
+  assert.equal(plan.data.rows[0][plan.data.headers.indexOf('Farbe')], 'rot');
+  assert.throws(() => service.planExtension(uuid, { removeRules: [{ step: 'A', gateField: 'Farbe' }] }), /gibt es nicht/);
+});
+
+test('single values of generated objects and resource calendars can be set in a draft', () => {
+  const base = process_('Einzel', [{ name: 'Ort', type: 'Text' }], 3, { resources: [{ name: 'Team', perDay: 4, days: '1;2;3' }] });
+  const { data } = buildDesign(patchDesign(base, { overrides: { 'O-002': { Ort: 'Musterstadt' } } }), TODAY);
+  assert.equal(data.rows[1][col(data, 'Ort')], 'Musterstadt');
+  assert.equal(data.rel.mgmt.resources[0].days, '1;2;3');
+  assert.throws(() => buildDesign({ ...base, overrides: { 'O-009': { Ort: 'x' } } }, TODAY), /gibt es nicht/);
+});
+
+test('traceability stays with the created project when the conversation is deleted', (t) => {
+  const { service, call, proposals } = temp(t);
+  const dialog = call('requirements_ask', { questions: [{ id: 'q', question: 'Frage?', answer: 'ja' }] }).body.dialog;
+  call('project_design', { ...process_('Spur', [{ name: 'A', role: 'step' }], 1), dialog });
+  service.createDesign(proposals.at(-1).draft, dialog, proposals.at(-1).revision);
+  service.saveChat({ id: 'c', title: 'T', updatedAt: TODAY, messages: [], usage: { input: 0, output: 0, requests: 0 }, dialog, unfinished: 'offen' });
+  assert.equal(service.chats()[0].unfinished, true);
+  service.deleteChat('c');
+  assert.equal(service.requirementMatrix(service.dialog(dialog).project).length, 1);
+});

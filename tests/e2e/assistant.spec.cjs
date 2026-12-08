@@ -124,6 +124,11 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await page.getByLabel('Projektname').fill('Hausanschlüsse Nord');
   await button(page, 'Änderungen als neue Revision prüfen').click();
   await expect(page.getByText('Entwurfsrevision 2')).toBeVisible();
+  await page.getByText('Entwurf bearbeiten').click();
+  await page.getByLabel('Feld oder Schritt').selectOption('Bau');
+  await page.getByLabel('Tage vor Termin, ab denen Team geprüft wird').fill('9');
+  await button(page, 'Regeln als neue Revision prüfen').click();
+  await expect(page.getByRole('region', { name: 'Prozessschritte' })).toContainText('ab 9 Tage vor Termin');
   await button(page, 'Projekt anlegen').click();
   await expect(page.locator('#status')).toContainText('Projekt angelegt');
   expect(await count()).toBe(before + 1);

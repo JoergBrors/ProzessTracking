@@ -11,7 +11,7 @@ let messages: Message[] = [];
 const tools: string[] = [];
 let busy = false;
 type Plan = { id: string } & (
-  | { kind: 'design'; preview: DesignPreview; revision: number; dialog: string; changes?: { kind: string; added: string[]; removed: string[] }[] }
+  | { kind: 'design'; preview: DesignPreview; draft: Record<string, any>; revision: number; dialog: string; changes?: { kind: string; added: string[]; removed: string[] }[] }
   | { kind: 'manage'; project: string; name: string; text: string }
   | { kind: 'change'; project: string; name: string; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
   | { kind: 'extend'; project: string; name: string; lines: { kind: string; object: string; text: string }[] }
@@ -19,11 +19,12 @@ type Plan = { id: string } & (
 let plan: Plan | null = null;
 let dialog: Dialog | null = null;
 let chatId = '';
+let unfinished = '';
 let offered: { id: string; name: string; label: string } | null = null;
 /** The project taken over in this conversation; follow-up questions are about it. */
 let about: { uuid: string; name: string } | null = null;
 const used = { input: 0, output: 0, requests: 0, cached: 0 };
-const reset = () => { messages = []; tools.length = 0; plan = null; dialog = null; about = null; offered = null; chatId = ''; Object.assign(used, { input: 0, output: 0, requests: 0, cached: 0 }); };
+const reset = () => { messages = []; tools.length = 0; plan = null; dialog = null; about = null; offered = null; chatId = ''; unfinished = ''; Object.assign(used, { input: 0, output: 0, requests: 0, cached: 0 }); };
 
 /** External MCP servers: add, sign in, check, remove. */
 async function serverPanel() {
@@ -152,7 +153,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
             await openProject(about!.uuid);
           } finally { close(); }
         }, '✓ Projekt angelegt'), { className: 'primary' }),
-        discard()), p.changes, (patch) => run(async () => { plan = await pt['aiEditDraft']!(p.dialog, patch); drawPlan(); }, '✓ Entwurf geändert')));
+        discard()), p.changes, (patch) => run(async () => { plan = await pt['aiEditDraft']!(p.dialog, patch); drawPlan(); }, '✓ Entwurf geändert'), p.draft));
     }
     if (p.kind === 'draft') {
       const d = p.preview, notes = (title: string, items: string[]) => (items.length ? [h('h4', {}, title), h('ul', {}, ...items.map((x) => h('li', {}, x)))] : []);
@@ -218,6 +219,10 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     question.value = 'Meine Antworten sind gespeichert. Bitte mach weiter: frage nur, was jetzt noch nötig ist, sonst entwirf das Projekt.';
     send.click();
   }));
+  // a question without an answer is sent again only when the user says so
+  const resume = h('div');
+  const drawResume = () => resume.replaceChildren(...(unfinished ? [h('div', { className: 'card' }, h('p', {}, 'Diese Frage wurde nicht beantwortet: ' + unfinished),
+    button('Erneut senden', () => { question.value = unfinished; send.click(); }))] : []));
   const download = h('div');
   const drawFile = () => {
     const f = offered;
@@ -239,7 +244,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     reset();
     if (id) {
       const found = await pt['aiChat']!(id);
-      chatId = id; messages = found.messages; about = found.about; plan = found.plan; dialog = found.dialog; Object.assign(used, found.usage);
+      chatId = id; unfinished = found.unfinished ?? ''; messages = found.messages; about = found.about; plan = found.plan; dialog = found.dialog; Object.assign(used, found.usage);
     } else await pt['aiDiscard']!();
     await redraw();
   });
@@ -363,6 +368,8 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     messages = turn.messages;
     plan = turn.plan;
     dialog = turn.dialog;
+    unfinished = '';
+    drawResume();
     drawForm();
     offered = turn.file;
     drawFile();
@@ -391,12 +398,16 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
       await showTurn(turn);
       question.value = '';
     } catch (e) {
+      // the service has kept the question; the conversation continues under the same entry
+      const [latest] = await pt['aiChats']!();
+      if (latest?.unfinished) { chatId = latest.id; unfinished = question.value.trim(); drawResume(); await drawChats(); }
       draw();
       throw e;
     } finally { busy = false; send.disabled = false; live.hidden = true; live.textContent = ''; }
   }), { className: 'primary', disabled: !s.configured || busy });
   draw();
   drawForm();
+  drawResume();
   question.onkeydown = (e) => {
     if (e.key === 'Escape') suggestions.hidden = true;
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
@@ -408,13 +419,13 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     h('div', { className: 'toolbar' }, h('label', { className: 'filebutton' }, attach, h('span', {}, '📎 Datei anhängen')), field('Art der Antwort', mode),
       h('span', { className: 'spacer' }), button('Abbrechen', () => run(() => pt['aiCancel']!())), send), webNote, mcpNote);
   const chat = h('section', { className: 'chat' }, h('h2', {}, 'Fragen zu Ihren Projekten'),
-    h('div', { className: 'toolbar' }, chats, button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); choose(null); drawCalls(null); reports.replaceChildren(); draw(); drawForm(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), remove,
+    h('div', { className: 'toolbar' }, chats, button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); choose(null); drawCalls(null); reports.replaceChildren(); draw(); drawResume(); drawForm(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), remove,
       h('span', { className: 'spacer' }), infoButton, location.hash === '#assistant' ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!())),
       button('Delegations-Rücklauf einlesen', () => {
         if (!state.open) return status('Bitte zuerst das Projekt öffnen, aus dem delegiert wurde.');
         returnPanel(returns);
       })),
-    info, returns, context, log, live, form, proposal, reports, outbox, download, composer,
+    info, returns, context, log, live, resume, form, proposal, reports, outbox, download, composer,
     h('p', { className: 'muted small' }, 'Enter sendet, Umschalt+Enter macht eine neue Zeile. Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'));
   // a file dropped anywhere on the chat, or pasted into it (screenshot, copied picture or file)
   const take = (data: DataTransfer | null, e: Event) => {

@@ -3,7 +3,7 @@
 import type { ProjectData } from '../model.js';
 import type { ExtensionLine } from './extend.js';
 import { FIELD_TYPES } from './contract.js';
-import { emptyDefinitions, exprFromNames, recomputeRow, validateDefinitions } from './definitions.js';
+import { definitionImpact, emptyDefinitions, exprFromNames, recomputeRow, validateDefinitions } from './definitions.js';
 import { convertValues } from './kinds.js';
 import { emptyAgile, type Relations } from './relations.js';
 
@@ -68,6 +68,47 @@ export function addDefinitions(source: ProjectData, input: unknown, lines: Exten
   const typed = convertValues(source.defs, checked, source.rows, source.id);
   if (typed.converted) lines.push({ kind: 'Hinweis', object: '', text: `${typed.converted} vorhandene Werte werden in das neue Format umgewandelt.` });
   const rows = checked.formulas.length || typed.converted ? typed.rows.map((r) => recomputeRow(checked, r)) : source.rows;
+  return { ...source, defs: checked, rows };
+}
+
+/** Changes existing definitions. Stored values are never deleted: list values are deactivated, and the preview counts what no longer fits. */
+export function changeDefinitions(source: ProjectData, input: unknown, lines: ExtensionLine[]): ProjectData {
+  const items = array(input, 'Änderungen an Definitionen', 50);
+  if (!items.length) return source;
+  const defs = structuredClone(source.defs ?? emptyDefinitions());
+  for (const item of items) {
+    only(item, ['field', 'type', 'mandatory', 'deactivateValues', 'activateValues', 'removePattern', 'removeDefinition'], 'Änderung');
+    const col = column(source, item.field), name = source.headers[col]!;
+    const def = defs.fields.find((f) => f.col === col) ?? fail(`${name} hat noch keine Felddefinition`);
+    const said: string[] = [];
+    if (item.removeDefinition === true) {
+      defs.fields = defs.fields.filter((f) => f !== def);
+      defs.formulas = defs.formulas.filter((f) => f.col !== col);
+      lines.push({ kind: 'Feldtyp', object: '', text: `${name}: Felddefinition entfernt; die Werte bleiben als Text` });
+      continue;
+    }
+    if (item.type !== undefined && item.type !== def.type) {
+      if (!FIELD_TYPES.includes(item.type)) fail(`${name}: Typ ist ${FIELD_TYPES.join(', ')}`);
+      said.push(`Typ ${def.type} → ${item.type}`);
+      def.type = item.type;
+    }
+    if (typeof item.mandatory === 'boolean') { def.mandatory = item.mandatory; said.push(item.mandatory ? 'Pflichtfeld' : 'kein Pflichtfeld'); }
+    for (const [key, active, word] of [['deactivateValues', false, 'deaktiviert'], ['activateValues', true, 'wieder aktiv']] as const) {
+      for (const v of array(item[key], `${name}: Werte`, 200)) {
+        const entry = defs.entries.find((e) => e.list === def.list && e.display === v) ?? fail(`${name}: Den Wert ${String(v)} gibt es nicht`);
+        entry.active = active;
+        said.push(`${entry.display} ${word}`);
+      }
+    }
+    if (item.removePattern === true && def.regex !== undefined) { delete def.regex; said.push('Muster entfernt'); }
+    if (said.length) lines.push({ kind: 'Feldtyp', object: '', text: `${name}: ${said.join(', ')}` });
+  }
+  const checked = validateDefinitions(defs, source.headers);
+  const typed = convertValues(source.defs, checked, source.rows, source.id);
+  const rows = typed.converted ? typed.rows.map((r) => recomputeRow(checked, r)) : typed.rows;
+  const bad = definitionImpact(checked, source.headers, rows, source.id, source.defs);
+  if (typed.converted) lines.push({ kind: 'Hinweis', object: '', text: `${typed.converted} vorhandene Werte werden in das neue Format umgewandelt.` });
+  if (bad.length) lines.push({ kind: 'Hinweis', object: '', text: `${bad.length} vorhandene Werte passen danach nicht mehr, zum Beispiel ${bad[0]!.object}: ${bad[0]!.error}` });
   return { ...source, defs: checked, rows };
 }
 

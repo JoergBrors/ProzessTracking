@@ -21,7 +21,7 @@ export function capabilities(tools: string[]) {
       'Eigene Aufgaben mit anderem Feldsatz neben den Objekten eines Projekts: übergreifende Punkte sind Meilensteine',
       'Dateianhänge an Objekten: Nachweise sind Referenzfelder',
       'Prüfung, ob eine zugeordnete Ressource qualifiziert ist',
-      'Ändern oder Löschen bestehender Felddefinitionen durch den Assistenten',
+      'Löschen von Feldern, Spalten, Objekten oder gespeicherten Werten durch den Assistenten',
     ],
   };
 }

@@ -68,7 +68,13 @@ export function createAssistant(service: AppService, version: string, simulated:
   let offer: (FileOffer & { id: string }) | null = null;
   let dialogId = '';
   const mcp = createMcpServer(service, version, (p) => {
-    if (p.kind === 'dialog') { dialogId = p.dialog; return; }
+    if (p.kind === 'dialog') {
+      dialogId = p.dialog;
+      // kept at once, so that an interrupted run does not lose its dialog
+      const found = service.chat(current);
+      if (found?.unfinished) service.saveChat({ ...found, dialog: p.dialog });
+      return;
+    }
     if (p.kind === 'design') dialogId = p.dialog;
     if (p.kind === 'file') offer = { ...p.file, id: randomUUID() };
     else plan = { ...p, id: randomUUID() };
@@ -97,7 +103,7 @@ export function createAssistant(service: AppService, version: string, simulated:
   /** Stores the conversation and says what the window has to show. */
   function finish(turn: Turn, title: string, chat: unknown, about: string, external: boolean) {
     const former = service.chat(chat);
-    const id = former?.id ?? randomUUID();
+    const id = former?.id ?? (typeof chat === 'string' && chat ? chat : randomUUID());
     const open = plan as (Change & { id: string }) | null;
     // long results of external tools are kept short in the stored conversation
     const messages = turn.stopped === 'approval' ? turn.messages : turn.messages.map((m) => (m.role === 'tool' && m.content.length > 20_000 ? { ...m, content: m.content.slice(0, 20_000) + ' [gekürzt]' } : m));
@@ -184,6 +190,13 @@ export function createAssistant(service: AppService, version: string, simulated:
       offer = null;
       calls = null;
       const timer = setTimeout(() => running?.abort(), mode === 'mcp' ? 600_000 : 180_000);
+      // stored before sending: after an error or a restart the question is still there
+      if (mode !== 'mcp' && mode !== 'web') {
+        const former = service.chat(chat);
+        chat = former?.id ?? randomUUID();
+        current = String(chat);
+        service.saveChat({ ...(former ?? { id: current, title: question.trim().slice(0, 80), about: String(about ?? ''), messages: history, usage: { input: 0, output: 0, requests: 0 } }), updatedAt: new Date().toISOString(), unfinished: question.trim() });
+      }
       try {
         const model = (attachment?.image || attachment?.pdf) && c.vision ? c.vision : mode === 'deep' && c.strong ? c.strong : c.model;
         let turn: Turn;

@@ -117,18 +117,50 @@ function graph(steps: DesignPreview['steps']): HTMLElement | null {
   return h('details', {}, h('summary', {}, 'Abhängigkeiten als Bild'), box);
 }
 
-/** Small changes of the draft without the assistant; every change is a new, checked revision. */
-function editor(p: DesignPreview, goal: string, change: (patch: object) => void): HTMLElement {
-  const name = h('input', { value: p.name }), aim = h('textarea', { rows: 2, value: goal });
-  const field = select([['', '–'], ...p.fields.map((f): [string, string] => [f.name, f.name])], '');
+/** Changes of the draft without the assistant; every change is a new, checked revision. */
+function editor(p: DesignPreview, draft: Record<string, any>, change: (patch: object) => void): HTMLElement {
+  const name = h('input', { value: p.name }), aim = h('textarea', { rows: 2, value: p.goal });
+  const chosen = select([['', '–'], ...p.fields.map((f): [string, string] => [f.name, f.name])], '');
+  const detail = h('div');
+  chosen.addEventListener('change', () => {
+    const f = (draft['fields'] as any[]).find((x) => x.name === chosen.value);
+    const step = p.steps.find((s) => s.name === chosen.value), shown = p.fields.find((x) => x.name === chosen.value);
+    if (!shown) return detail.replaceChildren();
+    const lines = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean);
+    if (step) {
+      const required = h('input', { type: 'checkbox', checked: step.required });
+      const after = h('input', { value: step.after.join(', ') });
+      const gates: any[] = (f?.gates ?? []).map((g: object) => ({ ...g }));
+      const days = gates.filter((g) => g.whenDate !== undefined).map((g) => {
+        const input = h('input', { type: 'number', min: '0', value: String(g.days) });
+        input.addEventListener('change', () => { g.days = Number(input.value); });
+        return h('label', {}, `Tage vor ${g.whenDate}, ab denen ${g.field} geprüft wird`, input);
+      });
+      const drop = gates.map((g) => h('input', { type: 'checkbox' }));
+      return detail.replaceChildren(h('label', { className: 'check' }, required, ' Pflichtschritt'), h('label', {}, 'Erst nach (Schritte, mit Komma getrennt)', after), ...days,
+        ...gates.map((_, i) => h('label', { className: 'check' }, drop[i]!, ` Bedingung entfernen: ${step.gates[i]}`)),
+        button('Regeln als neue Revision prüfen', () => change({ fields: [{ name: chosen.value, role: 'step', required: required.checked, after: lines(after.value), gates: gates.filter((_, i) => !drop[i]!.checked) }] })));
+    }
+    const type = select([['', 'ohne Typ'], ...['Text', 'Langtext', 'Zahl', 'Währung', 'Prozent', 'Datum', 'Ja/Nein', 'Einzelauswahl', 'Mehrfachauswahl', 'URL', 'E-Mail'].map((t): [string, string] => [t, t])], f?.type ?? '');
+    const mandatory = h('input', { type: 'checkbox', checked: shown.mandatory }), values = h('input', { value: (f?.values ?? []).join(', ') }), help = h('textarea', { rows: 2, value: shown.help });
+    detail.replaceChildren(h('label', {}, 'Feldtyp', type), h('label', { className: 'check' }, mandatory, ' Pflichtfeld'), h('label', {}, 'Auswahlwerte (mit Komma getrennt)', values), h('label', {}, 'Hilfetext', help),
+      button('Feld als neue Revision prüfen', () => change({ fields: [{ name: chosen.value, type: type.value || undefined, mandatory: mandatory.checked, values: lines(values.value), help: help.value }] })));
+  });
+  const object = h('input'), field = select([['', '–'], ...p.headers.map((x): [string, string] => [x, x])], ''), value = h('input');
   return h('details', {}, h('summary', {}, 'Entwurf bearbeiten'),
     h('label', {}, 'Projektname', name), h('label', {}, 'Ziel', aim),
     h('div', { className: 'toolbar' }, button('Änderungen als neue Revision prüfen', () => change({ name: name.value, goal: aim.value }))),
-    h('label', {}, 'Feld oder Schritt', field),
-    h('div', { className: 'toolbar' }, button('Aus dem Entwurf entfernen', () => { if (field.value) change({ removeFields: [field.value] }); })));
+    h('label', {}, 'Feld oder Schritt', chosen), detail,
+    h('div', { className: 'toolbar' }, button('Aus dem Entwurf entfernen', () => { if (chosen.value) change({ removeFields: [chosen.value] }); })),
+    h('label', {}, 'Objekt-ID', object), h('label', {}, 'Feld des Objekts', field), h('label', {}, 'Wert des Objekts', value),
+    h('div', { className: 'toolbar' }, button('Wert als neue Revision prüfen', () => {
+      if (!object.value.trim() || !field.value) return status('Bitte Objekt-ID und Feld angeben');
+      const all = draft['overrides'] ?? {};
+      change({ overrides: { ...all, [object.value.trim()]: { ...all[object.value.trim()], [field.value]: value.value } } });
+    })));
 }
 
-export function designPreview(p: DesignPreview, revision: number, actions: HTMLElement, changes: { kind: string; added: string[]; removed: string[] }[] = [], change?: (patch: object) => void): HTMLElement {
+export function designPreview(p: DesignPreview, revision: number, actions: HTMLElement, changes: { kind: string; added: string[]; removed: string[] }[] = [], change?: (patch: object) => void, draft: Record<string, any> = {}): HTMLElement {
   const notes = (title: string, items: string[]) => (items.length ? [h('h4', {}, title), h('ul', {}, ...items.map((x) => h('li', {}, x)))] : []);
   const part = (title: string, head: string[], rows: string[][], open = false) => (rows.length ? h('details', { open }, h('summary', {}, `${title} (${rows.length})`), table(head, rows, title)) : null);
   return h('div', { className: 'card' }, h('h3', {}, `Projektentwurf: ${p.name}`),
@@ -138,7 +170,7 @@ export function designPreview(p: DesignPreview, revision: number, actions: HTMLE
     ...notes('Nicht umsetzbar', p.unsupported),
     changes.length ? part('Änderungen zur vorigen Revision', ['Bereich', 'Neu', 'Entfallen'], changes.map((c) => [c.kind, c.added.join(', ') || '–', c.removed.join(', ') || '–']), true) : null,
     graph(p.steps),
-    change ? editor(p, p.goal, change) : null,
+    change ? editor(p, draft, change) : null,
     part('Prozessschritte', ['Gruppe', 'Schritt', 'Pflicht', 'Erst nach', 'Bedingungen'], p.steps.map((s) => [s.group || '–', s.name, s.required ? 'ja' : 'nein', s.after.join(', ') || '–', s.gates.join('; ') || '–']), true),
     part('Felder', ['Gruppe', 'Feld', 'Typ', 'Pflicht', 'Werte', 'Hilfe'], p.fields.map((f) => [f.group || '–', f.name, f.type, f.mandatory ? 'ja' : '', f.values, f.help])),
     part('Objekte (die ersten)', p.headers, p.sample),

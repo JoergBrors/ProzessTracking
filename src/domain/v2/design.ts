@@ -20,7 +20,8 @@ export interface DesignField {
   kind?: Kind; required?: boolean; after?: string[]; gates?: unknown[];
 }
 export interface Design {
-  resources?: { name: string; capacity?: number; rate?: number }[];
+  resources?: { name: string; capacity?: number; rate?: number; perDay?: number; days?: string }[];
+  overrides?: Record<string, Record<string, string>>;
   name: string; type: (typeof PROJECT_TYPES)[number]; goal: string; fields: DesignField[];
   objects?: { values: Record<string, string>; phase?: string; resources?: string[] }[];
   generate?: { count: number; prefix: string; label: string; phases?: { name: string; size: number }[]; values?: Record<string, { cycle?: string[]; from?: string; stepDays?: number; every?: number }> };
@@ -51,7 +52,7 @@ export interface BuiltDesign {
 }
 
 export function buildDesign(input: unknown, today: string): BuiltDesign {
-  only(input, ['name', 'type', 'goal', 'fields', 'objects', 'generate', 'links', 'milestones', 'costs', 'risks', 'board', 'sprints', 'workdays', 'deadlineWorkdays', 'durationField', 'assumptions', 'questions', 'unsupported', 'coverage', 'demo', 'resources'], 'Projekt');
+  only(input, ['name', 'type', 'goal', 'fields', 'objects', 'generate', 'links', 'milestones', 'costs', 'risks', 'board', 'sprints', 'workdays', 'deadlineWorkdays', 'durationField', 'assumptions', 'questions', 'unsupported', 'coverage', 'demo', 'resources', 'overrides'], 'Projekt');
   const d = input as Design;
   const name = text(d.name, 'Name', 120), goal = text(d.goal, 'Ziel', 2000);
   if (!PROJECT_TYPES.includes(d.type)) fail('type ist ' + PROJECT_TYPES.join(', '));
@@ -123,17 +124,22 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
   }
   // master data of resources; assignments of objects refer to them by name
   const master = array(d.resources, 'Ressourcenstamm', 200).map((r, i) => {
-    only(r, ['name', 'capacity', 'rate'], 'Ressource');
+    only(r, ['name', 'capacity', 'rate', 'perDay', 'days'], 'Ressource');
+    if (r.days !== undefined && !/^[1-7](;[1-7])*$/.test(r.days)) fail('Ressource: days sind Wochentage wie 1;2;3 (1 = Montag)');
     const amount = (v: unknown) => (v === undefined ? 0 : typeof v === 'number' && v >= 0 && v <= 1e9 ? v : fail('Ressource: capacity und rate sind Zahlen ab 0'));
-    return { id: 'RS' + (i + 1), name: text(r.name, 'Name der Ressource', 200), capacity: amount(r.capacity), rate: amount(r.rate) };
+    return { id: 'RS' + (i + 1), name: text(r.name, 'Name der Ressource', 200), capacity: amount(r.capacity), rate: amount(r.rate), ...(r.perDay !== undefined ? { perDay: amount(r.perDay) } : {}), ...(r.days ? { days: r.days as string } : {}) };
   });
   if (master.length) rel.mgmt = { ...rel.mgmt, resources: master };
+  const overrides = new Map(Object.entries(d.overrides ?? {}));
   const ids = new Set<string>();
   const rows = all.map((o, n) => {
     only(o, ['values', 'phase', 'resources'], 'Objekt');
     let row: string[] = headers.map((_, i): string => { const step = steps.find((s) => s.col === i); return step && (step.kind ?? 'status') === 'status' ? 'Offen' : ''; });
     row = withDefaults(data.defs, row);
-    for (const [field, value] of Object.entries(o.values ?? {})) {
+    const own = o.values?.[headers[id]!]?.trim() || 'OBJ-' + String(n + 1).padStart(3, '0');
+    const changed = overrides.get(own);
+    overrides.delete(own);
+    for (const [field, value] of Object.entries({ ...o.values, ...changed })) {
       const c = col(field), step = steps.find((s) => s.col === c);
       const v = String(value);
       if (v.length > 4000) fail(`${field}: Wert zu lang`);
@@ -156,6 +162,7 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
     assignResources(rel, key, o.resources, lines);
     return recomputeRow(data.defs, row);
   });
+  if (overrides.size) fail(`Objekt ${[...overrides.keys()][0]} gibt es nicht`);
   const resolve = (v: unknown) => (ids.has(String(v)) ? String(v) : fail(`Objekt ${String(v)} gibt es nicht`));
   for (const l of array(d.links, 'Vorgänger', 5000)) { only(l, ['from', 'to'], 'Vorgänger'); rel.links.push({ from: resolve(l.from), to: resolve(l.to), type: 'EA', lag: 0 }); }
   if (hasCycle(rel.links)) fail('Die Vorgänger bilden einen Kreis');

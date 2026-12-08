@@ -17,6 +17,13 @@ export function structureView(root: HTMLElement) {
 
   root.append(h('p', { className: 'muted' }, 'Gliedern Sie die Objekte in verschachtelte Themenblöcke und legen Sie fest, welches Objekt vor einem anderen fertig oder begonnen sein muss. Terminberechnung folgt später. ', tip('structure')));
 
+  // requirements that led to this project, if the assistant created it
+  const trace = h('div');
+  root.append(trace);
+  void pt['requirementMatrix']!(open.uuid).then((rows: string[][]) => {
+    if (rows.length) trace.append(h('details', { className: 'card' }, h('summary', {}, `Anforderungen dieses Projekts (${rows.length})`), table(['ID', 'Frage', 'Antwort', 'Herkunft', 'Status', 'Umgesetzt durch'], rows, 'Anforderungen')));
+  });
+
   // ---- blocks
   const blockBox = h('div');
   const labelOf = (numbers: Map<string, string>, id: string) => `${numbers.get(id)} ${rel.blocks.find((b) => b.id === id)?.name}`;

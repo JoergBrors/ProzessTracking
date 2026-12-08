@@ -63,7 +63,7 @@ function asideName(root: string, name: string): string {
   const stem = name.replace(/\.master\.xlsx$/i, ''), stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
   for (let n = 1; ; n++) { const path = join(root, `${stem} (extern ${stamp}${n > 1 ? ' ' + n : ''}).xlsx`); if (!existsSync(path)) return path; }
 }
-export interface Chat { /** requirements dialog of this conversation */ dialog?: string; id: string; title: string; updatedAt: string; about: string; usage: { input: number; output: number; requests: number; cached?: number }; messages: unknown[]; /** a proposal not yet confirmed or discarded */ pending?: unknown }
+export interface Chat { /** a question that got no answer; it is sent again only when the user says so */ unfinished?: string; /** requirements dialog of this conversation */ dialog?: string; id: string; title: string; updatedAt: string; about: string; usage: { input: number; output: number; requests: number; cached?: number }; messages: unknown[]; /** a proposal not yet confirmed or discarded */ pending?: unknown }
 const CHAT_LIMIT = 30;
 
 export class AppService {
@@ -1373,7 +1373,7 @@ export class AppService {
       return Array.isArray(list) ? list.filter((c): c is Chat => !!c && typeof c.id === 'string' && typeof c.title === 'string' && typeof c.updatedAt === 'string' && Array.isArray(c.messages)) : [];
     } catch { return []; }
   }
-  chats() { return this.storedChats().map(({ id, title, updatedAt }) => ({ id, title, updatedAt })); }
+  chats() { return this.storedChats().map(({ id, title, updatedAt, unfinished }) => ({ id, title, updatedAt, unfinished: !!unfinished })); }
   chat(id: unknown) { return this.storedChats().find((c) => c.id === id) ?? null; }
   /** Newest first; the oldest conversations drop out above the limit. */
   saveChat(chat: Chat) {
@@ -1382,9 +1382,9 @@ export class AppService {
     this.changed();
   }
   deleteChat(id: unknown) {
-    // the requirements dialog belongs to the conversation and goes with it
+    // an open requirements dialog goes with its conversation; the one of a created project stays as its traceability
     const dialog = this.storedChats().find((c) => c.id === id)?.dialog;
-    if (dialog) this.repo.setMeta('ai:dialogs', JSON.stringify(this.storedDialogs().filter((d) => d.id !== dialog)));
+    if (dialog) this.repo.setMeta('ai:dialogs', JSON.stringify(this.storedDialogs().filter((d) => d.id !== dialog || !!d.project)));
     this.repo.setMeta('ai:chats', JSON.stringify(this.storedChats().filter((c) => c.id !== id)));
     this.changed();
   }
