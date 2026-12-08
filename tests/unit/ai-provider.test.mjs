@@ -1,4 +1,5 @@
 // Epic #19: provider gateway and assistant loop against a simulated provider. No network, made-up keys.
+import { slim } from '../../dist/service/ai/assistant.js';
 import { createHash } from 'node:crypto';
 import { gateway, serverUrl } from '../../dist/service/ai/remote-mcp.js';
 import { signIn } from '../../dist/service/ai/oauth.js';
@@ -177,4 +178,13 @@ test('external MCP: an unmarked tool waits for confirmation, a destructive one i
   assert.equal(sent.length, 0);
   assert.equal((await waiting[0].run()).text, 'ok');
   assert.deepEqual(sent, [{ name: 'add_card', arguments: { front: 'A' } }]);
+});
+
+test('older tool results are not sent again, those of the previous question are', () => {
+  const long = 'x'.repeat(2000);
+  const history = [{ role: 'user', content: 'a' }, { role: 'tool', content: long, toolCallId: '1' }, { role: 'user', content: 'b' }, { role: 'tool', content: long, toolCallId: '2' }];
+  const out = slim(history);
+  assert.match(out[1].content, /entfernt/);
+  assert.equal(out[3].content, long);
+  assert.equal(history[1].content, long);
 });

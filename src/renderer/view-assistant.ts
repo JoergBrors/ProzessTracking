@@ -18,8 +18,8 @@ let chatId = '';
 let offered: { id: string; name: string; label: string } | null = null;
 /** The project taken over in this conversation; follow-up questions are about it. */
 let about: { uuid: string; name: string } | null = null;
-const used = { input: 0, output: 0, requests: 0 };
-const reset = () => { messages = []; tools.length = 0; plan = null; about = null; offered = null; chatId = ''; Object.assign(used, { input: 0, output: 0, requests: 0 }); };
+const used = { input: 0, output: 0, requests: 0, cached: 0 };
+const reset = () => { messages = []; tools.length = 0; plan = null; about = null; offered = null; chatId = ''; Object.assign(used, { input: 0, output: 0, requests: 0, cached: 0 }); };
 
 /** External MCP servers: add, sign in, check, remove. */
 async function serverPanel() {
@@ -123,7 +123,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   const drawUsage = () => {
     const n = (v: number) => v.toLocaleString('de-DE');
     const cost = priceIn.value && priceOut.value ? (used.input * Number(priceIn.value) + used.output * Number(priceOut.value)) / 1e6 : null;
-    figures.textContent = `Dieses Gespräch: ${n(used.requests)} Anfragen an den Anbieter, ${n(used.input)} Eingabe- und ${n(used.output)} Ausgabe-Token. `
+    figures.textContent = `Dieses Gespräch: ${n(used.requests)} Anfragen an den Anbieter, ${n(used.input)} Eingabe- und ${n(used.output)} Ausgabe-Token. ` + (used.cached ? `Davon ${n(used.cached)} Eingabe-Token aus dem Zwischenspeicher des Anbieters, die meist günstiger sind (in der Schätzung zum vollen Preis). ` : '')
       + (cost === null ? 'Für Kosten bitte beide Preise eintragen.' : `Geschätzte Kosten: ${cost.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`);
   };
   priceIn.oninput = priceOut.oninput = () => { localStorage.setItem(priceKey, JSON.stringify({ input: priceIn.value, output: priceOut.value })); drawUsage(); };
@@ -326,7 +326,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   /** Shows an answer of the assistant. */
   const showTurn = async (turn: any) => {
     chatId = turn.chat;
-    used.input += turn.usage.input; used.output += turn.usage.output; used.requests += turn.usage.requests;
+    used.input += turn.usage.input; used.output += turn.usage.output; used.requests += turn.usage.requests; used.cached += turn.usage.cached ?? 0;
     drawUsage();
     messages = turn.messages;
     plan = turn.plan;

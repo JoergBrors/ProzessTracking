@@ -108,7 +108,7 @@ export async function listModels(fetcher: Fetch, profile: Profile, secret: Secre
 export interface ToolCall { id: string; name: string; arguments: string }
 export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string; /** output items of the Responses API, sent back unchanged */ items?: unknown[]; /** an image the user attached to this question, as a data URL */ image?: string; /** an attached PDF as a data URL */ file?: { name: string; data: string } }
 export interface ToolSpec { name: string; description: string; inputSchema: object }
-export interface Reply { text: string; toolCalls: ToolCall[]; tokens: number; input: number; output: number; items?: unknown[] }
+export interface Reply { text: string; toolCalls: ToolCall[]; tokens: number; input: number; output: number; items?: unknown[]; /** input tokens the provider took from its cache */ cached?: number }
 
 /** Responses API. Nothing is stored at the provider (`store: false`), so the conversation including reasoning items travels with each call. */
 async function respond(fetcher: Fetch, profile: Profile, secret: Secret, model: string, messages: Message[], tools: ToolSpec[], signal?: AbortSignal, onText?: (text: string) => void): Promise<Reply> {
@@ -135,7 +135,7 @@ async function respond(fetcher: Fetch, profile: Profile, secret: Secret, model: 
   const text = output.filter((o) => o.type === 'message').flatMap((o) => o.content ?? []).map((c: any) => c.text ?? c.refusal ?? '').join('');
   const toolCalls = output.filter((o) => o.type === 'function_call').map((o) => ({ id: String(o.call_id), name: String(o.name), arguments: String(o.arguments ?? '{}') }));
   if (!text && !toolCalls.length) throw new ProviderError('RESPONSE', 'Die Antwort enthält keine Nachricht.');
-  return { text, toolCalls, tokens: Number(result.usage?.total_tokens) || 0, input: Number(result.usage?.input_tokens) || 0, output: Number(result.usage?.output_tokens) || 0, items: output };
+  return { text, toolCalls, tokens: Number(result.usage?.total_tokens) || 0, input: Number(result.usage?.input_tokens) || 0, output: Number(result.usage?.output_tokens) || 0, items: output, cached: Number(result.usage?.input_tokens_details?.cached_tokens) || 0 };
 }
 
 export async function chat(fetcher: Fetch, profile: Profile, secret: Secret, model: string, messages: Message[], tools: ToolSpec[], signal?: AbortSignal, onText?: (text: string) => void): Promise<Reply> {
@@ -159,6 +159,7 @@ export async function chat(fetcher: Fetch, profile: Profile, secret: Secret, mod
     tokens: Number(result.usage?.total_tokens) || 0,
     input: Number(result.usage?.prompt_tokens) || 0,
     output: Number(result.usage?.completion_tokens) || 0,
+    cached: Number(result.usage?.prompt_tokens_details?.cached_tokens) || 0,
   };
 }
 

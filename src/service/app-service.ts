@@ -60,7 +60,7 @@ function asideName(root: string, name: string): string {
   const stem = name.replace(/\.master\.xlsx$/i, ''), stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
   for (let n = 1; ; n++) { const path = join(root, `${stem} (extern ${stamp}${n > 1 ? ' ' + n : ''}).xlsx`); if (!existsSync(path)) return path; }
 }
-export interface Chat { id: string; title: string; updatedAt: string; about: string; usage: { input: number; output: number; requests: number }; messages: unknown[]; /** a proposal not yet confirmed or discarded */ pending?: unknown }
+export interface Chat { id: string; title: string; updatedAt: string; about: string; usage: { input: number; output: number; requests: number; cached?: number }; messages: unknown[]; /** a proposal not yet confirmed or discarded */ pending?: unknown }
 const CHAT_LIMIT = 30;
 
 export class AppService {

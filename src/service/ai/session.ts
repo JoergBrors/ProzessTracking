@@ -91,7 +91,7 @@ export function createAssistant(service: AppService, version: string, simulated:
     const messages = turn.stopped === 'approval' ? turn.messages : turn.messages.map((m) => (m.role === 'tool' && m.content.length > 20_000 ? { ...m, content: m.content.slice(0, 20_000) + ' [gekürzt]' } : m));
     service.saveChat({
       id, title: former?.title ?? title.slice(0, 80), updatedAt: new Date().toISOString(), about, messages, ...(open?.kind === 'draft' || open?.kind === 'extend' ? { pending: open } : {}),
-      usage: { input: (former?.usage.input ?? 0) + turn.usage.input, output: (former?.usage.output ?? 0) + turn.usage.output, requests: (former?.usage.requests ?? 0) + turn.usage.requests },
+      usage: { input: (former?.usage.input ?? 0) + turn.usage.input, output: (former?.usage.output ?? 0) + turn.usage.output, requests: (former?.usage.requests ?? 0) + turn.usage.requests, cached: ((former?.usage as Turn['usage'] | undefined)?.cached ?? 0) + (turn.usage.cached ?? 0) },
     });
     current = id;
     if (external) outsideChat = id;
