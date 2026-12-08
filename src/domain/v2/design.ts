@@ -57,10 +57,13 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
   const name = text(d.name, 'Name', 120), goal = text(d.goal, 'Ziel', 2000);
   if (!PROJECT_TYPES.includes(d.type)) fail('type ist ' + PROJECT_TYPES.join(', '));
   const fields = array(d.fields, 'Felder', DESIGN_LIMITS.fields).map((f) => (f && typeof f === 'object' ? { ...f } : f)) as DesignField[];
+  const textInstead: string[] = [];
   for (const f of fields) {
     // what the other entries say clearly is not refused: rules make a step, list values make a choice
     if (f && f.role === undefined && (f.gates?.length || f.after?.length || f.kind || f.required !== undefined)) f.role = 'step';
     if (f?.role === 'step' && f.type === 'Status') delete f.type;
+    // a choice without values is meant as a reference field; it becomes text, and the preview says so
+    if (f && f.role !== 'step' && ['Einzelauswahl', 'Mehrfachauswahl', 'Status'].includes(f.type ?? '') && !f.values?.length) { f.type = 'Text'; textInstead.push(String(f.name)); }
     if (f && f.role !== 'step' && !f.type && (f.values?.length || f.mandatory)) f.type = f.values?.length ? 'Einzelauswahl' : 'Text';
   }
   if (!fields.some((f) => f?.role === 'id')) fields.unshift({ name: 'Objekt-ID', role: 'id' });
@@ -92,7 +95,7 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
     return { risk: text(r.risk, 'Risiko', 300), probability: r.probability as string, impact: r.impact as string, measure: String(r.measure ?? '').slice(0, 300) };
   });
   const notes = (v: unknown, n: string) => array(v, n, DESIGN_LIMITS.notes).map((x) => text(x, n, 500));
-  const assumptions = notes(d.assumptions, 'Annahmen'), questions = notes(d.questions, 'Offene Fragen'), unsupported = notes(d.unsupported, 'Nicht unterstützt');
+  const assumptions = [...notes(d.assumptions, 'Annahmen'), ...textInstead.map((n) => `${n}: ohne Auswahlwerte als Textfeld angelegt`)], questions = notes(d.questions, 'Offene Fragen'), unsupported = notes(d.unsupported, 'Nicht unterstützt');
   const section = (title: string, items: string[]) => (items.length ? `\n\n${title}:\n` + items.map((x) => '- ' + x).join('\n') : '');
   const lines: ExtensionLine[] = [];
   let data: ProjectData = {
@@ -182,7 +185,7 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
   if (rel.blocks.length || rel.links.length || rel.mgmt || rel.tracking || rel.plan || rel.risks || rel.agile) data = { ...data, rel };
   data = validate(data);
   if (hasConditionalCycle(data)) fail('Die Regeln können sich gegenseitig blockieren');
-  const coverage = array(d.coverage, 'Abdeckung', 300).map((c) => { only(c, ['requirement', 'elements'], 'Abdeckung'); return { requirement: text(c.requirement, 'Anforderung', 60), elements: array(c.elements, 'Elemente', 100).map((e) => text(e, 'Element', 200)) }; });
+  const coverage = array(d.coverage, 'Abdeckung', 300).map((c) => { only(c, ['requirement', 'elements'], 'Abdeckung'); return { requirement: text(c.requirement, 'Anforderung', 200), elements: array(c.elements, 'Elemente', 100).map((e) => text(e, 'Element', 200)) }; });
   const typeOf = (i: number) => data.defs?.fields.find((f) => f.col === i)?.type ?? (steps.some((s) => s.col === i) ? 'Status' : 'Text');
   return {
     name, type: d.type, goal, data,

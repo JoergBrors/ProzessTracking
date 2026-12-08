@@ -28,7 +28,14 @@ const LOADER: ToolSpec = {
 /** Results of questions before the previous one are not sent again; the model can read them anew. */
 export function slim(history: Message[]): Message[] {
   const previous = history.map((m) => m.role).lastIndexOf('user');
-  return history.map((m, i) => (i < previous && m.role === 'tool' && m.content.length > 1500 ? { ...m, content: '{"note":"Ergebnis einer früheren Frage entfernt. Bei Bedarf erneut abrufen."}' } : m));
+  // large arguments of earlier calls (whole drafts) are not sent again either
+  const note = '{"note":"gekürzt"}', short = (a: string) => (a.length > 1500 ? note : a);
+  return history.map((m, i) => {
+    if (i >= previous) return m;
+    if (m.role === 'tool') return m.content.length > 1500 ? { ...m, content: '{"note":"Ergebnis einer früheren Frage entfernt. Bei Bedarf erneut abrufen."}' } : m;
+    if (!m.toolCalls?.some((c) => c.arguments.length > 1500)) return m;
+    return { ...m, toolCalls: m.toolCalls.map((c) => ({ ...c, arguments: short(c.arguments) })), ...(m.items ? { items: m.items.map((x: any) => (x?.type === 'function_call' ? { ...x, arguments: short(String(x.arguments)) } : x)) } : {}) };
+  });
 }
 
 /** A file the user attached: an image as a data URL, or the text of a text file. */
@@ -103,5 +110,8 @@ export async function ask(
     if (pending.length) { forget(); return { text: reply.text, messages, used, tokens, usage, stopped: 'approval', pending }; }
   }
   forget();
-  return { text: 'Die Grenze für diese Anfrage ist erreicht. Bitte die Frage eingrenzen.', messages, used, tokens, usage, stopped: 'limit' };
+  const text = 'Die Grenze für diese Anfrage ist erreicht. Bitte die Frage eingrenzen oder ein neues Gespräch beginnen.';
+  // kept in the conversation, so that it can be seen later why there is no answer
+  messages.push({ role: 'assistant', content: text });
+  return { text, messages, used, tokens, usage, stopped: 'limit' };
 }

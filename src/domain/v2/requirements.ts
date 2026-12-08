@@ -59,7 +59,7 @@ export function addQuestions(d: Dialog, input: unknown): { dialog: Dialog; added
     requirements.push({
       id, question, type, options, ...(columns.length ? { columns } : {}), category: text(x.category, 60) || 'Allgemein', background: text(x.background, 400), default: text(x.default, 200),
       priority: PRIORITIES.includes(x.priority) ? x.priority : 'RECOMMENDED',
-      ...(x.showIf?.question ? { showIf: { question: text(x.showIf.question, 40), equals: (x.showIf.equals ?? []).map(String).slice(0, 20) } } : {}),
+      ...(x.showIf?.question ? { showIf: { question: text(x.showIf.question, 40), equals: [x.showIf.equals ?? []].flat().map(String).slice(0, 20) } } : {}),
       ...(x.notBefore ? { notBefore: text(x.notBefore, 40) } : {}), ...(Number.isFinite(x.min) ? { min: x.min } : {}), ...(Number.isFinite(x.max) ? { max: x.max } : {}),
       status: said ? 'ANSWERED' : 'OPEN', answer: said, origin: said ? 'USER_EXPLICIT' : 'AI_DERIVED', revision: 1, affects: [],
     });

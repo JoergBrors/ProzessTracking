@@ -73,6 +73,7 @@ export const INVENTORY: Record<string, Availability> = {
   reportHtml: tool('file_offer'),
   documentationHtml: tool('file_offer'),
   patchDraft: tool('draft_update'),
+  linkDialog: { status: 'excluded', reason: 'nur nach Bestätigung durch den Benutzer' },
   requirementMatrix: tool('file_offer'),
   planDesign: tool('project_design'),
   designRevision: tool('project_design'),

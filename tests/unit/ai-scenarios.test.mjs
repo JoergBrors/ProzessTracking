@@ -10,7 +10,7 @@ import { buildDesign, patchDesign } from '../../dist/domain/v2/design.js';
 import { buildDraft } from '../../dist/domain/v2/draft.js';
 import { addQuestions, answer, impact, newDialog } from '../../dist/domain/v2/requirements.js';
 import { AppService } from '../../dist/service/app-service.js';
-import { ask } from '../../dist/service/ai/assistant.js';
+import { ask, slim } from '../../dist/service/ai/assistant.js';
 import { capabilities } from '../../dist/service/ai/capabilities.js';
 import { createMcpServer } from '../../dist/service/ai/mcp.js';
 
@@ -236,4 +236,19 @@ test('storage limits: long conversations are shortened, project dialogs are kept
   service.repo.remove(uuid);
   service.purgeDeleted(uuid, false);
   assert.equal(service.dialog(p.dialog), null);
+});
+
+test('findings from real use: choice without values, single showIf value, no orphan dialogs, classic traceability, short history', (t) => {
+  const { service, call } = temp(t);
+  const done = call('project_design', process_('Nachweis', [{ name: 'Nachweis', type: 'Einzelauswahl' }], 1));
+  assert.equal(done.error, false, done.body.message);
+  const asked = call('requirements_ask', { questions: [{ id: 'a', question: 'A?' }, { id: 'b', question: 'B?', showIf: { question: 'a', equals: 'Ja' } }] });
+  assert.deepEqual(service.dialog(asked.body.dialog).requirements[1].showIf.equals, ['Ja']);
+  assert.equal(call('project_design', process_('Falsch', [{ name: 'D', type: 'Unbekannt' }], 1)).error, true);
+  const uuid = service.createDemo('Klassisch');
+  service.linkDialog(asked.body.dialog, uuid);
+  assert.equal(service.requirementMatrix(uuid).length, 2);
+  const big = 'x'.repeat(3000);
+  const history = [{ role: 'user', content: 'a' }, { role: 'assistant', content: '', toolCalls: [{ id: 'c', name: 'project_draft', arguments: big }], items: [{ type: 'function_call', arguments: big }] }, { role: 'tool', content: '{}', toolCallId: 'c' }, { role: 'user', content: 'b' }];
+  assert.ok(JSON.stringify(slim(history)).length < 500);
 });

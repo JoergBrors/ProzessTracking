@@ -199,7 +199,8 @@ export class AppService {
     let dialog = this.dialog(dialogId) ?? newDialog(randomUUID(), String((design as { name?: unknown })?.name ?? ''), 'PROCESS_CREATE', new Date().toISOString());
     let built: ReturnType<AppService['planDesign']>;
     try { built = this.planDesign(design); } catch (e) {
-      if (dialog.state !== 'COMMITTED' && dialog.state !== 'CANCELLED') // a valid former draft stays open for approval; only a first failed draft makes the dialog invalid
+      // a valid former draft stays open for approval; a refused first attempt without a conversation dialog leaves nothing behind
+      if (this.dialog(dialogId) && dialog.state !== 'COMMITTED' && dialog.state !== 'CANCELLED')
       this.saveDialog(record(dialog.drafts.length ? dialog : moveDialog(dialog, 'DRAFT_INVALID'), 'Entwurf', false, explain(e), new Date().toISOString()));
       throw e;
     }
@@ -245,6 +246,11 @@ export class AppService {
     this.changed();
   }
 
+  /** A classic project made from the requirements of a dialog keeps them as its traceability. */
+  linkDialog(dialogId: unknown, uuid: string) {
+    const dialog = this.dialog(dialogId);
+    if (dialog && !dialog.project && dialog.state !== 'CANCELLED') this.saveDialog({ ...record(dialog, 'Anlage', true, 'klassisches Projekt angelegt', new Date().toISOString()), state: 'COMMITTED', project: uuid });
+  }
   /** Changes the newest draft of a dialog and stores the result as a new revision. */
   patchDraft(dialogId: unknown, patch: unknown) {
     const latest = this.dialog(dialogId)?.drafts.at(-1);

@@ -267,7 +267,11 @@ export function createAssistant(service: AppService, version: string, simulated:
         return { project: { uuid: project, name } };
       }
       if (confirmed.kind === 'design') return { project: { uuid: service.createDesign(confirmed.draft, confirmed.dialog, confirmed.revision), name: confirmed.preview.name } };
-      if (confirmed.kind === 'draft') return { project: { uuid: service.createDraft(confirmed.draft), name: confirmed.preview.name } };
+      if (confirmed.kind === 'draft') {
+        const uuid = service.createDraft(confirmed.draft);
+        service.linkDialog(dialogId, uuid);
+        return { project: { uuid, name: confirmed.preview.name } };
+      }
       if (confirmed.kind === 'extend') await service.applyExtension(confirmed.project, confirmed.revision, confirmed.input);
       else await service.applyChanges(confirmed.project, confirmed.revision, confirmed.changes);
       return { project: { uuid: confirmed.project, name: confirmed.name } };

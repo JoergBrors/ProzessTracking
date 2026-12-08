@@ -176,7 +176,7 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    name: 'project_draft', description: 'Entwurf für ein neues Projekt: Arbeitspakete mit Phase, geschätzter Dauer in Arbeitstagen (0 = Meilenstein, weglassen wenn unbekannt) und Vorgängern, dazu Risiken, offene Fragen und Annahmen. Legt nichts an: Der Benutzer sieht die Vorschau und bestätigt sie selbst. Für Änderungen den ganzen Entwurf erneut senden.',
+    name: 'project_draft', description: 'Entwurf für ein neues Projekt: Arbeitspakete mit Phase, geschätzter Dauer in Arbeitstagen (0 = Meilenstein, weglassen wenn unbekannt) und Vorgängern, dazu Risiken, offene Fragen und Annahmen. Legt nichts an: Der Benutzer sieht die Vorschau und bestätigt sie selbst. Für Änderungen den ganzen Entwurf erneut senden. Nur für Arbeitspakete: Durchlaufen viele gleichartige Objekte denselben Ablauf, nimm project_design, auch wenn eine Master-Excel gewünscht ist.',
     inputSchema: schema({
       name: { type: 'string', description: 'Projektname' }, goal: { type: 'string', description: 'Ziel des Projekts' },
       tasks: { type: 'array', description: '1 bis 200 Arbeitspakete', items: TASK, free: true }, risks: { type: 'array', description: 'Risiken', items: RISK, free: true },
