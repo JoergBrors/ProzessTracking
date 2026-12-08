@@ -5,6 +5,7 @@ import type { ExtensionLine } from './extend.js';
 import { FIELD_TYPES } from './contract.js';
 import { definitionImpact, emptyDefinitions, exprFromNames, recomputeRow, validateDefinitions } from './definitions.js';
 import { convertValues } from './kinds.js';
+import { layoutFields } from '../schema-ops.js';
 import { emptyAgile, type Relations } from './relations.js';
 
 
@@ -115,10 +116,23 @@ export function changeDefinitions(source: ProjectData, input: unknown, lines: Ex
 export function addLayout(source: ProjectData, input: unknown, lines: ExtensionLine[]): ProjectData {
   const items = array(input, 'Layout', 250);
   if (!items.length) return source;
-  const layout = structuredClone(source.layout ?? []);
+  let layout = structuredClone(source.layout ?? []);
   for (const item of items) {
-    only(item, ['field', 'group'], 'Layout');
-    const col = column(source, item.field), group = text(item.group, 'Gruppe', 80);
+    only(item, ['field', 'group', 'before'], 'Layout');
+    const col = column(source, item.field);
+    // moving needs the complete list, because fields without an entry are shown after all others
+    if (item.before !== undefined) {
+      const target = column(source, item.before);
+      if (target === col) fail('Layout: ein Feld kann nicht vor sich selbst stehen');
+      const all = layoutFields({ ...source, layout });
+      const [moved] = all.splice(all.findIndex((x) => x.col === col), 1);
+      const at = all.findIndex((x) => x.col === target);
+      all.splice(at, 0, { ...moved!, group: item.group === undefined ? all[at]!.group : text(item.group, 'Gruppe', 80) });
+      layout = all;
+      lines.push({ kind: 'Layout', object: '', text: `${source.headers[col]} steht vor ${source.headers[target]}` });
+      continue;
+    }
+    const group = text(item.group, 'Gruppe', 80);
     const found = layout.find((x) => x.col === col);
     if (found) found.group = group;
     else layout.push({ col, group, width: 'half' });

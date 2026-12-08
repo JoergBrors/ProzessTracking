@@ -65,7 +65,7 @@ const SETUP = {
   definitionChanges: { type: 'array' as const, description: 'vorhandene Felddefinitionen ändern: [{field, type, mandatory, deactivateValues, activateValues, removePattern, removeDefinition}]; Werte werden nie gelöscht', items: { type: 'object' as const }, free: true as const },
   removeRules: { type: 'array' as const, description: '[{step, after [Vorgänger, die entfallen], gateField (Wertregeln dieses Quellfelds entfallen)}]', items: { type: 'object' as const }, free: true as const },
   definitions: { type: 'array' as const, description: 'Feldtypen (Text, Zahl, Währung, Datum, Ja/Nein, Einzelauswahl, Status, Formel, Auto-ID …) mit Werteliste, Muster, Formel oder Nummernkreis', items: DEFINITION, free: true as const },
-  layout: { type: 'array' as const, description: 'Eingabegruppen je Feld', items: object({ field: { type: 'string' }, group: { type: 'string' } }, ['field', 'group']), free: true as const },
+  layout: { type: 'array' as const, description: 'Eingabelayout: Gruppe eines Felds (group) oder Reihenfolge ändern (before: Feld, vor dem es stehen soll)', items: object({ field: { type: 'string' }, group: { type: 'string' }, before: { type: 'string' } }, ['field']), free: true as const },
   board: { type: 'object' as const, description: 'Kanban-Board: statusField und columns [{name, done, wip}]', free: true as const },
   sprints: { type: 'array' as const, description: 'Sprints mit Ziel, Start, Ende (JJJJ-MM-TT) und Paketen', items: object({ goal: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, tasks: strings }, ['goal', 'start', 'end']), free: true as const },
 };

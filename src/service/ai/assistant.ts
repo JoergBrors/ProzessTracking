@@ -18,7 +18,7 @@ const WANTS: Record<string, RegExp> = {
   capabilities_get: /fähig|unterstütz|kannst du/i,
   project_manage: /umbenenn|benenne|duplizier|kopier|archiv|sicher|backup|vorlage|beispiel/i,
   project_draft: /entw[iu]rf|entwerf|anleg|neues? projekt|plane /i,
-  project_extend: /ergänz|erweiter|hinzu|füg|zuordn|anleg|meilenstein|sprint|board|feld|regel|ressource|kosten/i,
+  project_extend: /ergänz|erweiter|hinzu|füg|zuordn|reihenfolge|verschieb|davor|setz|layout|anleg|meilenstein|sprint|board|feld|regel|ressource|kosten/i,
   file_offer: /datei|export|pdf|excel|xlsx|bericht|paket|master|delegier|erfassung|herunter|speicher/i,
 };
 const LOADER: ToolSpec = {

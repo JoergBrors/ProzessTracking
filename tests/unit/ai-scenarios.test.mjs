@@ -274,3 +274,16 @@ test('a rule added later moves its input field before the step, in the layout on
   assert.equal(plan.data.headers.at(-1), 'Ergebnis');
   assert.ok(plan.lines.some((l) => /steht vor Abnahme/.test(l.text)));
 });
+
+test('the assistant can move a field before another one', (t) => {
+  const { service, call, proposals } = temp(t);
+  call('project_design', process_('Umsortieren', [{ name: 'Abnahme', role: 'step' }, { name: 'Ergebnis', type: 'Text' }], 1));
+  const p = proposals.at(-1);
+  service.createDesign(p.draft, p.dialog, p.revision);
+  const uuid = service.dialog(p.dialog).project;
+  const done = call('project_extend', { project: uuid, layout: [{ field: 'Ergebnis', before: 'Abnahme' }] });
+  assert.equal(done.error, false, done.body.message);
+  const plan = service.planExtension(uuid, { layout: [{ field: 'Ergebnis', before: 'Abnahme' }] });
+  const order = layoutFields(plan.data).map((x) => plan.data.headers[x.col]);
+  assert.equal(order.indexOf('Ergebnis'), order.indexOf('Abnahme') - 1);
+});
