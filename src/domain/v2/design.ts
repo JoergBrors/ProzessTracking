@@ -56,7 +56,13 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
   const d = input as Design;
   const name = text(d.name, 'Name', 120), goal = text(d.goal, 'Ziel', 2000);
   if (!PROJECT_TYPES.includes(d.type)) fail('type ist ' + PROJECT_TYPES.join(', '));
-  const fields = array(d.fields, 'Felder', DESIGN_LIMITS.fields).slice() as DesignField[];
+  const fields = array(d.fields, 'Felder', DESIGN_LIMITS.fields).map((f) => (f && typeof f === 'object' ? { ...f } : f)) as DesignField[];
+  for (const f of fields) {
+    // what the other entries say clearly is not refused: rules make a step, list values make a choice
+    if (f && f.role === undefined && (f.gates?.length || f.after?.length || f.kind || f.required !== undefined)) f.role = 'step';
+    if (f?.role === 'step' && f.type === 'Status') delete f.type;
+    if (f && f.role !== 'step' && !f.type && (f.values?.length || f.mandatory)) f.type = f.values?.length ? 'Einzelauswahl' : 'Text';
+  }
   if (!fields.some((f) => f?.role === 'id')) fields.unshift({ name: 'Objekt-ID', role: 'id' });
   if (!fields.some((f) => f?.role === 'label')) fields.splice(1, 0, { name: 'Bezeichnung', role: 'label' });
   if (!fields.some((f) => f?.role === 'step')) fields.push({ name: 'Status', role: 'step', required: true });

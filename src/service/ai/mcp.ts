@@ -1,7 +1,8 @@
 // In-process MCP server (JSON-RPC 2.0, methods initialize, ping, tools/list, tools/call). No port, no process, no SQL, no file paths.
 // No tool writes: it reaches the data only through AppService and computes only with the domain engine (ADR 0024).
 import { randomUUID } from 'node:crypto';
-import { OPS } from '../../domain/model.js';
+import { KINDS, OPS } from '../../domain/model.js';
+import { FIELD_TYPES } from '../../domain/v2/contract.js';
 import { PROJECT_TYPES } from '../../domain/v2/design.js';
 import { addQuestions, answer, ANSWER_TYPES, compare, newDialog, open as openQuestions, PRIORITIES, WORK_MODES, type Dialog } from '../../domain/v2/requirements.js';
 import { capabilities } from './capabilities.js';
@@ -22,7 +23,7 @@ export const PROTOCOL_VERSION = '2025-06-18';
 const PAGE = 50, PAGE_MAX = 200;
 
 type Args = Record<string, unknown>;
-type Property = { type: 'string' | 'integer' | 'array' | 'object'; description: string; items?: object; /** checked by the domain code */ free?: true };
+type Property = { type: 'string' | 'integer' | 'array' | 'object' | 'boolean'; description: string; items?: object; properties?: object; /** checked by the domain code */ free?: true };
 type Schema = { type: 'object'; properties: Record<string, Property>; required: string[]; additionalProperties: false };
 export interface Plan { project: string; name: string; revision: number; changes: { object: string; field: string; value: string }[]; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
 /** A proposal waiting for the user: value changes or a new project. */
@@ -54,6 +55,12 @@ const FIELD = object({ name: { type: 'string' }, role: { type: 'string', enum: [
 const GATE = object({ field: { type: 'string' }, op: { type: 'string', enum: OPS }, expected: { type: 'string' }, compare: { type: 'string', description: 'zweites Datumsfeld bei dateOrder' }, whenDate: { type: 'string', description: 'Datumsfeld; die Regel gilt erst ab days Tagen davor' }, days: { type: 'integer' } }, ['field', 'op']);
 const RULE = object({ step: { type: 'string' }, required: { type: 'boolean' }, after: strings, gates: { type: 'array', items: GATE } }, ['step']);
 const DEFINITION = object({ field: { type: 'string' }, type: { type: 'string' }, mandatory: { type: 'boolean' }, values: strings, regex: object({ pattern: { type: 'string' }, error: { type: 'string' } }, ['pattern', 'error']), formula: { type: 'string', description: 'Feldnamen in eckigen Klammern' }, numbering: object({ schema: { type: 'string', description: 'z. B. AB-{SEQ:4}' }, start: { type: 'integer' } }, ['schema']) }, ['field', 'type']);
+const text_ = { type: 'string' };
+const DESIGN_FIELD = object({ name: text_, role: { type: 'string', enum: ['id', 'label', 'data', 'step'] }, group: text_, help: text_, allowed: text_, width: { type: 'string', enum: ['half', 'wide'] },
+  type: { type: 'string', enum: FIELD_TYPES, description: 'nur bei data' }, mandatory: { type: 'boolean' }, values: strings, regex: object({ pattern: text_, error: text_ }, ['pattern', 'error']), formula: text_, numbering: object({ schema: text_, start: { type: 'integer' } }, ['schema']),
+  kind: { type: 'string', enum: KINDS, description: 'nur bei step; ohne Angabe status' }, required: { type: 'boolean' }, after: { type: 'array', items: text_, description: 'Namen anderer Schritte' }, gates: { type: 'array', items: GATE } }, ['name']);
+const GENERATE = { count: { type: 'integer' }, prefix: text_, label: text_, phases: { type: 'array', items: object({ name: text_, size: { type: 'integer' } }, ['name', 'size']) },
+  values: { type: 'object', description: 'je Feldname {"cycle": [Werte]} oder {"from": "JJJJ-MM-TT", "stepDays": 7, "every": 20}' } };
 const SETUP = {
   definitionChanges: { type: 'array' as const, description: 'vorhandene Felddefinitionen ändern: [{field, type, mandatory, deactivateValues, activateValues, removePattern, removeDefinition}]; Werte werden nie gelöscht', items: { type: 'object' as const }, free: true as const },
   removeRules: { type: 'array' as const, description: '[{step, after [Vorgänger, die entfallen], gateField (Wertregeln dieses Quellfelds entfallen)}]', items: { type: 'object' as const }, free: true as const },
@@ -312,12 +319,12 @@ export const TOOLS: Tool[] = [
     name: 'project_design', description: 'Entwirft ein vollständiges Prozess-, Hybrid-, Agil- oder Vorlagenprojekt (nichts wird angelegt). fields: [{name, role id|label|data|step, group, help, allowed, type (Feldtyp), mandatory, values, regex {pattern,error}, formula, numbering {schema}, width (half|wide), kind (status|date|yesno|approval|number|text, nur step), required, after [Schrittnamen], gates [{field, op, expected, compare, whenDate, days}]}]. Objekte: objects [{values {Feldname: Wert}, phase, resources}] oder generate {count, prefix, label, phases [{name, size}], values {Feld: {cycle [..]} oder {from, stepDays, every}}}.',
     inputSchema: schema({
       name: { type: 'string', description: 'Projektname' }, type: { type: 'string', description: PROJECT_TYPES.join(', ') }, goal: { type: 'string', description: 'Ziel und Umfang' },
-      fields: { type: 'array', description: 'Felder und Prozessschritte', items: { type: 'object' }, free: true }, objects: { type: 'array', description: 'einzelne Objekte', items: { type: 'object' }, free: true },
-      generate: { type: 'object', description: 'viele Objekte', free: true }, links: { type: 'array', description: '[{from, to}] Objekt-IDs', items: { type: 'object' }, free: true },
+      fields: { type: 'array', description: 'Felder und Prozessschritte', items: DESIGN_FIELD, free: true }, objects: { type: 'array', description: 'einzelne Objekte', items: { type: 'object' }, free: true },
+      generate: { type: 'object', description: 'viele Objekte', properties: GENERATE, free: true }, links: { type: 'array', description: '[{from, to}] Objekt-IDs', items: { type: 'object' }, free: true },
       ...PLANNING, risks: { type: 'array', description: 'Risiken', items: RISK, free: true }, board: SETUP.board, sprints: SETUP.sprints,
-      resources: { type: 'array', description: 'Ressourcenstamm [{name, capacity (Stunden), rate, perDay, days "1;2;3"}]', items: { type: 'object' }, free: true }, workdays: { type: 'array', description: '1=Montag', items: { type: 'integer' }, free: true }, deadlineWorkdays: { type: 'string', description: '"ja": Fristen in Arbeitstagen' }, durationField: { type: 'string', description: 'Feld mit der Dauer' },
+      resources: { type: 'array', description: 'Ressourcenstamm [{name, capacity (Stunden), rate, perDay, days "1;2;3"}]', items: { type: 'object' }, free: true }, workdays: { type: 'array', description: '1=Montag', items: { type: 'integer' }, free: true }, deadlineWorkdays: { type: 'boolean', description: 'Fristen in Arbeitstagen' }, durationField: { type: 'string', description: 'Feld mit der Dauer' },
       assumptions: { type: 'array', description: 'Annahmen', items: { type: 'string' }, free: true }, questions: { type: 'array', description: 'offene Fragen', items: { type: 'string' }, free: true }, unsupported: { type: 'array', description: 'nicht Umsetzbares', items: { type: 'string' }, free: true },
-      overrides: { type: 'object', description: 'einzelne Werte {Objekt-ID: {Feld: Wert}}', free: true }, coverage: { type: 'array', description: '[{requirement, elements}]', items: { type: 'object' }, free: true }, demo: { type: 'string', description: '"ja": Demoversion mit erfundenen Daten' }, dialog: { type: 'string', description: 'Kennung des Anforderungsdialogs' },
+      overrides: { type: 'object', description: 'einzelne Werte {Objekt-ID: {Feld: Wert}}', free: true }, coverage: { type: 'array', description: '[{requirement, elements}]', items: { type: 'object' }, free: true }, demo: { type: 'boolean', description: 'Demoversion mit erfundenen Daten' }, dialog: { type: 'string', description: 'Kennung des Anforderungsdialogs' },
     }, ['name', 'type', 'goal', 'fields']),
     run: (s, a, propose) => {
       const { dialog, demo, deadlineWorkdays, ...rest } = a as Args;
@@ -366,7 +373,7 @@ function checkArgs(tool: Tool, args: Args) {
     const p = Object.hasOwn(properties, name) ? properties[name] : undefined;
     if (!p) throw new ToolError('INVALID_ARGUMENT', `Unbekannte Angabe: ${name}`);
     const change = (x: any) => !!x && typeof x === 'object' && Object.keys(x).sort().join() === 'field,object,value' && Object.values(x).every((v) => typeof v === 'string' && v.length <= 2000);
-    const valid = p.free ? (p.type === 'object' ? !!value && typeof value === 'object' && !Array.isArray(value) : Array.isArray(value)) : p.type === 'string' ? typeof value === 'string' && value.length <= (name === 'goal' ? 1000 : 200) : p.type === 'integer' ? Number.isInteger(value) : Array.isArray(value) && value.length >= 1 && value.length <= 50 && value.every(change);
+    const valid = p.free ? (p.type === 'object' ? !!value && typeof value === 'object' && !Array.isArray(value) : Array.isArray(value)) : p.type === 'string' ? typeof value === 'string' && value.length <= (name === 'goal' ? 2000 : 200) : p.type === 'integer' ? Number.isInteger(value) : p.type === 'boolean' ? typeof value === 'boolean' : Array.isArray(value) && value.length >= 1 && value.length <= 50 && value.every(change);
     if (!valid) throw new ToolError('INVALID_ARGUMENT', `Ungültige Angabe: ${name}`);
   }
 }
@@ -391,7 +398,9 @@ export function createMcpServer(service: AppService, version: string, propose: (
     } catch (e) {
       // no stack and no path reaches a model
       // messages of the domain checks are written for the user and let the model correct its input
-      const checked = e instanceof Error && /^(Entwurf|Erweiterung|Anforderungen|Wertregel|Definitionen):/.test(e.message);
+      // the builders check pure input; their messages are passed on unless they could name a path
+      const builder = ['project_draft', 'project_design', 'draft_update', 'project_extend', 'requirements_ask', 'requirements_answer'].includes(tool.name);
+      const checked = e instanceof Error && !/[\\/][\w.-]+[\\/]|[A-Za-z]:\\/.test(e.message) && (builder || /^(Entwurf|Erweiterung|Anforderungen):/.test(e.message));
       const code = e instanceof ToolError ? e.code : checked ? 'INVALID' : 'FAILED';
       return reply({ content: [{ type: 'text', text: JSON.stringify({ code, message: e instanceof ToolError || checked ? (e as Error).message : 'Die Abfrage ist fehlgeschlagen.' }) }], isError: true });
     }

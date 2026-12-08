@@ -22,7 +22,7 @@ export async function evaluate(fetcher: Fetch, profile: Profile, secret: Secret,
   const result = { name: found.name, expected: found.expected, model, passed: false, tools: '', input: 0, output: 0, seconds: 0, problem: '' };
   try {
     const turn = await ask({ fetcher, profile, secret, model, mcp: createMcpServer(service, 'eval', (p) => proposals.push(p)), limits: { ...LIMITS, tokens: 300_000 }, ...(signal ? { signal } : {}) }, [], found.question);
-    Object.assign(result, { passed: found.ok(proposals), tools: turn.used.map((u) => u.tool + (u.ok ? '' : ' (fehlgeschlagen)')).join(', '), input: turn.usage.input, output: turn.usage.output, problem: turn.stopped === 'limit' ? 'Grenze erreicht' : '' });
+    Object.assign(result, { passed: found.ok(proposals), tools: turn.used.map((u) => u.tool + (u.ok ? '' : ` (fehlgeschlagen: ${u.error ?? 'ohne Angabe'})`)).join(', '), input: turn.usage.input, output: turn.usage.output, problem: turn.stopped === 'limit' ? 'Grenze erreicht' : '' });
   } catch (e) {
     result.problem = (e as Error).message;
   } finally {

@@ -206,3 +206,15 @@ test('traceability stays with the created project when the conversation is delet
   service.deleteChat('c');
   assert.equal(service.requirementMatrix(service.dialog(dialog).project).length, 1);
 });
+
+test('a design tolerates obvious omissions, accepts booleans and says why it is refused', (t) => {
+  const { call, mcp } = temp(t);
+  const fields = [{ name: 'Art', values: ['a', 'b'] }, { name: 'A', type: 'Status', required: true }, { name: 'B', after: ['A'] }];
+  const done = call('project_design', { name: 'Locker', type: 'process', goal: 'x'.repeat(1500), demo: true, deadlineWorkdays: false, fields });
+  assert.equal(done.error, false, done.body.message);
+  assert.equal(done.body.steps, 2);
+  const refused = call('project_design', { name: 'X', type: 'process', goal: 'y', fields: [{ name: 'D', type: 'Unbekannt' }] });
+  assert.match(refused.body.message, /Typ/);
+  const schema = mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }).result.tools.find((x) => x.name === 'project_design').inputSchema;
+  assert.ok(schema.properties.fields.items.properties.gates);
+});

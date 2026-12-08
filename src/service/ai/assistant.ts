@@ -33,7 +33,7 @@ export function slim(history: Message[]): Message[] {
 
 /** A file the user attached: an image as a data URL, or the text of a text file. */
 export interface Attachment { name: string; image?: string; pdf?: string; text?: string }
-export interface Turn { text: string; messages: Message[]; used: { tool: string; ok: boolean }[]; tokens: number; usage: { input: number; output: number; requests: number; cached?: number }; stopped: 'answer' | 'limit' | 'approval'; /** calls that wait for the user */ pending?: { callId: string; call: any }[] }
+export interface Turn { text: string; messages: Message[]; used: { tool: string; ok: boolean; error?: string }[]; tokens: number; usage: { input: number; output: number; requests: number; cached?: number }; stopped: 'answer' | 'limit' | 'approval'; /** calls that wait for the user */ pending?: { callId: string; call: any }[] }
 
 export async function ask(
   options: { fetcher: Fetch; profile: Profile; secret: Secret; model: string; mcp: ReturnType<typeof createMcpServer> | ((message: any) => Promise<any>); /** replaces the instruction for the application's own tools */ system?: string; signal?: AbortSignal; limits?: typeof LIMITS; /** the project the conversation is about */ focus?: { uuid: string; name: string }; onText?: (text: string) => void; attachment?: Attachment; /** state of the requirements dialog */ context?: string },
@@ -63,7 +63,9 @@ export async function ask(
   const forget = () => { if (attachment) { asked.content = `${question}\n[Anhang: ${attachment.name}]`; delete asked.image; delete asked.file; } };
   const used: Turn['used'] = [];
   let tokens = 0;
-  for (let round = 0; round < limits.rounds && tokens < limits.tokens; round++) {
+  // a design may need a correction after a refused call; other questions keep the tight limit
+  const rounds = () => (loaded.has('project_design') ? Math.max(limits.rounds, 14) : limits.rounds);
+  for (let round = 0; round < rounds() && tokens < limits.tokens; round++) {
     if (signal?.aborted) throw new ProviderError('ABORTED', 'Abgebrochen.');
     const reply = await chat(fetcher, profile, secret, model, [{ role: 'system', content: system }, ...messages], offered(), signal, onText);
     tokens += reply.tokens;
@@ -89,7 +91,9 @@ export async function ask(
         const answer = args && typeof args === 'object' && !Array.isArray(args) ? await rpc('tools/call', { name: call.name, arguments: args }) : undefined;
         content = answer?.result?.content[0].text ?? JSON.stringify({ code: 'INVALID_ARGUMENT', message: answer?.error?.message ?? 'Die Angaben sind kein gültiges JSON-Objekt.' });
         ok = !!answer?.result && !answer.result.isError;
-        used.push({ tool: call.name, ok });
+        let error = '';
+        if (!ok) { try { error = String(JSON.parse(content).message).slice(0, 300); } catch { /* no message */ } }
+        used.push({ tool: call.name, ok, ...(error ? { error } : {}) });
         if (answer?.pending) pending.push({ callId: call.id, call: answer.pending });
       }
       if (content.length > limits.resultChars) content = JSON.stringify({ code: 'TOO_LARGE', message: 'Das Ergebnis ist zu groß. Bitte mit limit oder query eingrenzen.' });
