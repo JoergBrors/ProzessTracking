@@ -241,6 +241,7 @@ async function main() {
   await page.getByLabel('Modell oder Deployment').fill('beispiel');
   await page.getByLabel('Ich stimme dieser Übertragung zu.').check();
   await button('Speichern').click();
+  await page.locator('#status').getByText('Anbieter gespeichert').waitFor();
   await page.getByLabel('Ihre Frage').fill('dialog');
   await button('Fragen').click();
   await button('Vorschläge übernehmen').click();

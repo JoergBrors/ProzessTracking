@@ -17,7 +17,7 @@ import { scheduleView } from './view-schedule.js';
 import { structureView } from './view-structure.js';
 import { fieldsView } from './view-fields.js';
 import { layoutView, templateView } from './view-template.js';
-import { assistantView, followProject } from './view-assistant.js';
+import { assistantView, followProject, handOver } from './view-assistant.js';
 
 const RENDER: Record<ViewId, (root: HTMLElement) => unknown> = {
   projects: projectsView, samples: samplesView, dashboard: dashboardView, objects: objectsView, template: templateView, layout: layoutView, fields: fieldsView, structure: structureView,
@@ -74,6 +74,23 @@ const dock = h('aside', { id: 'dock', hidden: true, 'aria-label': 'Assistent im 
 const dockToggle = button('💬', () => run(async () => { if (dock.hidden) await openDock(); else closeDock(); }), { id: 'dock-toggle', title: 'Assistent im Seitenfeld' });
 dockToggle.setAttribute('aria-label', 'Assistent im Seitenfeld');
 dockToggle.setAttribute('aria-expanded', 'false');
+// The edge of the side panel is dragged, or moved with the arrow keys; the width is remembered.
+const grip = h('div', { id: 'dock-grip', role: 'separator', tabIndex: 0, title: 'Breite ändern: ziehen oder Pfeiltasten' });
+grip.setAttribute('aria-label', 'Breite des Seitenfelds');
+grip.setAttribute('aria-orientation', 'vertical');
+function setDockWidth(wanted: number) {
+  const width = Math.round(Math.max(300, Math.min(wanted || 420, Math.max(300, innerWidth * 0.7))));
+  document.body.style.setProperty('--dock', width + 'px');
+  grip.setAttribute('aria-valuenow', String(width));
+  localStorage.setItem('pt.dockWidth', String(width));
+}
+grip.onpointerdown = (e) => { e.preventDefault(); grip.setPointerCapture(e.pointerId); };
+grip.onpointermove = (e) => { if (grip.hasPointerCapture(e.pointerId)) setDockWidth(innerWidth - e.clientX); };
+grip.onkeydown = (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  setDockWidth(dock.getBoundingClientRect().width + (e.key === 'ArrowLeft' ? 40 : -40));
+};
 function closeDock() {
   dock.hidden = true;
   dock.replaceChildren();
@@ -82,8 +99,10 @@ function closeDock() {
 }
 async function openDock() {
   const root = h('div');
-  await assistantView(root, openDock);
-  dock.replaceChildren(h('div', { className: 'toolbar' }, h('h2', {}, 'Assistent'), button('Schließen', closeDock)), root);
+  await assistantView(root, openDock, true);
+  dock.replaceChildren(h('div', { className: 'toolbar' }, h('h2', {}, 'Assistent'), h('span', { className: 'spacer' }),
+    button('Abdocken', () => run(async () => { if (!handOver()) return; await pt['aiWindow']!(); closeDock(); })), button('Schließen', closeDock)), root);
+  setDockWidth(Number(localStorage.getItem('pt.dockWidth')));
   dock.hidden = false;
   document.body.classList.add('docked');
   dockToggle.setAttribute('aria-expanded', 'true');
@@ -146,6 +165,7 @@ pt.onCommand((command) => {
   if (command.startsWith('view:')) void go(Number(command.slice(5)));
   else if (command === 'help') void openHelp(VIEW_CHAPTER[state.view]!);
   else if (command === 'changed' && state.open) void run(() => openProject(state.open!.uuid));
+  else if (command === 'dock') void run(async () => { if (state.view === viewIndex('assistant')) await go(viewIndex('projects')); await openDock(); });
   else if (command === 'tour') void startTour();
   else if (command === 'search') void go(viewIndex('objects')).then(() => document.getElementById('search')?.focus());
   else if (command === 'backup' && state.open) void run(() => pt['backupNow']!(state.open!.uuid), '✓ Sicherung erstellt');
@@ -163,9 +183,11 @@ const solo = location.hash === '#assistant';
 if (!solo) {
   document.body.append(dockToggle);
   document.getElementById('shell')!.append(dock);
+  document.body.append(grip);
 }
 if (solo) { document.body.classList.add('solo'); state.view = viewIndex('assistant'); }
 await state.render();
+if (solo) document.getElementById('current')!.after(button('Andocken', () => run(async () => { if (handOver()) await pt['aiDock']!(); })));
 // Store build, first start: ask where the backups should go, because uninstalling deletes the program data.
 // The window is shown first; the question follows a moment later.
 // Not through run(): it clears the message area, which may already hold the error of a user action.

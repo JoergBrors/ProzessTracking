@@ -156,6 +156,20 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await expect(dock.getByText('Der Assistent kann alle Projekte lesen')).toBeVisible();
   await context.selectOption({ index: 1 });
   await expect(dock.getByText(/Objekte · \d+ % erledigt/)).toBeVisible();
+  await expect(dock.getByText('Anbieter einrichten')).toHaveCount(0);
+  // wider with the keyboard, out into its own window and back again
+  const width = async () => (await dock.boundingBox()).width;
+  const narrow = await width();
+  await page.getByRole('separator', { name: 'Breite des Seitenfelds' }).press('ArrowLeft');
+  expect(await width()).toBeGreaterThan(narrow);
+  const undocked = app.waitForEvent('window');
+  await button(dock, 'Abdocken').click();
+  const own = await undocked;
+  await expect(dock).toBeHidden();
+  const closed = own.waitForEvent('close');
+  await button(own, 'Andocken').click();
+  await closed;
+  await expect(dock.getByLabel('Ihre Frage')).toBeVisible();
   await button(dock, 'Schließen').click();
   await expect(dock).toBeHidden();
   // a copied picture is pasted into the chat and shown as a preview

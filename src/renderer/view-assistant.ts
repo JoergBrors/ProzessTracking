@@ -1,6 +1,7 @@
 // Assistant: set up one provider, then ask about projects. Writing needs the user's confirmation; conversations are stored by the service.
 import { openProject, pt, run, state, status } from './context.js';
 import { button, field, h, select, table } from './dom.js';
+import { viewIndex } from '../domain/views.js';
 import { markdown } from './markdown.js';
 import { returnPanel } from './view-delegate.js';
 import { designPreview, dialogForm, type DesignPreview, type Dialog } from './view-design.js';
@@ -31,6 +32,27 @@ export let followProject = () => {};
 const used = { input: 0, output: 0, requests: 0, cached: 0 };
 const reset = () => { messages = []; tools.length = 0; plan = null; dialog = null; about = null; chosen = false; offered = null; chatId = ''; unfinished = ''; Object.assign(used, { input: 0, output: 0, requests: 0, cached: 0 }); };
 
+/** Carries the running conversation to the other window (side panel or own window). */
+export function handOver(): boolean {
+  if (busy) { status('Bitte warten, bis die Antwort da ist.'); return false; }
+  localStorage.setItem('pt.ai.handoff', JSON.stringify({ chatId, about, chosen }));
+  return true;
+}
+async function takeOver() {
+  const raw = localStorage.getItem('pt.ai.handoff');
+  if (!raw) return;
+  localStorage.removeItem('pt.ai.handoff');
+  const from = JSON.parse(raw) as { chatId: string; about: typeof about; chosen: boolean };
+  reset();
+  if (from.chatId) await load(from.chatId);
+  about = from.about;
+  chosen = from.chosen;
+}
+async function load(id: string) {
+  const found = await pt['aiChat']!(id);
+  chatId = id; unfinished = found.unfinished ?? ''; messages = found.messages; about = found.about; plan = found.plan; dialog = found.dialog; Object.assign(used, found.usage);
+}
+
 /** External MCP servers: add, sign in, check, remove. */
 async function serverPanel() {
   const rows = h('div'), note = h('p', { className: 'muted', role: 'status' });
@@ -59,8 +81,9 @@ async function serverPanel() {
       button('Microsoft Learn hinzufügen', () => add({ name: 'Microsoft Learn', url: 'https://learn.microsoft.com/api/mcp' }))), note);
 }
 
-/** `redraw` renders this view again; the side panel passes its own. */
-export async function assistantView(root: HTMLElement, redraw: () => unknown = () => state.render()) {
+/** `redraw` renders this view again; the side panel passes its own. `compact` is the chat alone, without any settings. */
+export async function assistantView(root: HTMLElement, redraw: () => unknown = () => state.render(), compact = location.hash === '#assistant') {
+  if (compact) await takeOver();
   const s = await pt['aiStatus']!();
   const kind = select([['foundry', 'Microsoft Foundry'], ['openai', 'OpenAI'], ['gemini', 'Google Gemini'], ['vertex', 'Google Vertex AI']], s.kind ?? 'foundry');
   const endpoint = h('input', { type: 'url', value: s.endpoint ?? '', placeholder: 'https://<name>.services.ai.azure.com/api/projects/<projekt>' });
@@ -266,10 +289,8 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   chats.onchange = () => run(async () => {
     const id = chats.value;
     reset();
-    if (id) {
-      const found = await pt['aiChat']!(id);
-      chatId = id; unfinished = found.unfinished ?? ''; messages = found.messages; about = found.about; plan = found.plan; dialog = found.dialog; Object.assign(used, found.usage);
-    } else await pt['aiDiscard']!();
+    if (id) await load(id);
+    else await pt['aiDiscard']!();
     await redraw();
   });
   const remove = button('Gespräch löschen', () => run(async () => {
@@ -444,7 +465,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
       h('span', { className: 'spacer' }), button('Abbrechen', () => run(() => pt['aiCancel']!())), send), webNote, mcpNote);
   const chat = h('section', { className: 'chat' }, h('h2', {}, 'Fragen zu Ihren Projekten'),
     h('div', { className: 'toolbar' }, chats, button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); choose(null); drawCalls(null); reports.replaceChildren(); draw(); drawResume(); drawForm(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), remove,
-      h('span', { className: 'spacer' }), infoButton, location.hash === '#assistant' ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!())),
+      h('span', { className: 'spacer' }), infoButton, compact ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!())),
       button('Delegations-Rücklauf einlesen', () => {
         if (!state.open) return status('Bitte zuerst das Projekt öffnen, aus dem delegiert wurde.');
         returnPanel(returns);
@@ -462,6 +483,12 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   chat.ondragover = (e) => e.preventDefault();
   chat.ondrop = (e) => take(e.dataTransfer, e);
   chat.onpaste = (e) => take(e.clipboardData, e);
+  if (compact) {
+    const missing = s.configured ? null : h('div', { className: 'card' }, h('p', {}, 'Noch ist kein Anbieter eingerichtet. Das geschieht in der Ansicht „Assistent“.'),
+      location.hash === '#assistant' ? null : button('Zur Einrichtung', () => { state.view = viewIndex('assistant'); void state.render(); }));
+    root.append(...(missing ? [missing] : []), chat);
+    return;
+  }
   // the setup is open above the chat only until a provider is stored
   root.append(...(s.configured ? [chat, h('section', {}, setup)] : [h('section', {}, setup), chat]), h('section', {}, servers), h('section', {}, evalPanel(!!s.configured, s.model ?? '')));
 }
