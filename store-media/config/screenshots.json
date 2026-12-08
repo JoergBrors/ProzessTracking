@@ -1,0 +1,15 @@
+{
+  "recommended": ["01", "03", "05", "06", "07", "04", "09", "10"],
+  "scenarios": [
+    { "nr": "01", "file": "01-dashboard.png", "scenario": "Dashboard", "title": "Dashboard", "de-DE": "Fortschritt, blockierte und überfällige Schritte eines Projekts auf einen Blick.", "en-US": "Progress, blocked and overdue steps of a project at a glance (German user interface)." },
+    { "nr": "02", "file": "02-projects.png", "scenario": "Projektverwaltung", "title": "Projekte", "de-DE": "Mehrere Projekte nebeneinander verwalten.", "en-US": "Manage several projects side by side (German user interface)." },
+    { "nr": "03", "file": "03-excel-import.png", "scenario": "Excel-Import", "title": "Excel-Import", "de-DE": "Eine Excel-Liste übernehmen: Kopfzeilen wählen und Spalten zuordnen.", "en-US": "Import an Excel list: choose header rows and map columns (German user interface)." },
+    { "nr": "04", "file": "04-process-template.png", "scenario": "Prozessvorlage", "title": "Prozessvorlage", "de-DE": "Prozessschritte und Eingabetypen selbst festlegen.", "en-US": "Define your own process steps and input types (German user interface)." },
+    { "nr": "05", "file": "05-dependencies.png", "scenario": "Prozessabhängigkeiten", "title": "Abhängigkeiten", "de-DE": "Abhängigkeiten zwischen den Schritten als Diagramm.", "en-US": "Dependencies between steps as a diagram (German user interface)." },
+    { "nr": "06", "file": "06-object-editor.png", "scenario": "Objekterfassung", "title": "Objekte erfassen", "de-DE": "Objekte in einer strukturierten Eingabemaske bearbeiten.", "en-US": "Edit objects in a structured form (German user interface)." },
+    { "nr": "07", "file": "07-object-progress.png", "scenario": "Objektfortschritt", "title": "Prozessverlauf", "de-DE": "Sehen, welche Voraussetzung einem gesperrten Schritt noch fehlt.", "en-US": "See which prerequisite a blocked step is still missing (German user interface)." },
+    { "nr": "08", "file": "08-field-configuration.png", "scenario": "Feldkonfiguration", "title": "Felddefinitionen", "de-DE": "Feldtypen, Wertelisten und Prüfmuster festlegen.", "en-US": "Define field types, value lists and validation patterns (German user interface)." },
+    { "nr": "09", "file": "09-delegation.png", "scenario": "Excel-Delegation", "title": "Delegation", "de-DE": "Ausgewählte Objekte als Excel-Datei weitergeben und zurücklesen.", "en-US": "Hand out selected objects as an Excel file and read them back (German user interface)." },
+    { "nr": "10", "file": "10-reporting.png", "scenario": "Auswertung", "title": "Portfolio", "de-DE": "Projekte im Portfolio vergleichen und als Excel speichern.", "en-US": "Compare projects in the portfolio and save them as Excel (German user interface)." }
+  ]
+}

@@ -23,7 +23,8 @@
     "pack:store": "npm run build && electron-builder --win appx --x64 --config electron-builder.store.yml --publish never",
     "pack:win": "npm run build && electron-builder --win --publish never",
     "doctor": "scripts/release/doctor.sh",
-    "signing-check": "scripts/release/signing-check.sh"
+    "signing-check": "scripts/release/signing-check.sh",
+    "store:media": "npm run build && node store-media/scripts/build.cjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

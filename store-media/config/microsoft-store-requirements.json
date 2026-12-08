@@ -1,0 +1,15 @@
+{
+  "checked": "2026-12-08",
+  "submissionType": "MSIX",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images",
+    "https://learn.microsoft.com/en-us/windows/apps/publish/store-policies"
+  ],
+  "screenshot": { "required": 1, "recommendedMin": 4, "max": 10, "minWidth": 1366, "minHeight": 768, "maxBytes": 52428800, "captionMax": 200, "width": 1920, "height": 1080 },
+  "icons": [71, 150, 300],
+  "brandingExtras": [512, 1024],
+  "poster": [[720, 1080], [1440, 2160]],
+  "heroArt": [[1920, 1080], [3840, 2160]],
+  "imageMaxBytes": 52428800,
+  "trailer": { "width": 1920, "height": 1080, "fps": 30, "maxSeconds": 60, "targetMinSeconds": 55, "maxBytes": 2147483648, "titleMax": 255, "videoBitrate": 50000000, "gopFrames": 15, "audioRate": 48000, "audioBitrate": 384000, "captionMaxBytes": 52428800, "audioDescriptionMaxBytes": 524288000 }
+}
