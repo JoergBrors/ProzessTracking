@@ -1,8 +1,10 @@
-// Client for external MCP servers (Streamable HTTP). Only tools that the server marks as read-only are offered to a model.
+// Client for external MCP servers (Streamable HTTP). Tools marked as read-only run directly; every other call waits for the user's confirmation.
 import type { Fetch } from './providers.js';
 
 export interface RemoteServer { name: string; url: string; /** bearer token, if the server needs one */ token?: string }
-export interface RemoteTool { name: string; description: string; inputSchema: object; readOnly: boolean }
+export interface RemoteTool { name: string; description: string; inputSchema: object; readOnly: boolean; destructive: boolean }
+/** A call that may change something at the server; `run` sends it. */
+export interface ExternalCall { server: string; tool: string; args: string; run: () => Promise<{ text: string; failed: boolean }> }
 
 export function serverUrl(value: unknown): string {
   let url: URL;
@@ -47,7 +49,7 @@ export async function connect(fetcher: Fetch, server: RemoteServer, signal?: Abo
   await post({ method: 'notifications/initialized' });
   const listed = await rpc('tools/list', {});
   const tools: RemoteTool[] = (Array.isArray(listed?.tools) ? listed.tools : []).slice(0, 40).map((t: any) => ({
-    name: String(t.name), description: String(t.description ?? '').slice(0, 1000), inputSchema: t.inputSchema ?? { type: 'object' }, readOnly: t.annotations?.readOnlyHint === true,
+    name: String(t.name), description: String(t.description ?? '').slice(0, 1000), inputSchema: t.inputSchema ?? { type: 'object' }, readOnly: t.annotations?.readOnlyHint === true, destructive: t.annotations?.destructiveHint === true,
   }));
   return {
     tools,
@@ -59,21 +61,29 @@ export async function connect(fetcher: Fetch, server: RemoteServer, signal?: Abo
   };
 }
 
-/** The read-only tools of all servers behind one JSON-RPC function, in the shape the assistant loop uses. */
-export async function gateway(fetcher: Fetch, servers: RemoteServer[], signal?: AbortSignal) {
+/** The tools of all servers behind one JSON-RPC function, in the shape the assistant loop uses. */
+/** `propose` takes a call that needs confirmation; without it such tools are not offered. Tools marked destructive never are. */
+export async function gateway(fetcher: Fetch, servers: RemoteServer[], signal?: AbortSignal, propose?: (call: ExternalCall) => void) {
   const routes = new Map<string, { run: (args: unknown) => Promise<{ text: string; failed: boolean }> }>();
   const tools: { name: string; description: string; inputSchema: object }[] = [], problems: string[] = [];
   for (const [i, server] of servers.entries()) {
     try {
       const remote = await connect(fetcher, server, signal);
-      for (const t of remote.tools.filter((x) => x.readOnly)) {
+      for (const t of remote.tools.filter((x) => x.readOnly || (propose && !x.destructive))) {
         const name = `s${i + 1}_${t.name.replace(/[^A-Za-z0-9_-]/g, '_')}`.slice(0, 64);
-        routes.set(name, { run: (args) => remote.call(t.name, args) });
-        tools.push({ name, description: `[${server.name}] ${t.description}`, inputSchema: t.inputSchema });
+        routes.set(name, {
+          run: t.readOnly ? (args) => remote.call(t.name, args) : async (args) => {
+            const shown = JSON.stringify(args ?? {}, null, 2);
+            if (shown.length > 50_000) return { text: 'Die Angaben sind zu groß, bitte aufteilen.', failed: true };
+            propose!({ server: server.name, tool: t.name, args: shown, run: async () => (await connect(fetcher, server)).call(t.name, args) });
+            return { text: JSON.stringify({ executed: false, message: 'Der Aufruf wartet auf die Bestätigung des Benutzers. Behaupte nicht, er sei ausgeführt.' }), failed: false };
+          },
+        });
+        tools.push({ name, description: `[${server.name}] ${t.readOnly ? '' : '(braucht Bestätigung) '}${t.description}`, inputSchema: t.inputSchema });
       }
     } catch (e) { problems.push((e as Error).message); }
   }
-  if (!tools.length) throw Error(problems.join(' ') || 'Kein eingebundener MCP-Server bietet ein Werkzeug an, das als „nur lesen“ gekennzeichnet ist.');
+  if (!tools.length) throw Error(problems.join(' ') || 'Kein eingebundener MCP-Server bietet ein nutzbares Werkzeug an.');
   return {
     problems,
     async rpc(message: any): Promise<any> {

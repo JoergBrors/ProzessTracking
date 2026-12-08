@@ -32,7 +32,7 @@ async function serverPanel() {
       note.textContent = 'Prüfen …';
       try {
         const r = await pt['aiServerCheck']!(x.id);
-        note.textContent = `${x.name}: nutzbar ${r.usable.join(', ') || 'nichts'}${r.blocked.length ? ` · gesperrt, weil nicht als „nur lesen“ gekennzeichnet: ${r.blocked.join(', ')}` : ''}`;
+        note.textContent = `${x.name}: ohne Rückfrage ${r.usable.join(', ') || 'nichts'}${r.confirm.length ? ` · nur nach Ihrer Bestätigung ${r.confirm.join(', ')}` : ''}${r.blocked.length ? ` · gesperrt, weil als löschend gekennzeichnet: ${r.blocked.join(', ')}` : ''}`;
       } catch (e) { note.textContent = ''; throw e; }
     })),
     button('Anmelden', () => run(async () => {
@@ -43,7 +43,7 @@ async function serverPanel() {
   const add = (input: object) => run(async () => { draw(await pt['aiServerAdd']!(input)); name.value = url.value = token.value = ''; }, '✓ Server eingetragen');
   draw(await pt['aiServers']!());
   return h('details', { className: 'group' }, h('summary', {}, 'Externe MCP-Server'),
-    h('p', {}, 'Diese Dienste gehören nicht zu ProzessTracking. Genutzt werden sie nur bei der Antwortart „Externe MCP-Server fragen“, und nur mit Werkzeugen, die als „nur lesen“ gekennzeichnet sind.'),
+    h('p', {}, 'Diese Dienste gehören nicht zu ProzessTracking. Genutzt werden sie nur bei der Antwortart „Externe MCP-Server fragen“, Werkzeuge mit der Kennzeichnung „nur lesen“ laufen direkt; jeder andere Aufruf wartet auf Ihre Bestätigung.'),
     rows, h('div', { className: 'two' }, field('Name des Servers', name), field('Adresse des Servers', url), field('Token (optional, statt Anmelden)', token)),
     h('div', { className: 'toolbar' }, button('Server hinzufügen', () => add({ name: name.value, url: url.value, token: token.value })),
       button('Microsoft Learn hinzufügen', () => add({ name: 'Microsoft Learn', url: 'https://learn.microsoft.com/api/mcp' }))), note);
@@ -275,10 +275,26 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   pt.onAiText((text) => { live.hidden = false; live.textContent += text; live.scrollIntoView({ block: 'nearest' }); });
   const mode = select([['', 'Standard'], ['deep', 'Gründlich (zweites Modell)'], ['web', 'Im Internet suchen (nur Foundry)'], ['mcp', 'Externe MCP-Server fragen']], '');
   const webNote = h('p', { className: 'muted', hidden: true }, 'Nur Ihre Frage wird gesendet, ohne Verlauf und Projektdaten. Die Websuche kann zusätzliche Kosten verursachen, und die Anfrage kann die Azure-Compliance-Grenze verlassen.');
-  const mcpNote = h('p', { className: 'muted', hidden: true }, 'Nur Ihre Frage geht an den KI-Anbieter und, als Suchanfrage, an die eingebundenen MCP-Server; Verlauf, Projektdaten und Anhänge bleiben hier.');
+  const mcpNote = h('p', { className: 'muted', hidden: true }, 'An KI-Anbieter und MCP-Server gehen Ihre Frage und das, was in dieser Antwortart zuvor gesagt wurde; Projektdaten, übriger Verlauf und Anhänge bleiben hier.');
   mode.onchange = () => { webNote.hidden = mode.value !== 'web'; mcpNote.hidden = mode.value !== 'mcp'; };
   const servers = await serverPanel();
   const returns = h('div');
+  const outbox = h('div');
+  type Calls = { id: string; calls: { server: string; tool: string; args: string }[] };
+  const drawCalls = (pending: Calls | null) => {
+    if (!pending) return outbox.replaceChildren();
+    outbox.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Aufrufe an externe Dienste'),
+      ...pending.calls.map((c) => h('div', {}, h('h4', {}, `${c.server}: ${c.tool}`), h('pre', { className: 'pre scroll', tabIndex: 0 }, c.args))),
+      h('p', { className: 'muted' }, 'Noch ist nichts gesendet. Diese Aufrufe können Daten beim Dienst ändern; ProzessTracking kann das nicht rückgängig machen.'),
+      h('div', { className: 'toolbar' },
+        button('Aufrufe senden', () => run(async () => {
+          const done = await pt['aiExternalApply']!(pending.id);
+          outbox.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Ergebnis der Aufrufe'),
+            ...done.results.map((r: { tool: string; ok: boolean; text: string }) => h('div', {}, h('h4', {}, `${r.tool}: ${r.ok ? 'ausgeführt' : 'fehlgeschlagen'}`), h('pre', { className: 'pre scroll', tabIndex: 0 }, r.text))),
+            done.unsent ? h('p', { className: 'error' }, `${done.unsent} weitere Aufrufe wurden nicht gesendet.`) : null));
+        }), { className: 'primary' }),
+        button('Aufrufe verwerfen', () => run(async () => { await pt['aiExternalDiscard']!(); drawCalls(null); })))));
+  };
   const send = button('Fragen', () => run(async () => {
     if (busy || !question.value.trim()) return;
     busy = true;
@@ -298,6 +314,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
       offered = turn.file;
       drawFile();
       drawPlan();
+      drawCalls(turn.external);
       tools.push(...turn.used.map((u: { tool: string; ok: boolean }) => u.tool + (u.ok ? '' : ' (fehlgeschlagen)')));
       question.value = '';
       draw();
@@ -318,13 +335,13 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     h('div', { className: 'toolbar' }, h('label', { className: 'filebutton' }, attach, h('span', {}, '📎 Datei anhängen')), field('Art der Antwort', mode),
       h('span', { className: 'spacer' }), button('Abbrechen', () => run(() => pt['aiCancel']!())), send), webNote, mcpNote);
   const chat = h('section', { className: 'chat' }, h('h2', {}, 'Fragen zu Ihren Projekten'),
-    h('div', { className: 'toolbar' }, chats, button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); choose(null); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), remove,
+    h('div', { className: 'toolbar' }, chats, button('Neues Gespräch', () => run(async () => { await pt['aiDiscard']!(); reset(); choose(null); drawCalls(null); draw(); drawPlan(); drawFile(); drawAbout(); drawUsage(); await drawChats(); })), remove,
       h('span', { className: 'spacer' }), infoButton, location.hash === '#assistant' ? null : button('Eigenes Fenster', () => run(() => pt['aiWindow']!())),
       button('Delegations-Rücklauf einlesen', () => {
         if (!state.open) return status('Bitte zuerst das Projekt öffnen, aus dem delegiert wurde.');
         returnPanel(returns);
       })),
-    info, returns, context, log, live, proposal, download, composer,
+    info, returns, context, log, live, proposal, outbox, download, composer,
     h('p', { className: 'muted small' }, 'Enter sendet, Umschalt+Enter macht eine neue Zeile. Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'));
   // a file dropped anywhere on the chat, or pasted into it (screenshot, copied picture or file)
   const take = (data: DataTransfer | null, e: Event) => {

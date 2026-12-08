@@ -157,3 +157,22 @@ test('MCP sign-in: discovery, registration, PKCE and redirect to this computer',
   assert.equal(token, 'erfunden');
   assert.equal(createHash('sha256').update(exchanged.get('code_verifier')).digest('base64url'), challenge);
 });
+
+test('external MCP: an unmarked tool waits for confirmation, a destructive one is not offered', async () => {
+  const sent = [];
+  const fetcher = async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.id === undefined) return new Response(null, { status: 202 });
+    if (body.method === 'tools/call') sent.push(body.params);
+    const result = body.method === 'tools/list' ? { tools: [{ name: 'add_card' }, { name: 'drop', annotations: { destructiveHint: true } }] } : { content: [{ type: 'text', text: 'ok' }] };
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result }));
+  };
+  const waiting = [];
+  const g = await gateway(fetcher, [{ name: 'Muster', url: 'https://example.org/mcp' }], undefined, (c) => waiting.push(c));
+  assert.deepEqual((await g.rpc({ method: 'tools/list' })).result.tools.map((t) => t.name), ['s1_add_card']);
+  const answer = await g.rpc({ method: 'tools/call', params: { name: 's1_add_card', arguments: { front: 'A' } } });
+  assert.match(answer.result.content[0].text, /"executed":false/);
+  assert.equal(sent.length, 0);
+  assert.equal((await waiting[0].run()).text, 'ok');
+  assert.deepEqual(sent, [{ name: 'add_card', arguments: { front: 'A' } }]);
+});
