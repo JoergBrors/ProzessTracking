@@ -40,6 +40,8 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await button(page, 'Fragen').click();
   await agree();
   await expect(page.locator('#status')).toContainText('Antwort erhalten');
+  // revoking is possible at once, without opening the view again
+  await expect(page.locator('button', { hasText: 'Datenschutz-Einwilligung widerrufen' })).toBeEnabled();
   // another provider is asked about again; revoking stops everything
   const open = () => page.evaluate(() => window.pt.aiConsentOpen({}).then((x) => x.length));
   expect(await open()).toBe(0);

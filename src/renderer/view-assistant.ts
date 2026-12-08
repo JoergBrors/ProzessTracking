@@ -111,7 +111,17 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   const model = h('input', { type: 'text', value: s.model ?? '' });
   model.setAttribute('list', 'ai-models');
   const models = h('datalist', { id: 'ai-models' });
-  const agreed: { name: string; at: string }[] = await pt['aiConsents']!();
+  const agreed = h('p', { className: 'muted' });
+  const revoke = button('Datenschutz-Einwilligung widerrufen / Revoke privacy consent', () => run(async () => { await pt['aiConsentRevoke']!(); await redraw(); }, '✓ Einwilligung widerrufen'));
+  const drawConsent = async () => {
+    const list: { name: string; at: string }[] = await pt['aiConsents']!();
+    revoke.disabled = !list.length;
+    revoke.title = list.length ? '' : 'Noch nichts zu widerrufen: Es liegt keine Einwilligung vor.';
+    agreed.textContent = list.length ? 'Zugestimmt: ' + list.map((r) => `${r.name} am ${new Date(r.at).toLocaleDateString('de-DE')}`).join(' · ')
+      : 'Noch keine Einwilligung. Vor der ersten Übertragung fragt die Anwendung danach.';
+  };
+  document.addEventListener('pt-consent', () => { if (agreed.isConnected) void drawConsent(); });
+  await drawConsent();
   const result = h('p', { className: 'muted', role: 'status' });
   const strong = h('input', { type: 'text', value: s.strong ?? '' }), vision = h('input', { type: 'text', value: s.vision ?? '' });
   const cloud = h('input', { type: 'text', value: s.kind === 'vertex' ? s.project ?? '' : '' }), region = h('input', { type: 'text', value: s.region ?? '', placeholder: 'europe-west3' });
@@ -124,9 +134,8 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   const setup = h('details', { className: 'group', open: !s.configured }, h('summary', {}, 'Anbieter einrichten'),
     h('p', {}, 'Beim Fragen werden Ihre Frage, der Gesprächsverlauf und die dafür gelesenen Projektdaten an den gewählten Anbieter übertragen. Dabei können Kosten entstehen.'),
     h('div', { className: 'two' }, field('Anbieter', kind), ...foundry, openai, ...vertex, field('Schlüssel', key), field('Modell oder Deployment', model), field('Modell für gründliche Antworten (optional)', strong), field('Modell für Bilder und PDF (optional)', vision)), models,
-    h('p', { className: 'muted' }, agreed.length ? 'Zugestimmt: ' + agreed.map((r) => `${r.name} am ${new Date(r.at).toLocaleDateString('de-DE')}`).join(' · ') : 'Vor der ersten Übertragung fragt die Anwendung nach Ihrer Einwilligung.'),
-    h('div', { className: 'toolbar' }, button('Datenschutzerklärung anzeigen', showPolicy),
-      button('Datenschutz-Einwilligung widerrufen / Revoke privacy consent', () => run(async () => { await pt['aiConsentRevoke']!(); await redraw(); }, '✓ Einwilligung widerrufen'), { disabled: !agreed.length })),
+    agreed,
+    h('div', { className: 'toolbar' }, button('Datenschutzerklärung anzeigen', showPolicy), revoke),
     h('div', { className: 'toolbar' },
       button('Speichern', () => run(async () => { await save(); await redraw(); }, '✓ Anbieter gespeichert'), { className: 'primary' }),
       button('Verbindung prüfen', () => run(async () => {

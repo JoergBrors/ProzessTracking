@@ -29,6 +29,8 @@ export async function ensureConsent(request: { mode?: string; named?: string[]; 
     const declared = h('input', { type: 'checkbox' });
     const accept = button('Zustimmen und KI verwenden / Accept and use AI', async () => {
       await pt['aiConsentGive']!(request, declared.checked);
+      // the setup panel shows what has been agreed to
+      document.dispatchEvent(new Event('pt-consent'));
       agreed = true;
       box.close();
     }, { className: 'primary', disabled: true });
