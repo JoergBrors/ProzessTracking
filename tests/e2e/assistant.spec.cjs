@@ -64,6 +64,10 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   expect(await count()).toBe(had + 1);
   await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Assistent' }).click();
   await expect(page.getByLabel('Projekt im Gespräch').locator('option:checked')).toHaveText('Gartenhausboden');
+  const activity = page.locator('details.activity');
+  await expect(activity).toHaveAttribute('data-state', /done|wait/);
+  await activity.locator('summary').click();
+  await expect(activity.locator('li').filter({ hasText: 'wartet auf das Modell' }).first()).toBeVisible();
   await page.getByLabel('Ihre Frage').fill('ergänze Martina');
   await button(page, 'Fragen').click();
   await expect(page.getByRole('region', { name: 'Vorgeschlagene Ergänzungen' })).toContainText('Martina');

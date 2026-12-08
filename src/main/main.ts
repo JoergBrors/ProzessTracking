@@ -43,6 +43,7 @@ function startService() {
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   let next = 0, dead = false;
   child.on('message', ({ id, result, error, event, text }) => {
+    if (event === 'ai-step') { (asking ?? window?.webContents)?.send('pt:ai-step', text); return; }
     if (event === 'ai-text') { (asking ?? window?.webContents)?.send('pt:ai-text', text); return; }
     const call = pending.get(id);
     pending.delete(id);

@@ -38,16 +38,17 @@ export function slim(history: Message[]): Message[] {
   });
 }
 
+export interface Step { tool?: string; ok?: boolean }
 /** A file the user attached: an image as a data URL, or the text of a text file. */
 export interface Attachment { name: string; image?: string; pdf?: string; text?: string }
 export interface Turn { text: string; messages: Message[]; used: { tool: string; ok: boolean; error?: string }[]; tokens: number; usage: { input: number; output: number; requests: number; cached?: number }; stopped: 'answer' | 'limit' | 'approval'; /** calls that wait for the user */ pending?: { callId: string; call: any }[] }
 
 export async function ask(
-  options: { fetcher: Fetch; profile: Profile; secret: Secret; model: string; mcp: ReturnType<typeof createMcpServer> | ((message: any) => Promise<any>); /** replaces the instruction for the application's own tools */ system?: string; signal?: AbortSignal; limits?: typeof LIMITS; /** the project the conversation is about */ focus?: { uuid: string; name: string }; onText?: (text: string) => void; attachment?: Attachment; /** state of the requirements dialog */ context?: string },
+  options: { fetcher: Fetch; profile: Profile; secret: Secret; model: string; mcp: ReturnType<typeof createMcpServer> | ((message: any) => Promise<any>); /** replaces the instruction for the application's own tools */ system?: string; signal?: AbortSignal; limits?: typeof LIMITS; /** the project the conversation is about */ focus?: { uuid: string; name: string }; onText?: (text: string) => void; /** what is happening: a request to the model (no tool), a tool call, or its result */ onStep?: (step: Step) => void; attachment?: Attachment; /** state of the requirements dialog */ context?: string },
   /** null: continue after the user has answered pending calls */
   history: Message[], question: string | null,
 ): Promise<Turn> {
-  const { fetcher, profile, secret, model, mcp, signal, limits = LIMITS, focus, onText, attachment } = options;
+  const { fetcher, profile, secret, model, mcp, signal, limits = LIMITS, focus, onText, onStep, attachment } = options;
   const about = focus ? `Der Benutzer hat das Projekt ${JSON.stringify(focus.name)} (UUID ${focus.uuid}) als Kontext dieses Gesprächs; es besteht bereits. Beziehe Fragen ohne Projektangabe darauf und ändere es mit change_propose oder project_extend, nicht mit einem neuen Entwurf.` : '';
   const system = options.system ?? systemPrompt(options.context ? ['create', ...topics(question ?? '')] : topics(question ?? '', history.filter((m) => m.role === 'user').slice(-3).map((m) => m.content).join(' ')), [about, options.context ?? ''].filter(Boolean).join('\n'));
   const usage: Turn['usage'] = { input: 0, output: 0, requests: 0 };
@@ -74,6 +75,7 @@ export async function ask(
   const rounds = () => (loaded.has('project_design') ? Math.max(limits.rounds, 14) : limits.rounds);
   for (let round = 0; round < rounds() && tokens < limits.tokens; round++) {
     if (signal?.aborted) throw new ProviderError('ABORTED', 'Abgebrochen.');
+    onStep?.({});
     const reply = await chat(fetcher, profile, secret, model, [{ role: 'system', content: system }, ...messages], offered(), signal, onText);
     tokens += reply.tokens;
     usage.input += reply.input; usage.output += reply.output; usage.requests++;
@@ -95,11 +97,13 @@ export async function ask(
       else {
         let args: unknown;
         try { args = JSON.parse(call.arguments || '{}'); } catch { args = undefined; }
+        onStep?.({ tool: call.name });
         const answer = args && typeof args === 'object' && !Array.isArray(args) ? await rpc('tools/call', { name: call.name, arguments: args }) : undefined;
         content = answer?.result?.content[0].text ?? JSON.stringify({ code: 'INVALID_ARGUMENT', message: answer?.error?.message ?? 'Die Angaben sind kein gültiges JSON-Objekt.' });
         ok = !!answer?.result && !answer.result.isError;
         let error = '';
         if (!ok) { try { error = String(JSON.parse(content).message).slice(0, 300); } catch { /* no message */ } }
+        onStep?.({ tool: call.name, ok });
         used.push({ tool: call.name, ok, ...(error ? { error } : {}) });
         if (answer?.pending) pending.push({ callId: call.id, call: answer.pending });
       }

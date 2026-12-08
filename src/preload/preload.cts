@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('pt', {
     if (!reply.ok) throw new Error(reply.error);
     return reply.value;
   }])),
+  onAiStep: (handler: (step: unknown) => void) => { ipcRenderer.removeAllListeners('pt:ai-step'); ipcRenderer.on('pt:ai-step', (_e, step: unknown) => handler(step)); },
   onAiText: (handler: (text: string) => void) => { ipcRenderer.removeAllListeners('pt:ai-text'); ipcRenderer.on('pt:ai-text', (_e, text: string) => handler(text)); },
   onCommand: (handler: (command: string) => void) => ipcRenderer.on('pt:command', (_e, command: string) => handler(command)),
 });

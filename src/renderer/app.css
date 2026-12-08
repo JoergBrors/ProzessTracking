@@ -125,6 +125,10 @@ body.solo nav,body.solo .skip{display:none}body.solo #shell{grid-template-column
 .node{fill:none;stroke:currentColor}
 .node-text{fill:currentColor;font-size:12px}
 .composer{position:sticky;bottom:.5rem;z-index:1;border:1px solid var(--line);border-radius:1.2rem;padding:.6rem .8rem;display:flex;flex-direction:column;gap:.5rem;background:var(--surface);box-shadow:0 4px 18px rgb(0 0 0/.10)}
+.activity{font-size:.85rem}.activity summary{display:flex;align-items:center;gap:.4rem;cursor:pointer}.activity ol{margin:.3rem 0 0;max-height:10rem;overflow:auto;color:var(--muted)}
+.activity .dot{width:.6rem;height:.6rem;border-radius:50%;flex:none;background:var(--line)}.activity[data-state=work] .dot{background:var(--accent);animation:pulse 1.2s ease-in-out infinite}.activity[data-state=done] .dot{background:var(--good)}.activity[data-state=wait] .dot{background:var(--warn)}.activity[data-state=fail] .dot{background:var(--bad)}
+@keyframes pulse{50%{opacity:.25;transform:scale(.7)}}@media(prefers-reduced-motion:reduce){.activity .dot{animation:none!important}}
+.composer select{min-width:10rem}
 .composer:focus-within{border-color:var(--accent)}
 .composer textarea{width:100%;border:0;background:transparent;color:var(--text);font:inherit;resize:vertical;min-height:3rem}
 .composer .toolbar{align-items:center}.composer label.field{flex-direction:row;align-items:center;gap:.4rem;font-weight:400}

@@ -30,7 +30,22 @@ let chosen = false;
 /** Lets the side panel follow the project that is opened beside it. */
 export let followProject = () => {};
 const used = { input: 0, output: 0, requests: 0, cached: 0 };
-const reset = () => { messages = []; tools.length = 0; plan = null; dialog = null; about = null; chosen = false; offered = null; chatId = ''; unfinished = ''; Object.assign(used, { input: 0, output: 0, requests: 0, cached: 0 }); };
+const reset = () => { messages = []; tools.length = 0; plan = null; dialog = null; about = null; chosen = false; offered = null; chatId = ''; unfinished = ''; Object.assign(used, { input: 0, output: 0, requests: 0, cached: 0 }); Object.assign(activity, { state: 'idle', steps: [] }); drawActivity(); };
+
+// What the assistant is doing right now. Kept outside the view, so that a redraw does not lose it.
+const activity = { state: 'idle' as 'idle' | 'work' | 'done' | 'wait' | 'fail', now: '', since: 0, seconds: 0, steps: [] as { at: number; text: string }[] };
+let drawActivity = () => {};
+const DOING: Record<string, string> = {
+  project_list: 'liest die Projektliste', project_get: 'liest das Projekt', object_search: 'sucht Objekte', object_get: 'liest ein Objekt', blocked_summary: 'wertet Blockaden aus',
+  project_analysis: 'wertet das Projekt aus', help_search: 'sucht in der Hilfe', file_offer: 'bereitet eine Datei vor', project_design: 'baut den Entwurf', project_draft: 'baut den Entwurf',
+  draft_update: 'ändert den Entwurf', project_extend: 'plant Ergänzungen', change_propose: 'prüft Änderungen', project_manage: 'bereitet eine Aktion vor', requirements_ask: 'stellt Rückfragen zusammen',
+};
+const doing = (tool: string) => DOING[tool] ?? 'nutzt ' + tool;
+const seconds = () => Math.round((Date.now() - activity.since) / 1000);
+function note(text: string) { activity.now = text; activity.steps.push({ at: seconds(), text }); drawActivity(); }
+function startActivity() { Object.assign(activity, { state: 'work', since: Date.now(), seconds: 0, steps: [] }); note('Frage wird gesendet'); }
+function endActivity(state: 'done' | 'wait' | 'fail', text: string) { activity.seconds = seconds(); activity.state = state; note(text); }
+setInterval(() => { if (activity.state === 'work') drawActivity(); }, 1000);
 
 /** Carries the running conversation to the other window (side panel or own window). */
 export function handOver(): boolean {
@@ -352,9 +367,23 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     });
     return pdf ? { name: f.name, pdf: data } : { name: f.name, image: data };
   };
+  // a small line that says whether the assistant is working; opened, it lists the steps
+  const dot = h('span', { className: 'dot' }), now = h('span', { role: 'status' }), clock = h('span', { className: 'muted' }), list = h('ol');
+  dot.setAttribute('aria-hidden', 'true');
+  clock.setAttribute('aria-hidden', 'true');
+  const work = h('details', { className: 'activity' }, h('summary', {}, dot, now, clock), list);
+  drawActivity = () => {
+    work.dataset['state'] = activity.state;
+    const text = activity.state === 'idle' ? 'Bereit' : activity.state === 'work' ? 'Assistent arbeitet: ' + activity.now : activity.now;
+    if (now.textContent !== text) now.textContent = text;
+    clock.textContent = activity.state === 'idle' ? '' : ` · ${activity.state === 'work' ? seconds() : activity.seconds} s`;
+    list.replaceChildren(...(activity.steps.length ? activity.steps.map((x) => h('li', {}, `${x.at} s · ${x.text}`)) : [h('li', {}, 'Noch keine Schritte.')]));
+  };
+  drawActivity();
+  pt.onAiStep((x) => { if (activity.state === 'work') note(!x.tool ? 'wartet auf das Modell' : x.ok === undefined ? doing(x.tool) : `${doing(x.tool)}: ${x.ok ? 'erledigt' : 'abgelehnt'}`); });
   // the answer while it is being written
   const live = h('p', { className: 'bubble pre', hidden: true });
-  pt.onAiText((text) => { live.hidden = false; live.textContent += text; live.scrollIntoView({ block: 'nearest' }); });
+  pt.onAiText((text) => { if (activity.state === 'work' && activity.now !== 'schreibt die Antwort') note('schreibt die Antwort'); live.hidden = false; live.textContent += text; live.scrollIntoView({ block: 'nearest' }); });
   const mode = select([['', 'Standard'], ['deep', 'Gründlich (zweites Modell)'], ['web', 'Im Internet suchen (nur Foundry)'], ['mcp', 'Externe MCP-Server fragen']], '');
   const webNote = h('p', { className: 'muted', hidden: true }, 'Nur Ihre Frage wird gesendet, ohne Verlauf und Projektdaten. Die Websuche kann zusätzliche Kosten verursachen, und die Anfrage kann die Azure-Compliance-Grenze verlassen.');
   const mcpNote = h('p', { className: 'muted', hidden: true }, 'Ohne „@“ bleiben Projektdaten und Verlauf hier. Mit „@Server“ darf der Assistent Projekte lesen und Inhalte daraus an diesen Server geben; solche Aufrufe sehen und bestätigen Sie vorher.');
@@ -387,7 +416,9 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     const sendCalls = button('Aufrufe senden', () => run(async () => {
       sendCalls.disabled = true;
       status('Der Assistent arbeitet …');
-      const done = await pt['aiExternalApply']!(pending.id, override.checked);
+      startActivity();
+      const done = await pt['aiExternalApply']!(pending.id, override.checked).catch((e) => { endActivity('fail', 'Fehlgeschlagen'); throw e; });
+      if (!done.turn) endActivity(done.problem ? 'fail' : 'done', done.problem ? 'Fehlgeschlagen' : 'Fertig');
       outbox.replaceChildren();
       reports.replaceChildren(h('details', { className: 'card' }, h('summary', {}, 'Ergebnis der Aufrufe'),
         ...done.results.map((r: { tool: string; ok: boolean; text: string }) => h('div', {}, h('h4', {}, `${r.tool}: ${r.ok ? 'ausgeführt' : 'fehlgeschlagen'}`), h('pre', { className: 'pre scroll', tabIndex: 0 }, r.text))),
@@ -423,6 +454,8 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     tools.push(...turn.used.map((u: { tool: string; ok: boolean }) => u.tool + (u.ok ? '' : ' (fehlgeschlagen)')));
     draw();
     await drawChats();
+    const waiting = turn.external || turn.plan || turn.dialog?.requirements.some((q: { status: string }) => q.status === 'OPEN');
+    endActivity(waiting ? 'wait' : 'done', waiting ? 'Wartet auf Sie' : 'Fertig');
     status(turn.external ? 'Bitte die Aufrufe prüfen' : '✓ Antwort erhalten');
   };
   const send = button('Fragen', () => run(async () => {
@@ -431,6 +464,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     send.disabled = true;
     live.textContent = '';
     status('Der Assistent arbeitet …');
+    startActivity();
     try {
       const attachment = await readAttachment();
       const names = [...question.value.matchAll(/(?:^|\s)@([\p{L}\p{N}._-]+)/gu)].map((m) => m[1]!);
@@ -443,6 +477,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
       await showTurn(turn);
       question.value = '';
     } catch (e) {
+      endActivity('fail', 'Nicht beantwortet: ' + (e as Error).message);
       // the service has kept the question; the conversation continues under the same entry
       const [latest] = await pt['aiChats']!();
       if (latest?.unfinished) { chatId = latest.id; unfinished = question.value.trim(); drawResume(); await drawChats(); }
@@ -470,7 +505,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
         if (!state.open) return status('Bitte zuerst das Projekt öffnen, aus dem delegiert wurde.');
         returnPanel(returns);
       })),
-    info, returns, contextCard, log, live, resume, form, proposal, reports, outbox, download, composer,
+    info, returns, contextCard, log, live, resume, form, proposal, reports, outbox, download, work, composer,
     h('p', { className: 'muted small' }, 'Enter sendet, Umschalt+Enter macht eine neue Zeile. Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'));
   // a file dropped anywhere on the chat, or pasted into it (screenshot, copied picture or file)
   const take = (data: DataTransfer | null, e: Event) => {

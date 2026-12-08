@@ -1,7 +1,7 @@
 import type { ProjectData } from '../domain/model.js';
 
 export interface Open { uuid: string; name: string; revision: number; data: ProjectData; backupError: string | null }
-export const pt = (window as any).pt as Record<string, (...args: any[]) => Promise<any>> & { onCommand(h: (c: string) => void): void; onAiText(h: (text: string) => void): void };
+export const pt = (window as any).pt as Record<string, (...args: any[]) => Promise<any>> & { onCommand(h: (c: string) => void): void; onAiText(h: (text: string) => void): void; onAiStep(h: (step: { tool?: string; ok?: boolean }) => void): void };
 export const state: { open: Open | null; view: number; render: () => Promise<void> } = { open: null, view: 0, render: async () => {} };
 
 const el = (id: string) => document.getElementById(id)!;
