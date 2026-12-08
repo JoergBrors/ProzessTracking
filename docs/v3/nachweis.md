@@ -25,7 +25,7 @@
 | E2E-014 Anbietervertrag | Responses- und Chat-Completions-Format simuliert |
 
 ## Weiterhin offen
-- **Prüfung mit echtem Modell** (AI-CR-01, AI-CR-09): `scripts/ai-eval.mjs` braucht den Zugang des Eigentümers.
+- **Prüfung mit echtem Modell** (AI-CR-01, AI-CR-09): die Prüfung unter „Assistent“ → „Modell prüfen“ (oder `scripts/ai-eval.mjs`) führt der Eigentümer mit seinem Zugang aus.
 - Fachliche Widerspruchssuche und die Genauigkeit der Zuordnung Anforderung → Element hängen am Modell.
 
 ## Bewusst anders als beschrieben

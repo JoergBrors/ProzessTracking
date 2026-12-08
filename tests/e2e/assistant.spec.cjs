@@ -87,6 +87,14 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await page.getByLabel('Ihre Frage').fill('paket');
   await button(page, 'Fragen').click();
   await expect(page.getByRole('log')).toContainText('[Anhang: plan.docx]');
+  // model check: runs in its own empty data folder and creates nothing here
+  const kept = await count();
+  await page.getByText('Modell prüfen', { exact: true }).click();
+  await page.getByLabel('Modell für die Prüfung').fill('anderes-modell');
+  await button(page, 'Prüfung starten').click();
+  await expect(page.getByRole('region', { name: 'Ergebnisse der Modellprüfung' })).toContainText('Bedienfrage');
+  await expect(page.getByText('anderes-modell: ')).toContainText('von 4 Prüffällen bestanden');
+  expect(await count()).toBe(kept);
   const second = app.waitForEvent('window');
   await button(page, 'Eigenes Fenster').click();
   const solo = await second;

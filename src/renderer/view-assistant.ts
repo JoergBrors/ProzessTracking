@@ -4,6 +4,7 @@ import { button, field, h, select, table } from './dom.js';
 import { markdown } from './markdown.js';
 import { returnPanel } from './view-delegate.js';
 import { designPreview, dialogForm, type DesignPreview, type Dialog } from './view-design.js';
+import { evalPanel } from './view-eval.js';
 import { officeText } from './xlsx-read.js';
 
 type Message = { role: string; content: string };
@@ -439,5 +440,5 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   chat.ondrop = (e) => take(e.dataTransfer, e);
   chat.onpaste = (e) => take(e.clipboardData, e);
   // the setup is open above the chat only until a provider is stored
-  root.append(...(s.configured ? [chat, h('section', {}, setup)] : [h('section', {}, setup), chat]), h('section', {}, servers));
+  root.append(...(s.configured ? [chat, h('section', {}, setup)] : [h('section', {}, setup), chat]), h('section', {}, servers), h('section', {}, evalPanel(!!s.configured, s.model ?? '')));
 }

@@ -2,6 +2,7 @@
 import type { AppService } from '../app-service.js';
 import { answer, summary } from '../../domain/v2/requirements.js';
 import { systemPrompt } from './prompt.js';
+import { evaluate } from './eval.js';
 import { ask, LIMITS, type Attachment, type Turn } from './assistant.js';
 import { randomUUID } from 'node:crypto';
 import { createMcpServer, type FileOffer, type Proposal } from './mcp.js';
@@ -216,6 +217,16 @@ export function createAssistant(service: AppService, version: string, simulated:
         clearTimeout(timer);
         running = null;
       }
+    },
+    /** One case of the model check, with the chosen model; nothing of the user's data is involved. */
+    async evaluate(c: Connection, model: unknown, index: unknown) {
+      if (running) throw Error('Es läuft bereits eine Anfrage.');
+      const chosen = typeof model === 'string' ? model.trim() : '';
+      if (!chosen || chosen.length > 200) throw Error('Bitte ein Modell angeben.');
+      running = new AbortController();
+      const timer = setTimeout(() => running?.abort(), 300_000);
+      try { return await evaluate(fetcher, c.profile, c.secret, chosen, Number(index), running.signal); }
+      finally { clearTimeout(timer); running = null; }
     },
     chats: () => service.chats(),
     /** Opens a stored conversation; open proposals of the former one are dropped. */

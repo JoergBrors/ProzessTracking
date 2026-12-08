@@ -109,6 +109,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
     aiModels: () => service('ai:models', ai.connection()),
     aiTest: () => service('ai:test', ai.connection()),
     aiAsk: (history: unknown, question: string, about?: string, chat?: string, attachment?: unknown, mode?: string, named?: string[]) => service('ai:ask', { ...ai.connection(), ...(mode === 'mcp' ? mcpServers.select(named) : {}) }, history, question, about, chat, attachment, mode),
+    aiEval: (model: string, index: number) => service('ai:evaluate', ai.connection(), model, index),
     aiWindow: () => openChatWindow(),
     aiChats: () => service('ai:chats'),
     aiChat: (id: string) => service('ai:chat', id),
