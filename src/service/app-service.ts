@@ -34,9 +34,9 @@ import { doubtfulValue, history, olderReturn, acceptsReturn, overview, selectObj
 import { checkMaster, FORMAT_VERSION, type Sheets } from '../domain/v2/contract.js';
 import { extendProject } from '../domain/v2/extend.js';
 import { SECTIONS } from '../domain/v2/relations.js';
-import { buildDesign } from '../domain/v2/design.js';
+import { buildDesign, patchDesign } from '../domain/v2/design.js';
 import { gateText } from '../domain/v2/gates.js';
-import { compare as compareDrafts, map as mapDialog, move as moveDialog, newDialog, open as openDialog, type Dialog } from '../domain/v2/requirements.js';
+import { compare as compareDrafts, map as mapDialog, move as moveDialog, newDialog, open as openDialog, record, type Dialog } from '../domain/v2/requirements.js';
 import { buildDraft } from '../domain/v2/draft.js';
 import { masterSheets, projectFromMaster, workColumnTypes } from '../domain/v2/master.js';
 import { escape, excelRows, workbook, xlsx, zip } from './xlsx.js';
@@ -199,7 +199,8 @@ export class AppService {
     let dialog = this.dialog(dialogId) ?? newDialog(randomUUID(), String((design as { name?: unknown })?.name ?? ''), 'PROCESS_CREATE', new Date().toISOString());
     let built: ReturnType<AppService['planDesign']>;
     try { built = this.planDesign(design); } catch (e) {
-      if (dialog.state !== 'COMMITTED' && dialog.state !== 'CANCELLED') this.saveDialog(moveDialog(dialog, 'DRAFT_INVALID'));
+      if (dialog.state !== 'COMMITTED' && dialog.state !== 'CANCELLED') // a valid former draft stays open for approval; only a first failed draft makes the dialog invalid
+      this.saveDialog(record(dialog.drafts.length ? dialog : moveDialog(dialog, 'DRAFT_INVALID'), 'Entwurf', false, explain(e), new Date().toISOString()));
       throw e;
     }
     if (dialog.state === 'COMMITTED' || dialog.state === 'CANCELLED') dialog = { ...dialog, state: 'NEW' };
@@ -207,20 +208,22 @@ export class AppService {
     const revision = (former?.revision ?? 0) + 1;
     const summary = { Felder: p.fields.map((f) => `${f.name} (${f.type}${f.mandatory ? ', Pflicht' : ''})`), Schritte: p.steps.map((s) => s.name), Regeln: p.steps.flatMap((s) => [...s.after.map((a) => `${s.name} nach ${a}`), ...s.gates.map((g) => `${s.name}: ${g}`)]), Objekte: [String(p.objects)], Annahmen: p.assumptions };
     dialog = moveDialog(moveDialog(mapDialog(dialog, p.coverage, 'MAPPED'), 'DRAFT_GENERATED'), 'READY_FOR_REVIEW');
+    dialog = record(dialog, 'Entwurf', true, `Revision ${revision}: ${p.objects} Objekte, ${p.steps.length} Schritte`, new Date().toISOString());
     this.saveDialog({ ...dialog, drafts: [...dialog.drafts, { revision, input: design, summary }].slice(-5) });
     return { preview: p, dialog: dialog.id, revision, changes: former ? compareDrafts(former.summary, summary) : [], openRequired: openDialog(dialog).filter((q) => q.priority === 'REQUIRED').map((q) => q.id) };
   }
   /** Creates the project of a confirmed design, once and only for the revision that was shown; reads it back and compares. */
   createDesign(design: unknown, dialogId: unknown, revision: unknown) {
     const dialog = this.dialog(dialogId);
-    if (!dialog || dialog.state === 'COMMITTED' || dialog.drafts.at(-1)?.revision !== revision) throw Error('Diese Entwurfsrevision ist nicht mehr gültig. Bitte den Entwurf neu erstellen lassen.');
+    // checked before anything is created: answers given since the draft also make it outdated
+    if (!dialog || dialog.state !== 'READY_FOR_REVIEW' || dialog.drafts.at(-1)?.revision !== revision) throw Error('Diese Entwurfsrevision ist nicht mehr gültig. Bitte den Entwurf neu erstellen lassen.');
     const built = this.planDesign(design);
     const uuid = this.repo.create(built.name, built.data).uuid;
     const stored = this.repo.data(uuid);
     // compared by meaning: storing may order keys and dependencies differently
     const meaning = (d: ProjectData) => JSON.stringify([d.headers, d.rows, d.steps.map((x) => [x.col, x.required, x.kind ?? 'status', [...x.deps].sort((a, b) => a - b), (x.gates ?? []).map((g) => [g.source, g.op, g.expected ?? '', g.compare ?? -1, g.whenDate ?? -1, g.days ?? -1])])]);
     const same = meaning(stored) === meaning(built.data);
-    this.saveDialog({ ...moveDialog(mapDialog(dialog, built.preview.coverage, same ? 'VERIFIED' : 'IMPLEMENTED'), 'COMMITTED'), project: uuid });
+    this.saveDialog({ ...record(moveDialog(mapDialog(dialog, built.preview.coverage, same ? 'VERIFIED' : 'IMPLEMENTED'), 'COMMITTED'), 'Anlage', same, same ? 'angelegt und zurückgelesen' : 'angelegt; Rücklesen weicht ab', new Date().toISOString()), project: uuid });
     return this.created(uuid);
   }
   /** Requirements dialogs live beside the conversations and are part of the full backup. */
@@ -234,6 +237,19 @@ export class AppService {
     this.changed();
   }
 
+  /** Changes the newest draft of a dialog and stores the result as a new revision. */
+  patchDraft(dialogId: unknown, patch: unknown) {
+    const latest = this.dialog(dialogId)?.drafts.at(-1);
+    if (!latest) throw Error('Entwurf: Zu diesem Dialog gibt es noch keinen Entwurf.');
+    const design = patchDesign(latest.input, patch);
+    return { design, ...this.designRevision(dialogId, design) };
+  }
+  /** Which element of the project implements which requirement; empty without a requirements dialog. */
+  requirementMatrix(uuid: unknown): string[][] {
+    const id = text(uuid, 36);
+    return this.storedDialogs().filter((d) => d.project === id).flatMap((d) => d.requirements.map((q) => [q.id, q.question, q.answer.replace(/\n/g, ', '), q.origin, q.status, q.affects.join(', ')]));
+  }
+
   /** Process description, data dictionary and dependencies, generated from the configuration itself. */
   documentationHtml(uuid: unknown) {
     const id = text(uuid, 36), data = this.repo.data(id), info = this.repo.info(id);
@@ -241,10 +257,12 @@ export class AppService {
     const group = (c: number) => data.layout?.find((l) => l.col === c)?.group ?? '';
     const help = (c: number) => data.help?.fields.find((f) => f.col === c)?.text ?? '';
     const def = (c: number) => data.defs?.fields.find((f) => f.col === c);
+    const matrix = this.requirementMatrix(id);
     return '<!doctype html><meta charset="utf-8"><style>body{font:10px Segoe UI,sans-serif}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:2px 4px;text-align:left;vertical-align:top}p{white-space:pre-wrap}</style>'
       + `<h1>${escape(info.name)}</h1><p>Revision ${info.revision}, ${data.rows.length} Objekte</p><p>${escape(data.help?.intro ?? '')}</p>`
       + '<h2>Prozessschritte und Abhängigkeiten</h2>' + table(['Gruppe', 'Schritt', 'Pflicht', 'Erst nach', 'Bedingungen', 'Erläuterung'], data.steps.map((s) => [group(s.col), data.headers[s.col]!, s.required ? 'ja' : 'nein', s.deps.map((c) => data.headers[c]!).join(', '), (s.gates ?? []).map((g) => gateText(data.headers, g)).join('; '), help(s.col)]))
-      + '<h2>Datenwörterbuch</h2>' + table(['Nr', 'Feld', 'Typ', 'Pflicht', 'Werte', 'Gruppe', 'Erläuterung'], data.headers.map((h, c) => [String(c + 1), h, def(c)?.type ?? (data.steps.some((s) => s.col === c) ? 'Status' : 'Text'), def(c)?.mandatory ? 'ja' : '', data.defs?.entries.filter((e) => e.list === def(c)?.list && e.active).map((e) => e.display).join(', ') ?? '', group(c), help(c)]));
+      + '<h2>Datenwörterbuch</h2>' + table(['Nr', 'Feld', 'Typ', 'Pflicht', 'Werte', 'Gruppe', 'Erläuterung'], data.headers.map((h, c) => [String(c + 1), h, def(c)?.type ?? (data.steps.some((s) => s.col === c) ? 'Status' : 'Text'), def(c)?.mandatory ? 'ja' : '', data.defs?.entries.filter((e) => e.list === def(c)?.list && e.active).map((e) => e.display).join(', ') ?? '', group(c), help(c)]))
+      + (matrix.length ? '<h2>Anforderungen</h2>' + table(['ID', 'Frage', 'Antwort', 'Herkunft', 'Status', 'Umgesetzt durch'], matrix) : '');
   }
 
   /** Creates the project of a confirmed draft. */
@@ -444,7 +462,12 @@ export class AppService {
   /** Preview of additions to a project (work packages, resources); writes nothing. */
   planExtension(uuid: unknown, input: unknown) {
     const id = text(uuid, 36), info = this.repo.info(id);
-    const { data, lines } = extendProject(this.repo.data(id), input, todayKey());
+    const former = this.repo.data(id), today = todayKey();
+    const { data, lines } = extendProject(former, input, today);
+    // existing values are checked against the new rules before anything is applied
+    const broken = (d: ProjectData) => d.rows.filter((r) => violations(d, r, today).length).length;
+    const was = broken(former), will = broken(data);
+    if (was !== will) lines.push({ kind: 'Hinweis', object: '', text: `Objekte mit Regelverletzungen: bisher ${was}, danach ${will}` });
     return { project: id, name: info.name, revision: info.revision, lines, data };
   }
 
@@ -1320,6 +1343,14 @@ export class AppService {
         'Geprüft beim Erstellen: Die Projektdatei und die Master-Mappe wurden zurückgelesen und mit dem Projekt verglichen.'].join('\r\n');
       const files: Record<string, string | Buffer> = { 'LIESMICH.txt': note, 'master.xlsx': readFileSync(book), 'projekt.ptdb': readFileSync(file) };
       if (pdf) files['projektbericht.pdf'] = Buffer.from(pdf);
+      files['prozessdokumentation.html'] = this.documentationHtml(id);
+      const matrix = this.requirementMatrix(id);
+      // a leading =, +, - or @ would be read as a formula by spreadsheet programs
+      const cell = (v: string) => '"' + (/^[=+\-@\t\r]/.test(v) ? "'" : '') + v.replace(/"/g, '""') + '"';
+      if (matrix.length) files['anforderungen.csv'] = '\ufeff' + [['ID', 'Frage', 'Antwort', 'Herkunft', 'Status', 'Umgesetzt durch'], ...matrix].map((r) => r.map(cell).join(';')).join('\r\n');
+      const today = todayKey(), broken = data.rows.filter((r) => violations(data, r, today).length).length;
+      files['pruefbericht.txt'] = [`Projekt: ${info.name} (Revision ${info.revision})`, `Geprüft am ${today}`, `Felder: ${data.headers.length}, Prozessschritte: ${data.steps.length}, Objekte: ${data.rows.length}`,
+        `Objekte mit Regelverletzungen: ${broken}`, 'Master-Arbeitsmappe und Projektdatei zurückgelesen und verglichen: ja'].join('\r\n');
       // goal, open questions and assumptions of the project, if it has them
       if (data.help?.intro) files['projektbeschreibung.txt'] = data.help.intro;
       const sums = Object.entries(files).map(([name, content]) => ({ name, sha256: hashOf(Buffer.from(content)) }));

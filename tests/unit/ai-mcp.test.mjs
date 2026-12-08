@@ -37,8 +37,8 @@ test('MCP server: handshake, tools, structured errors, no writes', (t) => {
   const found = call('object_search', { project: uuid, limit: 2 });
   assert.equal(found.body.items.length, 2);
   assert.ok(found.body.total >= 2);
-  const readers = TOOLS.filter((x) => !['change_propose', 'project_draft', 'project_extend', 'file_offer', 'project_manage', 'project_design', 'requirements_ask', 'requirements_answer'].includes(x.name));
-  for (const tool of readers.filter((x) => x.name !== 'help_search' && x.name !== 'requirements_get')) {
+  const readers = TOOLS.filter((x) => !['change_propose', 'project_draft', 'project_extend', 'file_offer', 'project_manage', 'project_design', 'requirements_ask', 'requirements_answer', 'draft_update'].includes(x.name));
+  for (const tool of readers.filter((x) => x.name !== 'help_search' && !['requirements_get', 'operation_status'].includes(x.name))) {
     const args = { ...(tool.inputSchema.required.includes('project') ? { project: uuid } : {}), ...(tool.inputSchema.required.includes('object') ? { object: found.body.items[0].id } : {}) };
     assert.equal(call(tool.name, args).error, false, tool.name);
   }
@@ -47,7 +47,7 @@ test('MCP server: handshake, tools, structured errors, no writes', (t) => {
   assert.equal(call('project_get', { project: uuid, path: 'C:/x' }).body.code, 'INVALID_ARGUMENT');
   assert.equal(call('object_search', { project: uuid, limit: '5' }).body.code, 'INVALID_ARGUMENT');
   assert.equal(ask('tools/call', { name: 'remove' }).error.code, -32602);
-  assert.ok(!JSON.stringify(readers.filter((x) => x.name !== 'help_search' && x.name !== 'requirements_get').map((x) => call(x.name, x.inputSchema.required.includes('project') ? { project: uuid, ...(x.name === 'object_get' ? { object: found.body.items[0].id } : {}) } : {}).body)).includes(dir.replaceAll('\\', '\\\\')), 'no local path in any answer');
+  assert.ok(!JSON.stringify(readers.filter((x) => x.name !== 'help_search' && !['requirements_get', 'operation_status'].includes(x.name)).map((x) => call(x.name, x.inputSchema.required.includes('project') ? { project: uuid, ...(x.name === 'object_get' ? { object: found.body.items[0].id } : {}) } : {}).body)).includes(dir.replaceAll('\\', '\\\\')), 'no local path in any answer');
 });
 
 test('change plan: preview writes nothing; applying is all or nothing and bound to the revision', async (t) => {

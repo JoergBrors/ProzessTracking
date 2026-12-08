@@ -11,7 +11,7 @@ let messages: Message[] = [];
 const tools: string[] = [];
 let busy = false;
 type Plan = { id: string } & (
-  | { kind: 'design'; preview: DesignPreview; revision: number }
+  | { kind: 'design'; preview: DesignPreview; revision: number; dialog: string; changes?: { kind: string; added: string[]; removed: string[] }[] }
   | { kind: 'manage'; project: string; name: string; text: string }
   | { kind: 'change'; project: string; name: string; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
   | { kind: 'extend'; project: string; name: string; lines: { kind: string; object: string; text: string }[] }
@@ -152,7 +152,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
             await openProject(about!.uuid);
           } finally { close(); }
         }, '✓ Projekt angelegt'), { className: 'primary' }),
-        discard())));
+        discard()), p.changes, (patch) => run(async () => { plan = await pt['aiEditDraft']!(p.dialog, patch); drawPlan(); }, '✓ Entwurf geändert')));
     }
     if (p.kind === 'draft') {
       const d = p.preview, notes = (title: string, items: string[]) => (items.length ? [h('h4', {}, title), h('ul', {}, ...items.map((x) => h('li', {}, x)))] : []);

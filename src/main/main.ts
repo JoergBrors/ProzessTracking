@@ -99,6 +99,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
     aiForget: () => ai.forget(),
     aiExternalApply: (id: string, destructive?: boolean) => service('ai:externalApply', id, destructive),
     aiAnswer: (dialog: string, id: string, value: unknown, how: string) => service('ai:answer', dialog, id, value, how),
+    aiEditDraft: (dialog: string, patch: unknown) => service('ai:editDraft', dialog, patch),
     aiExternalDiscard: () => service('ai:externalDiscard'),
     aiServers: () => mcpServers.list(),
     aiServerAdd: (input: unknown) => mcpServers.add(input),

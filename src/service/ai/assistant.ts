@@ -6,11 +6,13 @@ import { chat, ProviderError, type Fetch, type Message, type Profile, type Secre
 export const LIMITS = { rounds: 8, calls: 20, tokens: 100_000, resultChars: 40_000 };
 
 /** The large tools are sent only when they are likely needed: by the words of the question, by earlier use, or on the model's request. */
-const DEFERRED = ['project_draft', 'project_extend', 'file_offer', 'project_manage', 'project_design', 'requirements_ask', 'requirements_get', 'requirements_answer', 'capabilities_get'];
+const DEFERRED = ['project_draft', 'project_extend', 'file_offer', 'project_manage', 'project_design', 'requirements_ask', 'requirements_get', 'requirements_answer', 'capabilities_get', 'draft_update', 'operation_status'];
 const CREATES = /entw[iu]rf|entwerf|anleg|neues? |plane|planen|erstell|vorlage|prozess|ich möchte|wir wollen/i;
 const WANTS: Record<string, RegExp> = {
   project_design: CREATES,
   requirements_ask: CREATES,
+  draft_update: /entwurf|änder|ergänz/i,
+  operation_status: /stand|status des entwurfs|fortgesetzt/i,
   requirements_answer: /antwort|annahme/i,
   requirements_get: /anforderung|entwurfsrevision/i,
   capabilities_get: /fähig|unterstütz|kannst du/i,
@@ -20,7 +22,7 @@ const WANTS: Record<string, RegExp> = {
   file_offer: /datei|export|pdf|excel|xlsx|bericht|paket|master|delegier|erfassung|herunter|speicher/i,
 };
 const LOADER: ToolSpec = {
-  name: 'tools_load', description: 'Lädt weitere Werkzeuge: project_draft (neues Projekt entwerfen), project_extend (bestehendes Projekt ergänzen: Pakete, Felder, Regeln, Ressourcen, Meilensteine, Board, Sprints), file_offer (Datei oder PDF anbieten), project_manage (Projekt umbenennen, duplizieren, archivieren, sichern, Vorlage oder Beispiel anlegen), project_design (Prozess-, Hybrid-, Agil- oder Vorlagenprojekt vollständig entwerfen), requirements_ask/_get/_answer (Anforderungsdialog), capabilities_get.',
+  name: 'tools_load', description: 'Lädt weitere Werkzeuge: project_draft (neues Projekt entwerfen), project_extend (bestehendes Projekt ergänzen: Pakete, Felder, Regeln, Ressourcen, Meilensteine, Board, Sprints), file_offer (Datei oder PDF anbieten), project_manage (Projekt umbenennen, duplizieren, archivieren, sichern, Vorlage oder Beispiel anlegen), project_design (Prozess-, Hybrid-, Agil- oder Vorlagenprojekt vollständig entwerfen), requirements_ask/_get/_answer (Anforderungsdialog), capabilities_get, draft_update (Entwurf schrittweise ändern), operation_status.',
   inputSchema: { type: 'object', properties: { names: { type: 'array', items: { type: 'string', enum: DEFERRED } } }, required: ['names'] },
 };
 /** Results of questions before the previous one are not sent again; the model can read them anew. */
@@ -45,7 +47,7 @@ export async function ask(
   let id = 0;
   const rpc = (method: string, params?: object) => (mcp({ jsonrpc: '2.0', id: ++id, method, ...(params ? { params } : {}) }) as any);
   const all: ToolSpec[] = (await rpc('tools/list')).result.tools;
-  const loaded = new Set(DEFERRED.filter((n) => WANTS[n]?.test(question ?? '') || (!!options.context && (n === 'project_design' || n.startsWith('requirements_'))) || history.some((m) => m.toolCalls?.some((c) => c.name === n))));
+  const loaded = new Set(DEFERRED.filter((n) => WANTS[n]?.test(question ?? '') || (!!options.context && (n === 'project_design' || n === 'draft_update' || n.startsWith('requirements_'))) || history.some((m) => m.toolCalls?.some((c) => c.name === n))));
   const offered = () => {
     const missing = all.some((t) => DEFERRED.includes(t.name) && !loaded.has(t.name));
     return [...all.filter((t) => !DEFERRED.includes(t.name) || loaded.has(t.name)), ...(missing ? [LOADER] : [])];

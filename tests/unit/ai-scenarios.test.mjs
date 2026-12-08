@@ -1,0 +1,175 @@
+// Reference scenarios of docs/v3/ki-definition.md, with fictional data and a simulated provider.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ne4 } from '../fixtures/ne4-design.mjs';
+import { violations } from '../../dist/domain/rules.js';
+import { buildDesign, patchDesign } from '../../dist/domain/v2/design.js';
+import { buildDraft } from '../../dist/domain/v2/draft.js';
+import { addQuestions, answer, impact, newDialog } from '../../dist/domain/v2/requirements.js';
+import { AppService } from '../../dist/service/app-service.js';
+import { ask } from '../../dist/service/ai/assistant.js';
+import { capabilities } from '../../dist/service/ai/capabilities.js';
+import { createMcpServer } from '../../dist/service/ai/mcp.js';
+
+const TODAY = '2027-03-01';
+const col = (d, name) => d.headers.indexOf(name);
+const broken = (d, changes) => { const row = d.rows[0].slice(); for (const [k, v] of Object.entries(changes)) row[col(d, k)] = v; return violations(d, row, TODAY).length > 0; };
+const gate = (field, expected) => ({ field, op: 'equals', expected });
+const list = (name, values) => ({ name, type: 'Einzelauswahl', values });
+const process_ = (name, fields, count, extra = {}) => ({ name, type: 'process', goal: 'Fiktiv', fields, generate: { count, prefix: 'O-', label: name }, ...extra });
+function temp(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-scen-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const proposals = [];
+  const mcp = createMcpServer(service, 'test', (p) => proposals.push(p));
+  const call = (name, args) => { const r = mcp({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }).result; return { error: r.isError, body: JSON.parse(r.content[0].text) }; };
+  return { dir, service, proposals, call, mcp };
+}
+
+test('E2E-001 classic project: renovating a floor', () => {
+  const { data } = buildDraft({ name: 'Boden Gartenhaus', goal: 'Neuer Boden', tasks: [{ key: 'a', title: 'Aufmaß', phase: 'Planung', days: 1 }, { key: 'b', title: 'Material', phase: 'Beschaffung', days: 2, dependsOn: ['a'] }, { key: 'c', title: 'Verlegen', phase: 'Ausführung', days: 2, dependsOn: ['b'] }] }, TODAY);
+  assert.equal(data.rows.length, 3);
+  assert.equal(data.rel.links.length, 2);
+});
+
+test('E2E-002 NE4 demo version has differing, invented states', () => {
+  const input = ne4();
+  input.demo = true;
+  input.generate.values['Genehmigung Eigentümer'] = { cycle: ['erteilt', 'offen', 'verweigert'] };
+  input.generate.values['Adresse erfasst'] = { cycle: ['Erledigt', 'In Bearbeitung', 'Offen'] };
+  const { data, preview } = buildDesign(input, TODAY);
+  assert.equal(preview.demo, true);
+  assert.equal(new Set(data.rows.map((r) => r[col(data, 'Adresse erfasst')])).size, 3);
+});
+
+test('E2E-003 onboarding of 500 customers', () => {
+  const { data } = buildDesign(process_('Onboarding', [list('Vertrag', ['offen', 'unterschrieben']), { name: 'Konto angelegt', role: 'step', gates: [gate('Vertrag', 'unterschrieben')] }, { name: 'Schulung', role: 'step', after: ['Konto angelegt'] }], 500), TODAY);
+  assert.equal(data.rows.length, 500);
+  assert.ok(broken(data, { 'Konto angelegt': 'Erledigt' }));
+  assert.ok(!broken(data, { 'Konto angelegt': 'Erledigt', Vertrag: 'unterschrieben' }));
+});
+
+test('E2E-004 permits for 200 sites run in parallel and block only their own step', () => {
+  const { data } = buildDesign(process_('Genehmigungen', [list('Baurecht', ['offen', 'erteilt']), list('Umwelt', ['offen', 'erteilt']), { name: 'Bauen', role: 'step', gates: [gate('Baurecht', 'erteilt')] }, { name: 'Roden', role: 'step', gates: [gate('Umwelt', 'erteilt')] }], 200), TODAY);
+  assert.ok(!broken(data, { Bauen: 'Erledigt', Baurecht: 'erteilt' }));
+  assert.ok(broken(data, { Roden: 'Erledigt', Baurecht: 'erteilt' }));
+});
+
+test('E2E-005 Scrum with three teams and six sprints', () => {
+  const sprints = Array.from({ length: 6 }, (_, i) => ({ goal: 'Sprint ' + (i + 1), start: `2027-0${i + 3}-01`, end: `2027-0${i + 3}-14`, tasks: [`S-00${i + 1}`] }));
+  const { data } = buildDesign({ name: 'Scrum', type: 'agile', goal: 'Fiktiv', fields: [list('Team', ['Rot', 'Blau', 'Grün']), { name: 'Status', role: 'step' }],
+    generate: { count: 12, prefix: 'S-', label: 'Story', values: { Team: { cycle: ['Rot', 'Blau', 'Grün'] } } },
+    board: { statusField: 'Status', columns: [{ name: 'Offen' }, { name: 'In Bearbeitung', wip: 3 }, { name: 'Erledigt', done: true }] }, sprints }, TODAY);
+  assert.equal(data.rel.agile.sprints.length, 6);
+});
+
+test('E2E-006 rollout to 80 sites in waves with resource master data', () => {
+  const { data } = buildDesign(process_('Rollout', [{ name: 'Installiert', role: 'step', width: 'wide' }], 80, { resources: [{ name: 'Team Nord', capacity: 400, rate: 60 }], objects: [{ values: { 'Objekt-ID': 'Pilot' }, resources: ['Team Nord'] }] }), TODAY);
+  assert.equal(data.rows.length, 81);
+  assert.deepEqual(data.rel.mgmt.resources, [{ id: 'RS1', name: 'Team Nord', capacity: 400, rate: 60 }]);
+  assert.equal(data.layout[0].width, 'wide');
+});
+
+test('E2E-012 contradictions are refused or marked', () => {
+  assert.throws(() => buildDesign(process_('X', [{ name: 'A', role: 'step', gates: [{ field: 'A', op: 'filled', days: 5 }] }], 1), TODAY), /whenDate|Feld/);
+  let d = addQuestions(newDialog('d', 'T', 'PROCESS_CREATE', TODAY), [{ id: 'a', question: 'Beginn?', type: 'daterange' }]).dialog;
+  assert.throws(() => answer(d, 'a', '2027-05-02\n2027-05-01'), /Ende liegt vor/);
+});
+
+test('E2E-013 100, 500 and 1000 objects are created and listed', (t) => {
+  const { service, call, proposals } = temp(t);
+  for (const count of [100, 500, 1000]) {
+    const start = Date.now();
+    assert.equal(call('project_design', process_('Menge ' + count, [{ name: 'A', role: 'step' }], count)).error, false);
+    const p = proposals.at(-1);
+    service.createDesign(p.draft, p.dialog, p.revision);
+    service.overview();
+    assert.ok(Date.now() - start < 30_000, String(count));
+  }
+});
+
+test('E2E-014 both provider protocols can build a draft through the tools', async (t) => {
+  const { mcp, proposals } = temp(t);
+  const args = JSON.stringify(process_('Vertrag', [{ name: 'A', role: 'step' }], 2));
+  const reply = (body) => new Response(JSON.stringify(body));
+  for (const [kind, first, last] of [
+    ['openai', { output: [{ type: 'function_call', call_id: 'c', name: 'project_design', arguments: args }] }, { output: [{ type: 'message', content: [{ type: 'output_text', text: 'fertig' }] }] }],
+    ['gemini', { choices: [{ message: { tool_calls: [{ id: 'c', type: 'function', function: { name: 'project_design', arguments: args } }] } }] }, { choices: [{ message: { content: 'fertig' } }] }],
+  ]) {
+    let n = 0;
+    const turn = await ask({ fetcher: async () => reply(n++ ? last : first), profile: { kind }, secret: { value: 'erfunden', type: 'key' }, model: 'm', mcp }, [], 'Entwirf ein Prozessprojekt');
+    assert.equal(turn.text, 'fertig', kind);
+    assert.equal(proposals.at(-1).preview.objects, 2, kind);
+  }
+});
+
+test('E2E-015 a template for building permit reviews has no objects', () => {
+  const { data } = buildDesign({ name: 'Bauantragsprüfung', type: 'template', goal: 'Fiktiv', fields: [list('Vollständigkeit', ['offen', 'vollständig']), { name: 'Fachprüfung', role: 'step', gates: [gate('Vollständigkeit', 'vollständig')] }] }, TODAY);
+  assert.equal(data.rows.length, 0);
+});
+
+test('E2E-016 what is not supported is named, not imitated', () => {
+  assert.ok(capabilities([]).notSupported.some((x) => /ODER/.test(x)));
+  assert.throws(() => buildDesign(process_('X', [{ name: 'F', type: 'Datum' }, { name: 'A', role: 'step', gates: [{ field: 'F', op: 'oder' }] }], 1), TODAY), /op ist/);
+});
+
+test('draft in stages, compare, operation log, impact, choices from the application', (t) => {
+  const { service, call, proposals } = temp(t);
+  service.createDemo('Vorhanden');
+  const asked = call('requirements_ask', { questions: [
+    { id: 'p', question: 'Welches Projekt dient als Muster?', type: 'project' },
+    { id: 'w', question: 'Welche Wellen?', type: 'group', columns: ['Name', 'Anzahl'] },
+    { id: 'n', question: 'Nachfrage?', showIf: { question: 'p', equals: ['Vorhanden'] } }] });
+  const dialog = asked.body.dialog;
+  assert.deepEqual(service.dialog(dialog).requirements[0].options, ['Vorhanden']);
+  assert.equal(call('requirements_answer', { dialog, answers: [{ id: 'w', value: 'Welle 1' }] }).error, true);
+  call('requirements_answer', { dialog, answers: [{ id: 'w', value: 'Welle 1 | 20' }, { id: 'p', value: 'Vorhanden' }] });
+  assert.deepEqual(impact(service.dialog(dialog), 'p').questions, ['n']);
+  call('project_design', { ...process_('Stufen', [{ name: 'A', role: 'step' }], 2, { coverage: [{ requirement: 'w', elements: ['A'] }] }), dialog });
+  const second = call('draft_update', { dialog, patch: { fields: [{ name: 'B', role: 'step', after: ['A'] }] } });
+  assert.equal(second.body.draftRevision, 2);
+  assert.ok(second.body.changes.some((c) => c.added.includes('B')));
+  assert.equal(call('draft_update', { dialog, patch: { removeFields: ['A'] } }).error, true);
+  assert.deepEqual(call('operation_status', { dialog }).body.operations.map((o) => o.ok), [true, true, false]);
+  assert.throws(() => patchDesign({ fields: [] }, { removeFields: ['x'] }), /gibt es nicht/);
+  const p = proposals.filter((x) => x.kind === 'design').at(-1);
+  service.createDesign(p.draft, dialog, p.revision);
+  const uuid = service.dialog(dialog).project;
+  assert.ok(service.requirementMatrix(uuid).some((r) => r[0] === 'w' && r[5] === 'A'));
+  assert.match(service.documentationHtml(uuid), /Anforderungen/);
+});
+
+test('package contains documentation, check report and a requirement matrix without formulas', (t) => {
+  const { dir, service, call, proposals } = temp(t);
+  const asked = call('requirements_ask', { questions: [{ id: 'q', question: 'Formel?', answer: '=1+1' }] });
+  call('project_design', { ...process_('Paket', [{ name: 'A', role: 'step' }], 1), dialog: asked.body.dialog });
+  const p = proposals.at(-1);
+  service.createDesign(p.draft, p.dialog, p.revision);
+  const path = join(dir, 'p.zip');
+  service.exportPackage(service.dialog(p.dialog).project, path);
+  const names = readFileSync(path).toString('latin1');
+  for (const name of ['anforderungen.csv', 'pruefbericht.txt', 'prozessdokumentation.html']) assert.ok(names.includes(name), name);
+});
+
+test('adding a rule to existing data says how many objects would break it', (t) => {
+  const { service, call, proposals } = temp(t);
+  call('project_design', process_('Bestand', [{ name: 'Wert', type: 'Text' }, { name: 'A', role: 'step' }], 3, { generate: { count: 3, prefix: 'O-', label: 'O', values: { A: { cycle: ['Erledigt'] } } } }));
+  const p = proposals.at(-1);
+  service.createDesign(p.draft, p.dialog, p.revision);
+  const plan = service.planExtension(service.dialog(p.dialog).project, { rules: [{ step: 'A', gates: [{ field: 'Wert', op: 'filled' }] }] });
+  assert.ok(plan.lines.some((l) => /danach 3/.test(l.text)));
+});
+
+test('answers given after a draft make its approval invalid and create nothing', (t) => {
+  const { service, call, proposals } = temp(t);
+  const dialog = call('requirements_ask', { questions: [{ id: 'q', question: 'Frage?' }] }).body.dialog;
+  call('project_design', { ...process_('Alt', [{ name: 'A', role: 'step' }], 1), dialog });
+  const p = proposals.at(-1);
+  call('requirements_answer', { dialog, answers: [{ id: 'q', value: 'neu' }] });
+  assert.throws(() => service.createDesign(p.draft, dialog, p.revision), /nicht mehr gültig/);
+  assert.equal(service.overview().projects.length, 0);
+});

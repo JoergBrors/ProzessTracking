@@ -29,7 +29,7 @@ export interface Plan { project: string; name: string; revision: number; changes
 /** A file the user may save; the model never sees or chooses a path. */
 export interface FileOffer { kind: 'master' | 'package' | 'excel' | 'report' | 'portfolio' | 'delegation' | 'pdf' | 'documentation'; delegation?: { rows: number[]; modes: string[]; recipient: string }; project: string; profile: string; name: string; label: string }
 export interface Manage { action: 'rename' | 'duplicate' | 'archive' | 'unarchive' | 'backup' | 'template' | 'example'; project: string; revision: number; value: string; name: string; text: string }
-export type Proposal = { kind: 'dialog'; dialog: string } | { kind: 'design'; draft: Args; preview: ReturnType<AppService['planDesign']>['preview']; dialog: string; revision: number } | ({ kind: 'manage' } & Manage) | ({ kind: 'file' } & { file: FileOffer }) | ({ kind: 'change' } & Plan) | { kind: 'extend'; project: string; name: string; revision: number; input: Args; lines: ReturnType<AppService['planExtension']>['lines'] } | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
+export type Proposal = { kind: 'dialog'; dialog: string } | { kind: 'design'; draft: Args; preview: ReturnType<AppService['planDesign']>['preview']; dialog: string; revision: number; changes?: { kind: string; added: string[]; removed: string[] }[] } | ({ kind: 'manage' } & Manage) | ({ kind: 'file' } & { file: FileOffer }) | ({ kind: 'change' } & Plan) | { kind: 'extend'; project: string; name: string; revision: number; input: Args; lines: ReturnType<AppService['planExtension']>['lines'] } | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
 interface Tool { name: string; description: string; inputSchema: Schema; run(service: AppService, args: Args, propose: (plan: Proposal) => void): unknown }
 
 export class ToolError extends Error {
@@ -267,12 +267,17 @@ export const TOOLS: Tool[] = [
     run: () => capabilities(TOOLS.map((t) => t.name)),
   },
   {
-    name: 'requirements_ask', description: 'Stellt dem Benutzer strukturierte Rückfragen und speichert sie. Ohne dialog beginnt ein neuer Dialog. Je Frage: id, question, category, background, type (' + ANSWER_TYPES.join(', ') + '), options, default, priority (' + PRIORITIES.join(', ') + '), showIf {question, equals}, notBefore, min, max, answer (falls der Benutzer es schon gesagt hat). Bekannte Fragen werden nicht erneut gestellt.',
+    name: 'requirements_ask', description: 'Stellt dem Benutzer strukturierte Rückfragen und speichert sie. Ohne dialog beginnt ein neuer Dialog. Je Frage: id, question, category, background, type (' + ANSWER_TYPES.join(', ') + '), options, default, priority (' + PRIORITIES.join(', ') + '), showIf {question, equals}, columns (bei type group), notBefore, min, max, answer (falls der Benutzer es schon gesagt hat). Bekannte Fragen werden nicht erneut gestellt.',
     inputSchema: schema({ dialog: { type: 'string', description: 'Kennung des Dialogs' }, mode: { type: 'string', description: WORK_MODES.join(', ') }, title: { type: 'string', description: 'kurzer Titel' }, questions: { type: 'array', description: 'Fragen', items: { type: 'object' }, free: true } }, ['questions']),
     run: (s, a, propose) => {
       const mode = (WORK_MODES as readonly string[]).includes(String(a['mode'])) ? a['mode'] as Dialog['mode'] : 'PROJECT_CREATE';
-      const found = s.dialog(a['dialog']) ?? newDialog(randomUUID(), String(a['title'] ?? ''), mode, new Date().toISOString());
-      const { dialog, added, known } = addQuestions(found, a['questions']);
+      const former = s.dialog(a['dialog']);
+      // a finished dialog is not reopened; a further wish starts a new one
+      const found = (former && former.state !== 'COMMITTED' && former.state !== 'CANCELLED' ? former : null) ?? newDialog(randomUUID(), String(a['title'] ?? ''), mode, new Date().toISOString());
+      // choices of existing things come from the application, not from the model
+      const real: Record<string, () => string[]> = { project: () => s.overview().projects.map((p) => p.name), template: () => s.catalog().map((c) => c.name), resource: () => [...new Set(s.overview().projects.flatMap((p) => s.open(p.uuid).data.rel?.mgmt?.resources?.map((r) => r.name) ?? []))] };
+      const questions = (a['questions'] as any[]).map((q) => (real[q?.type] ? (real[q.type]!().length ? { ...q, options: real[q.type]!().slice(0, 30) } : { ...q, type: 'text' }) : q));
+      const { dialog, added, known } = addQuestions(found, questions);
       s.saveDialog(dialog);
       propose({ kind: 'dialog', dialog: dialog.id });
       return { dialog: dialog.id, state: dialog.state, added, alreadyKnown: known, open: openQuestions(dialog).map((q) => q.id), note: 'Der Benutzer sieht die Fragen als Formular.' };
@@ -302,13 +307,13 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    name: 'project_design', description: 'Entwirft ein vollständiges Prozess-, Hybrid-, Agil- oder Vorlagenprojekt (nichts wird angelegt). fields: [{name, role id|label|data|step, group, help, allowed, type (Feldtyp), mandatory, values, regex {pattern,error}, formula, numbering {schema}, kind (status|date|yesno|approval|number|text, nur step), required, after [Schrittnamen], gates [{field, op, expected, compare, whenDate, days}]}]. Objekte: objects [{values {Feldname: Wert}, phase, resources}] oder generate {count, prefix, label, phases [{name, size}], values {Feld: {cycle [..]} oder {from, stepDays, every}}}.',
+    name: 'project_design', description: 'Entwirft ein vollständiges Prozess-, Hybrid-, Agil- oder Vorlagenprojekt (nichts wird angelegt). fields: [{name, role id|label|data|step, group, help, allowed, type (Feldtyp), mandatory, values, regex {pattern,error}, formula, numbering {schema}, width (half|wide), kind (status|date|yesno|approval|number|text, nur step), required, after [Schrittnamen], gates [{field, op, expected, compare, whenDate, days}]}]. Objekte: objects [{values {Feldname: Wert}, phase, resources}] oder generate {count, prefix, label, phases [{name, size}], values {Feld: {cycle [..]} oder {from, stepDays, every}}}.',
     inputSchema: schema({
       name: { type: 'string', description: 'Projektname' }, type: { type: 'string', description: PROJECT_TYPES.join(', ') }, goal: { type: 'string', description: 'Ziel und Umfang' },
       fields: { type: 'array', description: 'Felder und Prozessschritte', items: { type: 'object' }, free: true }, objects: { type: 'array', description: 'einzelne Objekte', items: { type: 'object' }, free: true },
       generate: { type: 'object', description: 'viele Objekte', free: true }, links: { type: 'array', description: '[{from, to}] Objekt-IDs', items: { type: 'object' }, free: true },
       ...PLANNING, risks: { type: 'array', description: 'Risiken', items: RISK, free: true }, board: SETUP.board, sprints: SETUP.sprints,
-      workdays: { type: 'array', description: '1=Montag', items: { type: 'integer' }, free: true }, deadlineWorkdays: { type: 'string', description: '"ja": Fristen in Arbeitstagen' }, durationField: { type: 'string', description: 'Feld mit der Dauer' },
+      resources: { type: 'array', description: 'Ressourcenstamm [{name, capacity (Stunden), rate}]', items: { type: 'object' }, free: true }, workdays: { type: 'array', description: '1=Montag', items: { type: 'integer' }, free: true }, deadlineWorkdays: { type: 'string', description: '"ja": Fristen in Arbeitstagen' }, durationField: { type: 'string', description: 'Feld mit der Dauer' },
       assumptions: { type: 'array', description: 'Annahmen', items: { type: 'string' }, free: true }, questions: { type: 'array', description: 'offene Fragen', items: { type: 'string' }, free: true }, unsupported: { type: 'array', description: 'nicht Umsetzbares', items: { type: 'string' }, free: true },
       coverage: { type: 'array', description: '[{requirement, elements}]', items: { type: 'object' }, free: true }, demo: { type: 'string', description: '"ja": Demoversion mit erfundenen Daten' }, dialog: { type: 'string', description: 'Kennung des Anforderungsdialogs' },
     }, ['name', 'type', 'goal', 'fields']),
@@ -316,9 +321,27 @@ export const TOOLS: Tool[] = [
       const { dialog, demo, deadlineWorkdays, ...rest } = a as Args;
       const design = { ...rest, ...(demo === 'ja' || demo === true ? { demo: true } : {}), ...(deadlineWorkdays === 'ja' || deadlineWorkdays === true ? { deadlineWorkdays: true } : {}) };
       const done = s.designRevision(dialog, design);
-      propose({ kind: 'design', draft: design, preview: done.preview, dialog: done.dialog, revision: done.revision });
+      propose({ kind: 'design', draft: design, preview: done.preview, dialog: done.dialog, revision: done.revision, changes: done.changes });
       const p = done.preview;
       return { applied: false, status: 'zur Freigabe bereit', dialog: done.dialog, draftRevision: done.revision, objects: p.objects, fields: p.fields.length, steps: p.steps.length, gates: p.steps.reduce((n, x) => n + x.gates.length, 0), ruleViolations: p.violations, unsupported: p.unsupported, openRequired: done.openRequired, changes: done.changes, note: 'Der Benutzer sieht die vollständige Vorschau und legt das Projekt selbst an.' };
+    },
+  },
+  {
+    name: 'draft_update', description: 'Ändert den neuesten Entwurf eines Dialogs schrittweise (neue Revision), statt ihn neu zu senden. Große Entwürfe: zuerst mit project_design anlegen, dann in Teilen ergänzen. patch: fields (nach Name zusammengeführt), removeFields [Namen], sonst ersetzt jeder Eintrag den bisherigen (null entfernt).',
+    inputSchema: schema({ dialog: { type: 'string', description: 'Kennung des Dialogs' }, patch: { type: 'object', description: 'Änderungen', free: true } }, ['dialog', 'patch']),
+    run: (s, a, propose) => {
+      const done = s.patchDraft(a['dialog'], a['patch']);
+      propose({ kind: 'design', draft: done.design, preview: done.preview, dialog: done.dialog, revision: done.revision, changes: done.changes });
+      return { applied: false, draftRevision: done.revision, objects: done.preview.objects, fields: done.preview.fields.length, steps: done.preview.steps.length, changes: done.changes };
+    },
+  },
+  {
+    name: 'operation_status', description: 'Stand und Schrittprotokoll eines Dialogs: offene Fragen, Entwurfsrevision, Anlage, Fehler.',
+    inputSchema: schema({ dialog: { type: 'string', description: 'Kennung des Dialogs' } }, ['dialog']),
+    run: (s, a) => {
+      const d = s.dialog(a['dialog']);
+      if (!d) throw new ToolError('NOT_FOUND', 'Dialog nicht gefunden.');
+      return { state: d.state, open: openQuestions(d).map((q) => q.id), draftRevision: d.drafts.at(-1)?.revision ?? 0, project: d.project ?? null, operations: d.operations ?? [] };
     },
   },
   {

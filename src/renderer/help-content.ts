@@ -332,6 +332,18 @@ export const CHAPTERS: Chapter[] = [
     shots: [{ file: 'assistant.png', alt: 'Ansicht Assistent mit Einrichtung des Anbieters und Eingabefeld für Fragen', caption: 'Anbieter einrichten und fragen', marks: ['Anbieter einrichten', 'Ihre Frage'] }],
   },
   {
+    id: 'assistantdesign', title: 'Assistent: Prozessprojekte entwerfen',
+    goal: 'Sie beschreiben einen Ablauf für viele gleichartige Objekte und erhalten ein geprüftes Projekt.',
+    requirements: 'Ein eingerichteter Zugang unter „Assistent“.',
+    steps: ['Beschreiben Sie Ziel, Objekte, Ablauf und Termine im Gespräch.', 'Beantworten Sie die Rückfragen im Formular oder im Gespräch. Bei wiederholbaren Angaben steht je Zeile ein Eintrag, Spalten trennt ein senkrechter Strich. Zu jeder Frage sehen Sie frühere Antworten und was sie im Entwurf umsetzt.',
+      'Prüfen Sie den „Projektentwurf“. „Abhängigkeiten als Bild“ zeigt die Reihenfolge, „Änderungen zur vorigen Revision“ den Unterschied zum vorigen Stand.', 'Kleine Änderungen machen Sie unter „Entwurf bearbeiten“ selbst: Name und Ziel ändern oder ein Feld entfernen. Alles andere schreiben Sie dem Assistenten.', 'Wählen Sie „Projekt anlegen“.',
+      'Das Projektpaket enthält zusätzlich die Prozessdokumentation, einen Prüfbericht und, wenn es einen Anforderungsdialog gab, die Anforderungsmatrix. Löschen Sie das Gespräch, entfällt der Dialog und damit die Matrix.', 'Ergänzen Sie ein bestehendes Projekt, nennt die Vorschau, wie viele Objekte die Regeln danach verletzen.'],
+    example: 'Wir bauen 100 Hausanschlüsse in fünf Wellen. Das Team muss fünf Tage vor dem Termin feststehen.',
+    result: 'Ein Projekt mit Feldern, Prozessschritten, Regeln und Objekten, das Sie wie jedes andere bearbeiten.',
+    errors: [['„Diese Entwurfsrevision ist nicht mehr gültig.“', 'Der Entwurf wurde inzwischen geändert oder schon angelegt. Lassen Sie ihn neu erstellen.'], ['Ein Feld lässt sich nicht entfernen.', 'Eine Regel braucht es. Ändern Sie zuerst die Regel.']],
+    shots: [{ file: 'assistant.png', alt: 'Ansicht Assistent mit Eingabefeld', caption: 'Ablauf beschreiben', marks: ['Anbieter einrichten', 'Ihre Frage'] }],
+  },
+  {
     id: 'projecthelp', title: 'Eigene Erklärungen je Projekt',
     goal: 'Sie beschreiben, was Felder und Werte in Ihrem Projekt bedeuten und wie sie zusammenhängen.',
     requirements: 'Ein geöffnetes Projekt.',

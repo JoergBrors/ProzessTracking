@@ -15,11 +15,12 @@ export const PROJECT_TYPES = ['classic', 'process', 'agile', 'hybrid', 'template
 export const DESIGN_LIMITS = { fields: 250, objects: 1000, risks: 50, notes: 60 };
 
 export interface DesignField {
-  name: string; role?: 'id' | 'label' | 'data' | 'step'; group?: string; help?: string; allowed?: string;
+  width?: 'half' | 'wide'; name: string; role?: 'id' | 'label' | 'data' | 'step'; group?: string; help?: string; allowed?: string;
   type?: string; mandatory?: boolean; values?: string[]; regex?: unknown; formula?: string; numbering?: unknown;
   kind?: Kind; required?: boolean; after?: string[]; gates?: unknown[];
 }
 export interface Design {
+  resources?: { name: string; capacity?: number; rate?: number }[];
   name: string; type: (typeof PROJECT_TYPES)[number]; goal: string; fields: DesignField[];
   objects?: { values: Record<string, string>; phase?: string; resources?: string[] }[];
   generate?: { count: number; prefix: string; label: string; phases?: { name: string; size: number }[]; values?: Record<string, { cycle?: string[]; from?: string; stepDays?: number; every?: number }> };
@@ -50,7 +51,7 @@ export interface BuiltDesign {
 }
 
 export function buildDesign(input: unknown, today: string): BuiltDesign {
-  only(input, ['name', 'type', 'goal', 'fields', 'objects', 'generate', 'links', 'milestones', 'costs', 'risks', 'board', 'sprints', 'workdays', 'deadlineWorkdays', 'durationField', 'assumptions', 'questions', 'unsupported', 'coverage', 'demo'], 'Projekt');
+  only(input, ['name', 'type', 'goal', 'fields', 'objects', 'generate', 'links', 'milestones', 'costs', 'risks', 'board', 'sprints', 'workdays', 'deadlineWorkdays', 'durationField', 'assumptions', 'questions', 'unsupported', 'coverage', 'demo', 'resources'], 'Projekt');
   const d = input as Design;
   const name = text(d.name, 'Name', 120), goal = text(d.goal, 'Ziel', 2000);
   if (!PROJECT_TYPES.includes(d.type)) fail('type ist ' + PROJECT_TYPES.join(', '));
@@ -59,7 +60,8 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
   if (!fields.some((f) => f?.role === 'label')) fields.splice(1, 0, { name: 'Bezeichnung', role: 'label' });
   if (!fields.some((f) => f?.role === 'step')) fields.push({ name: 'Status', role: 'step', required: true });
   for (const f of fields) {
-    only(f, ['name', 'role', 'group', 'help', 'allowed', 'type', 'mandatory', 'values', 'regex', 'formula', 'numbering', 'kind', 'required', 'after', 'gates'], 'Feld');
+    only(f, ['name', 'role', 'group', 'help', 'allowed', 'type', 'mandatory', 'values', 'regex', 'formula', 'numbering', 'kind', 'required', 'after', 'gates', 'width'], 'Feld');
+    if (f.width !== undefined && f.width !== 'half' && f.width !== 'wide') fail(`${f.name}: width ist half oder wide`);
     f.name = text(f.name, 'Feldname', 120);
     if (f.role !== undefined && !['id', 'label', 'data', 'step'].includes(f.role)) fail(`${f.name}: role ist id, label, data oder step`);
     if (f.role !== 'step' && (f.after?.length || f.gates?.length || f.required !== undefined)) fail(`${f.name}: Regeln gehören an einen Prozessschritt (role step)`);
@@ -75,7 +77,7 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
     const gates = array(f.gates, 'Wertregeln', 30).map((g) => gateFrom(headers, g, fail));
     return [{ col: i, required: f.required !== false, deps, ...(f.kind ? { kind: f.kind } : {}), ...(gates.length ? { gates } : {}) }];
   });
-  const layout = fields.flatMap((f, i) => (f.group ? [{ col: i, group: text(f.group, 'Gruppe', 80), width: 'half' as const }] : []));
+  const layout = fields.flatMap((f, i) => (f.group || f.width ? [{ col: i, group: f.group ? text(f.group, 'Gruppe', 80) : 'Angaben', width: f.width ?? 'half' as const }] : []));
   const helpFields = fields.flatMap((f, i) => (f.help || f.allowed ? [{ col: i, text: String(f.help ?? '').slice(0, 4000), values: String(f.allowed ?? '').slice(0, 4000) }] : []));
   const risks = array(d.risks, 'Risiken', DESIGN_LIMITS.risks).map((r) => {
     only(r, ['risk', 'probability', 'impact', 'measure'], 'Risiko');
@@ -119,6 +121,13 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
       all.push({ values, ...(sizes[n] ? { phase: sizes[n] } : {}) });
     }
   }
+  // master data of resources; assignments of objects refer to them by name
+  const master = array(d.resources, 'Ressourcenstamm', 200).map((r, i) => {
+    only(r, ['name', 'capacity', 'rate'], 'Ressource');
+    const amount = (v: unknown) => (v === undefined ? 0 : typeof v === 'number' && v >= 0 && v <= 1e9 ? v : fail('Ressource: capacity und rate sind Zahlen ab 0'));
+    return { id: 'RS' + (i + 1), name: text(r.name, 'Name der Ressource', 200), capacity: amount(r.capacity), rate: amount(r.rate) };
+  });
+  if (master.length) rel.mgmt = { ...rel.mgmt, resources: master };
   const ids = new Set<string>();
   const rows = all.map((o, n) => {
     only(o, ['values', 'phase', 'resources'], 'Objekt');
@@ -173,4 +182,21 @@ export function buildDesign(input: unknown, today: string): BuiltDesign {
       violations: rows.reduce((n, r) => n + violations(data, r, today).length, 0),
     },
   };
+}
+
+/** Changes a draft step by step: fields are merged by name, other entries replace the former ones, null removes. */
+export function patchDesign(base: unknown, patch: unknown): Record<string, unknown> {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) fail('Änderung: Format');
+  const { fields, removeFields, ...rest } = patch as Record<string, unknown>;
+  const next: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+  for (const [k, v] of Object.entries(rest)) { if (v === null) delete next[k]; else next[k] = v; }
+  const list = (next['fields'] as DesignField[]).slice();
+  for (const f of array(fields, 'Felder', DESIGN_LIMITS.fields) as DesignField[]) {
+    const at = list.findIndex((x) => x.name === f.name);
+    if (at < 0) list.push(f); else list[at] = { ...list[at], ...f };
+  }
+  const gone = array(removeFields, 'Zu entfernende Felder', DESIGN_LIMITS.fields).map(String);
+  for (const name of gone) if (!list.some((f) => f.name === name)) fail(`Feld ${name} gibt es nicht`);
+  next['fields'] = list.filter((f) => !gone.includes(f.name));
+  return next;
 }

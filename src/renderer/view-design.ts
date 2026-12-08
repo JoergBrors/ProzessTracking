@@ -2,7 +2,7 @@
 import { pt, run, status } from './context.js';
 import { button, h, select, table } from './dom.js';
 
-export interface Question { id: string; question: string; category: string; background: string; type: string; options: string[]; default: string; priority: string; status: string; answer: string; showIf?: { question: string; equals: string[] } }
+export interface Question { id: string; question: string; category: string; background: string; type: string; options: string[]; default: string; priority: string; status: string; answer: string; showIf?: { question: string; equals: string[] }; columns?: string[]; affects?: string[]; history?: { answer: string }[] }
 export interface Dialog { id: string; requirements: Question[] }
 
 /** `done` sends the next message to the assistant once everything needed is stored. */
@@ -27,8 +27,8 @@ export function dialogForm(dialog: Dialog | null, done: () => void): HTMLElement
         setters.set(q.id, (v) => { [from!.value, to!.value] = [v.split('\n')[0] ?? '', v.split('\n')[1] ?? '']; });
         return h('div', { className: 'two' }, from!, to!);
       }
-      const input = q.type === 'single' || q.type === 'yesno' ? select([['', 'offen'], ...(q.type === 'yesno' ? ['Ja', 'Nein'] : q.options).map((o): [string, string] => [o, o])], q.answer)
-        : q.type === 'longtext' || q.type === 'list' ? h('textarea', { rows: 3, value: q.answer })
+      const input = ['single', 'yesno', 'project', 'template', 'resource'].includes(q.type) ? select([['', 'offen'], ...(q.type === 'yesno' ? ['Ja', 'Nein'] : q.options).map((o): [string, string] => [o, o])], q.answer)
+        : ['longtext', 'list', 'group'].includes(q.type) ? h('textarea', { rows: 3, value: q.answer, placeholder: q.columns ? 'je Zeile: ' + q.columns.join(' | ') : '' })
           : h('input', { type: q.type === 'date' ? 'date' : ['integer', 'decimal', 'duration', 'percent'].includes(q.type) ? 'number' : 'text', step: 'any', value: q.answer });
       input.setAttribute('aria-label', q.question);
       input.addEventListener('change', () => { suggested.delete(q.id); refresh(); });
@@ -42,7 +42,9 @@ export function dialogForm(dialog: Dialog | null, done: () => void): HTMLElement
       errors.set(q.id, error);
       const row = h('div', { className: 'question' }, h('p', {}, h('strong', {}, q.question), q.priority === 'REQUIRED' ? ' (Pflicht)' : ''),
         q.background ? h('p', { className: 'muted small' }, q.background) : null, control(q),
-        q.default ? h('p', { className: 'muted small' }, 'Vorschlag: ' + q.default.replace(/\n/g, ', ')) : null, error);
+        q.default ? h('p', { className: 'muted small' }, 'Vorschlag: ' + q.default.replace(/\n/g, ', ')) : null,
+        q.affects?.length ? h('p', { className: 'muted small' }, 'Umgesetzt durch: ' + q.affects.join(', ')) : null,
+        q.history?.some((x) => x.answer) ? h('p', { className: 'muted small' }, 'Frühere Antworten: ' + q.history.filter((x) => x.answer).map((x) => x.answer.replace(/\n/g, ', ')).join(' → ')) : null, error);
       rows.set(q.id, row);
       return row;
     })));
@@ -87,7 +89,46 @@ export interface DesignPreview {
 }
 const TYPES: Record<string, string> = { classic: 'Klassisches Projekt', process: 'Prozessprojekt', agile: 'Agiles Projekt', hybrid: 'Hybrides Projekt', template: 'Vorlage' };
 
-export function designPreview(p: DesignPreview, revision: number, actions: HTMLElement): HTMLElement {
+const SVG = 'http://www.w3.org/2000/svg';
+/** Steps in columns by their depth; a line leads from each predecessor to its successor. The table says the same in text. */
+function graph(steps: DesignPreview['steps']): HTMLElement | null {
+  const linked = steps.filter((s) => s.after.length || steps.some((x) => x.after.includes(s.name)));
+  if (!linked.length) return null;
+  const depth = new Map<string, number>();
+  const of = (name: string): number => depth.get(name) ?? depth.set(name, 0).set(name, Math.max(0, ...(steps.find((s) => s.name === name)?.after ?? []).map((a) => of(a) + 1))).get(name)!;
+  const rows: number[] = [], at = new Map<string, [number, number]>();
+  for (const s of linked) { const x = of(s.name); at.set(s.name, [x * 220 + 4, (rows[x] = (rows[x] ?? -1) + 1) * 38 + 4]); }
+  const make = (tag: string, attributes: Record<string, string | number>, content = '') => {
+    const e = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, String(v));
+    e.textContent = content;
+    return e;
+  };
+  const width = rows.length * 220, height = (Math.max(...rows.filter((n) => n !== undefined)) + 1) * 38 + 8;
+  const svg = make('svg', { width, height, role: 'img', 'aria-label': 'Abhängigkeiten der Prozessschritte' });
+  for (const s of linked) for (const a of s.after) { const [x1, y1] = at.get(a)!, [x2, y2] = at.get(s.name)!; svg.append(make('line', { x1: x1 + 190, y1: y1 + 15, x2, y2: y2 + 15, class: 'edge' })); }
+  for (const s of linked) {
+    const [x, y] = at.get(s.name)!, name = make('text', { x: x + 6, y: y + 19, class: 'node-text' }, s.name.length > 28 ? s.name.slice(0, 27) + '…' : s.name);
+    name.append(make('title', {}, s.name));
+    svg.append(make('rect', { x, y, width: 190, height: 30, rx: 4, class: 'node' }), name);
+  }
+  const box = h('div', { className: 'scroll', tabIndex: 0 });
+  box.append(svg);
+  return h('details', {}, h('summary', {}, 'Abhängigkeiten als Bild'), box);
+}
+
+/** Small changes of the draft without the assistant; every change is a new, checked revision. */
+function editor(p: DesignPreview, goal: string, change: (patch: object) => void): HTMLElement {
+  const name = h('input', { value: p.name }), aim = h('textarea', { rows: 2, value: goal });
+  const field = select([['', '–'], ...p.fields.map((f): [string, string] => [f.name, f.name])], '');
+  return h('details', {}, h('summary', {}, 'Entwurf bearbeiten'),
+    h('label', {}, 'Projektname', name), h('label', {}, 'Ziel', aim),
+    h('div', { className: 'toolbar' }, button('Änderungen als neue Revision prüfen', () => change({ name: name.value, goal: aim.value }))),
+    h('label', {}, 'Feld oder Schritt', field),
+    h('div', { className: 'toolbar' }, button('Aus dem Entwurf entfernen', () => { if (field.value) change({ removeFields: [field.value] }); })));
+}
+
+export function designPreview(p: DesignPreview, revision: number, actions: HTMLElement, changes: { kind: string; added: string[]; removed: string[] }[] = [], change?: (patch: object) => void): HTMLElement {
   const notes = (title: string, items: string[]) => (items.length ? [h('h4', {}, title), h('ul', {}, ...items.map((x) => h('li', {}, x)))] : []);
   const part = (title: string, head: string[], rows: string[][], open = false) => (rows.length ? h('details', { open }, h('summary', {}, `${title} (${rows.length})`), table(head, rows, title)) : null);
   return h('div', { className: 'card' }, h('h3', {}, `Projektentwurf: ${p.name}`),
@@ -95,6 +136,9 @@ export function designPreview(p: DesignPreview, revision: number, actions: HTMLE
     h('p', {}, p.goal),
     p.demo ? h('p', { className: 'muted' }, 'Demoversion: Alle Werte sind erfunden.') : null,
     ...notes('Nicht umsetzbar', p.unsupported),
+    changes.length ? part('Änderungen zur vorigen Revision', ['Bereich', 'Neu', 'Entfallen'], changes.map((c) => [c.kind, c.added.join(', ') || '–', c.removed.join(', ') || '–']), true) : null,
+    graph(p.steps),
+    change ? editor(p, p.goal, change) : null,
     part('Prozessschritte', ['Gruppe', 'Schritt', 'Pflicht', 'Erst nach', 'Bedingungen'], p.steps.map((s) => [s.group || '–', s.name, s.required ? 'ja' : 'nein', s.after.join(', ') || '–', s.gates.join('; ') || '–']), true),
     part('Felder', ['Gruppe', 'Feld', 'Typ', 'Pflicht', 'Werte', 'Hilfe'], p.fields.map((f) => [f.group || '–', f.name, f.type, f.mandatory ? 'ja' : '', f.values, f.help])),
     part('Objekte (die ersten)', p.headers, p.sample),

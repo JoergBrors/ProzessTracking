@@ -72,6 +72,8 @@ export const INVENTORY: Record<string, Availability> = {
   exportPortfolio: tool('file_offer'),
   reportHtml: tool('file_offer'),
   documentationHtml: tool('file_offer'),
+  patchDraft: tool('draft_update'),
+  requirementMatrix: tool('file_offer'),
   planDesign: tool('project_design'),
   designRevision: tool('project_design'),
   createDesign: { status: 'excluded', reason: 'nur nach Bestätigung durch den Benutzer' },

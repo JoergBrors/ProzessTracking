@@ -86,7 +86,8 @@ export function createAssistant(service: AppService, version: string, simulated:
   const restore = (stored: unknown) => {
     const p = stored as (Change & { id: string }) | undefined;
     try {
-      if (p?.kind === 'design') return { ...p, preview: service.planDesign(p.draft).preview };
+      // an outdated revision is not offered again
+      if (p?.kind === 'design') return service.dialog(p.dialog)?.drafts.at(-1)?.revision === p.revision ? { ...p, preview: service.planDesign(p.draft).preview } : null;
       if (p?.kind === 'draft') { const { data: _, ...preview } = service.planDraft(p.draft); return { ...p, preview }; }
       if (p?.kind === 'extend') return { ...p, lines: service.planExtension(p.project, p.input).lines };
     } catch { /* no longer possible: dropped */ }
@@ -256,6 +257,14 @@ export function createAssistant(service: AppService, version: string, simulated:
       const next = answer(found, String(id), value, ['default', 'skip', 'assume'].includes(String(how)) ? how as 'skip' : 'answer');
       service.saveDialog(next.dialog);
       return { dialog: next.dialog, affected: next.affected };
+    },
+    /** The user changes the draft in the preview, without the model. */
+    editDraft(dialog: unknown, patch: unknown) {
+      const done = service.patchDraft(dialog, patch);
+      plan = { id: randomUUID(), kind: 'design', draft: done.design, preview: done.preview, dialog: done.dialog, revision: done.revision, changes: done.changes } as NonNullable<typeof plan>;
+      const found = service.chat(current);
+      if (found) service.saveChat({ ...found, pending: plan });
+      return plan;
     },
     externalDiscard() { calls = null; },
     /** The user confirms the calls that were shown. Sent once, in order; after a failure nothing further is sent. */
