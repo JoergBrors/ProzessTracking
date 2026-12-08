@@ -6,7 +6,7 @@ const names = [
   'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'backupNow', 'flush', 'restorePoints', 'previewBackup',
   'chooseMasterRoot', 'clearMasterRoot', 'exportMasterNow', 'previewMasterMerge', 'setExcelProfile', 'catalog', 'saveDemoFiles', 'history', 'applyMasterMerge', 'previewFile', 'importPreviewed', 'replacePreviewed', 'restoreMissing', 'restoreSettings', 'exportProject', 'exportReport', 'exportPortfolio', 'chooseBackupRoot', 'chooseMirrorRoot', 'clearMirrorRoot',
   'createExample', 'resetExample', 'practiceWorkbook', 'savePracticeWorkbook', 'addBackupRoot', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'requirementMatrix', 'createTemplate', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'moveCard', 'portfolio', 'importMaster', 'resolveMaster', 'closeReservation', 'exportDelegation', 'previewDelegation', 'applyDelegation',
-  'aiStatus', 'aiSave', 'aiForget', 'aiModels', 'aiTest', 'aiAsk', 'aiCancel', 'aiApply', 'aiDiscard', 'aiSaveFile', 'aiChats', 'aiChat', 'aiChatDelete', 'aiWindow', 'aiDock', 'aiServers', 'aiServerAdd', 'aiServerRemove', 'aiServerLogin', 'aiServerCheck', 'aiExternalApply', 'aiExternalDiscard', 'aiAnswer', 'aiEval', 'aiEditDraft',
+  'aiStatus', 'aiSave', 'aiForget', 'aiModels', 'aiTest', 'aiAsk', 'aiCancel', 'aiApply', 'aiDiscard', 'aiSaveFile', 'aiChats', 'aiChat', 'aiChatDelete', 'aiWindow', 'aiDock', 'aiConsentOpen', 'aiConsentGive', 'aiConsents', 'aiConsentRevoke', 'aiProviderPolicy', 'aiReport', 'aiServers', 'aiServerAdd', 'aiServerRemove', 'aiServerLogin', 'aiServerCheck', 'aiExternalApply', 'aiExternalDiscard', 'aiAnswer', 'aiEval', 'aiEditDraft',
 ] as const;
 
 contextBridge.exposeInMainWorld('pt', {

@@ -2,6 +2,7 @@
 import { openProject, pt, run, state, status } from './context.js';
 import { button, field, h, select, table } from './dom.js';
 import { viewIndex } from '../domain/views.js';
+import { ensureConsent, showPolicy } from './consent.js';
 import { markdown } from './markdown.js';
 import { returnPanel } from './view-delegate.js';
 import { designPreview, dialogForm, type DesignPreview, type Dialog } from './view-design.js';
@@ -76,6 +77,7 @@ async function serverPanel() {
   const draw = (list: Server[]): void => rows.replaceChildren(...(list.length ? list.map((x) => h('div', { className: 'toolbar' },
     h('span', {}, h('strong', {}, x.name), ` ${x.url}${x.signedIn ? ' · Token gespeichert' : ''}`), h('span', { className: 'spacer' }),
     button('Prüfen', () => run(async () => {
+      if (!(await ensureConsent({ server: x.id }))) return;
       note.textContent = 'Prüfen …';
       try {
         const r = await pt['aiServerCheck']!(x.id);
@@ -83,6 +85,7 @@ async function serverPanel() {
       } catch (e) { note.textContent = ''; throw e; }
     })),
     button('Anmelden', () => run(async () => {
+      if (!(await ensureConsent({ server: x.id }))) return;
       note.textContent = 'Bitte im Browser anmelden …';
       try { draw(await pt['aiServerLogin']!(x.id)); } finally { note.textContent = ''; }
     }, '✓ Angemeldet')),
@@ -108,7 +111,17 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   const model = h('input', { type: 'text', value: s.model ?? '' });
   model.setAttribute('list', 'ai-models');
   const models = h('datalist', { id: 'ai-models' });
-  const consent = h('input', { type: 'checkbox', checked: !!s.configured });
+  const agreed = h('p', { className: 'muted' });
+  const revoke = button('Datenschutz-Einwilligung widerrufen / Revoke privacy consent', () => run(async () => { await pt['aiConsentRevoke']!(); await redraw(); }, '✓ Einwilligung widerrufen'));
+  const drawConsent = async () => {
+    const list: { name: string; at: string }[] = await pt['aiConsents']!();
+    revoke.disabled = !list.length;
+    revoke.title = list.length ? '' : 'Noch nichts zu widerrufen: Es liegt keine Einwilligung vor.';
+    agreed.textContent = list.length ? 'Zugestimmt: ' + list.map((r) => `${r.name} am ${new Date(r.at).toLocaleDateString('de-DE')}`).join(' · ')
+      : 'Noch keine Einwilligung. Vor der ersten Übertragung fragt die Anwendung danach.';
+  };
+  document.addEventListener('pt-consent', () => { if (agreed.isConnected) void drawConsent(); });
+  await drawConsent();
   const result = h('p', { className: 'muted', role: 'status' });
   const strong = h('input', { type: 'text', value: s.strong ?? '' }), vision = h('input', { type: 'text', value: s.vision ?? '' });
   const cloud = h('input', { type: 'text', value: s.kind === 'vertex' ? s.project ?? '' : '' }), region = h('input', { type: 'text', value: s.region ?? '', placeholder: 'europe-west3' });
@@ -117,17 +130,19 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   const show = () => { foundry.forEach((f) => { f.hidden = kind.value !== 'foundry'; }); openai.hidden = kind.value !== 'openai'; vertex.forEach((f) => { f.hidden = kind.value !== 'vertex'; }); };
   kind.onchange = show;
   show();
-  const save = () => pt['aiSave']!({ kind: kind.value, endpoint: endpoint.value, type: type.value, project: kind.value === 'vertex' ? cloud.value : project.value, region: region.value, strong: strong.value, vision: vision.value, key: key.value, model: model.value, consent: consent.checked });
+  const save = () => pt['aiSave']!({ kind: kind.value, endpoint: endpoint.value, type: type.value, project: kind.value === 'vertex' ? cloud.value : project.value, region: region.value, strong: strong.value, vision: vision.value, key: key.value, model: model.value });
   const setup = h('details', { className: 'group', open: !s.configured }, h('summary', {}, 'Anbieter einrichten'),
     h('p', {}, 'Beim Fragen werden Ihre Frage, der Gesprächsverlauf und die dafür gelesenen Projektdaten an den gewählten Anbieter übertragen. Dabei können Kosten entstehen.'),
     h('div', { className: 'two' }, field('Anbieter', kind), ...foundry, openai, ...vertex, field('Schlüssel', key), field('Modell oder Deployment', model), field('Modell für gründliche Antworten (optional)', strong), field('Modell für Bilder und PDF (optional)', vision)), models,
-    h('label', {}, consent, ' Ich stimme dieser Übertragung zu.'),
+    agreed,
+    h('div', { className: 'toolbar' }, button('Datenschutzerklärung anzeigen', showPolicy), revoke),
     h('div', { className: 'toolbar' },
       button('Speichern', () => run(async () => { await save(); await redraw(); }, '✓ Anbieter gespeichert'), { className: 'primary' }),
       button('Verbindung prüfen', () => run(async () => {
         result.textContent = 'Prüfen …';
         try {
           await save();
+          if (!(await ensureConsent({}))) { result.textContent = ''; return; }
           let note: string;
           try {
             const list = await pt['aiModels']!();
@@ -149,7 +164,8 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
 
   const log = h('div', { role: 'log', 'aria-label': 'Gespräch', className: 'chat-log' });
   log.tabIndex = 0;
-  const bubble = (m: Message) => h('div', { className: m.role === 'user' ? 'bubble mine' : 'bubble' }, h('strong', { className: 'who' }, m.role === 'user' ? 'Sie' : 'Assistent'), m.role === 'user' ? h('p', { className: 'pre' }, m.content) : markdown(m.content));
+  const bubble = (m: Message) => h('div', { className: m.role === 'user' ? 'bubble mine' : 'bubble' }, h('strong', { className: 'who' }, m.role === 'user' ? 'Sie' : 'Assistent'), m.role === 'user' ? h('p', { className: 'pre' }, m.content) : markdown(m.content),
+    m.role === 'user' ? null : button('Antwort melden', () => run(async () => { await pt['aiReport']!(m.content); }, '✓ Meldung an support@brors.net im E-Mail-Programm vorbereitet. Gesendet wird sie erst von Ihnen.'), { className: 'report', title: 'Unangemessene KI-Antwort melden / Report inappropriate AI content' }));
   const down = () => requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
   /** `asked`: the question that is on its way */
   const draw = (asked?: string) => {
@@ -460,6 +476,11 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   };
   const send = button('Fragen', () => run(async () => {
     if (busy || !question.value.trim()) return;
+    const names = [...question.value.matchAll(/(?:^|\s)@([\p{L}\p{N}._-]+)/gu)].map((m) => m[1]!);
+    const servers = names.length ? (await known()).filter((n) => names.some((x) => x.replace(/[.]+$/, '').toLowerCase() === n.toLowerCase())) : [];
+    const kind = servers.length ? 'mcp' : mode.value;
+    // nothing is sent before the user has agreed to every recipient
+    if (!(await ensureConsent({ mode: kind, named: servers }))) return;
     busy = true;
     send.disabled = true;
     live.textContent = '';
@@ -467,9 +488,6 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     startActivity();
     try {
       const attachment = await readAttachment();
-      const names = [...question.value.matchAll(/(?:^|\s)@([\p{L}\p{N}._-]+)/gu)].map((m) => m[1]!);
-      const servers = names.length ? (await known()).filter((n) => names.some((x) => x.replace(/[.]+$/, '').toLowerCase() === n.toLowerCase())) : [];
-      const kind = servers.length ? 'mcp' : mode.value;
       suggestions.hidden = true;
       draw(question.value);
       const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId, attachment, kind, servers);

@@ -1,6 +1,7 @@
 // Assistant: check a chosen model with a few fictional requests, to compare models before relying on one.
 import { pt, run, status } from './context.js';
 import { button, field, h, table } from './dom.js';
+import { ensureConsent } from './consent.js';
 
 const CASES = 4;
 interface Result { name: string; expected: string; model: string; passed: boolean; tools: string; input: number; output: number; seconds: number; problem: string }
@@ -17,6 +18,7 @@ export function evalPanel(configured: boolean, current: string): HTMLElement {
   const start = button('Prüfung starten', () => run(async () => {
     const chosen = model.value.trim();
     if (!chosen) return status('Bitte ein Modell angeben');
+    if (!(await ensureConsent({}))) return;
     start.disabled = true;
     stop = false;
     try {
@@ -33,6 +35,7 @@ export function evalPanel(configured: boolean, current: string): HTMLElement {
     } finally { start.disabled = false; }
   }), { className: 'primary', disabled: !configured });
   const list = button('Modelle abrufen', () => run(async () => {
+    if (!(await ensureConsent({}))) return;
     const found = await pt['aiModels']!();
     models.replaceChildren(...found.models.map((m: string) => h('option', { value: m })));
     progress.textContent = found.models.length ? `${found.models.length} Modelle zur Auswahl` : 'Die Modelle lassen sich nicht abfragen: bitte den Namen eintragen.';

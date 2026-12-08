@@ -1,7 +1,7 @@
 # Datenschutzgrenzen
 - Datenbank, Sicherungen und Exporte sind **unverschlüsselt**. Konto und Datenträgerverschlüsselung schützen sie.
 - Die App sendet keine Telemetrie. Ohne eingerichteten Assistenten stellt sie keine Netzwerkverbindungen her.
-- **Assistent (freiwillig):** Nach Einrichtung und Zustimmung überträgt er bei „Verbindung prüfen“ erfundene Testdaten und bei „Fragen“ die Frage, den Gesprächsverlauf und die dafür gelesenen Projektdaten an den gewählten Anbieter (Microsoft Foundry, OpenAI oder Google). Es gelten dessen Bedingungen. Der Schlüssel liegt vom Betriebssystem verschlüsselt in `ai.json` im Datenverzeichnis, nicht in Datenbank, Sicherungen oder Exporten. Das Gespräch wird nicht gespeichert.
+- **Assistent (freiwillig):** Nach Einrichtung und Zustimmung überträgt er bei „Verbindung prüfen“ erfundene Testdaten und bei „Fragen“ die Frage, den Gesprächsverlauf und die dafür gelesenen Projektdaten an den gewählten Anbieter (Microsoft Foundry, OpenAI oder Google). Es gelten dessen Bedingungen. Der Schlüssel liegt vom Betriebssystem verschlüsselt in `ai.json` im Datenverzeichnis, nicht in Datenbank, Sicherungen oder Exporten. Gespräche werden lokal gespeichert (siehe unten). Vor jeder Übertragung an einen neuen Empfänger ist eine Einwilligung nötig (ADR 0027); die Erklärung für Anwender steht in [privacy-policy.md](privacy-policy.md).
 - Ein gewählter OneDrive-Ordner wird von OneDrive übertragen; Aufbewahrung und Versionen regelt der Tenant.
 - Gelöschte Projekte bleiben in vorhandenen Sicherungen enthalten, bis diese rotiert oder von Hand gelöscht werden.
   Für gelöschte Projekte läuft keine Rotation. Kopien im Zielordner werden nicht automatisch entfernt.
