@@ -149,7 +149,7 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await button(page, 'Server hinzufügen').click();
   await page.getByLabel('Ihre Frage').fill('@Test importiere Karten');
   await button(page, 'Fragen').click();
-  await expect(page.getByRole('log')).toContainText('Der Aufruf wartet.');
+  await expect(page.getByRole('heading', { name: 'Test: get_schema' })).toBeVisible();
   await button(page, 'Aufrufe senden').click();
   await expect(page.getByRole('log')).toContainText('Mit dem Schema weitergemacht.');
   await expect(page.getByText('Ergebnis der Aufrufe')).toBeVisible();

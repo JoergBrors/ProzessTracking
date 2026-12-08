@@ -45,14 +45,22 @@ export async function connect(fetcher: Fetch, server: RemoteServer, signal?: Abo
     if (message.error) throw Error(`${server.name}: ${String(message.error.message).slice(0, 300)}`);
     return message.result;
   };
-  await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'mcp-client', version: '1' } });
+  const hello = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'mcp-client', version: '1' } });
   await post({ method: 'notifications/initialized' });
-  const listed = await rpc('tools/list', {});
-  const tools: RemoteTool[] = (Array.isArray(listed?.tools) ? listed.tools : []).slice(0, 40).map((t: any) => ({
-    name: String(t.name), description: String(t.description ?? '').slice(0, 1000), inputSchema: t.inputSchema ?? { type: 'object' }, readOnly: t.annotations?.readOnlyHint === true, destructive: t.annotations?.destructiveHint === true,
+  const listed: any[] = [];
+  for (let cursor: string | undefined, page = 0; page < 5 && listed.length < 60; page++) {
+    const part = await rpc('tools/list', cursor ? { cursor } : {});
+    if (Array.isArray(part?.tools)) listed.push(...part.tools);
+    cursor = part?.nextCursor;
+    if (!cursor) break;
+  }
+  const tools: RemoteTool[] = listed.slice(0, 60).map((t: any) => ({
+    name: String(t.name), description: String(t.description ?? '').slice(0, 4000), inputSchema: t.inputSchema ?? { type: 'object' }, readOnly: t.annotations?.readOnlyHint === true, destructive: t.annotations?.destructiveHint === true,
   }));
   return {
     tools,
+    /** how the server wants to be used */
+    instructions: String(hello?.instructions ?? '').slice(0, 4000),
     async call(name: string, args: unknown): Promise<{ text: string; failed: boolean }> {
       const result = await rpc('tools/call', { name, arguments: args });
       const text = (result?.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n');
@@ -69,18 +77,21 @@ export const mention = (name: string) => name.trim().replace(/[^\p{L}\p{N}._-]+/
  * `propose` takes a call that needs confirmation; without it such tools are not offered.
  * Tools marked destructive are offered only for a server the user named with "@" (`explicit`).
  */
-export async function gateway(fetcher: Fetch, servers: RemoteServer[], signal?: AbortSignal, propose?: (call: ExternalCall) => void, explicit = false) {
+export async function gateway(fetcher: Fetch, servers: RemoteServer[], signal?: AbortSignal, propose?: (call: ExternalCall) => void, explicit = false, guard?: (args: unknown) => boolean) {
   const routes = new Map<string, { run: (args: unknown) => Promise<{ text: string; failed: boolean }> }>();
-  const tools: { name: string; description: string; inputSchema: object }[] = [], problems: string[] = [];
+  const tools: { name: string; description: string; inputSchema: object }[] = [], problems: string[] = [], instructions: string[] = [];
   for (const [i, server] of servers.entries()) {
     try {
       const remote = await connect(fetcher, server, signal);
+      if (remote.instructions) instructions.push(`Hinweise des Dienstes ${server.name} zur Nutzung seiner Werkzeuge: ${remote.instructions}`);
       for (const t of remote.tools.filter((x) => x.readOnly || (propose && (explicit || !x.destructive)))) {
         const name = `s${i + 1}_${t.name.replace(/[^A-Za-z0-9_-]/g, '_')}`.slice(0, 64);
         routes.set(name, {
-          run: t.readOnly ? (args) => remote.call(t.name, args) : async (args) => {
+          run: async (args) => {
+            // a read-only tool runs directly, unless what is passed on could be something the user has not seen leave
+            if (t.readOnly && !guard?.(args)) return remote.call(t.name, args);
             const shown = JSON.stringify(args ?? {}, null, 2);
-            if (shown.length > 50_000) return { text: 'Die Angaben sind zu groß, bitte aufteilen.', failed: true };
+            if (shown.length > 200_000) return { text: 'Die Angaben sind zu groß, bitte aufteilen.', failed: true };
             propose!({ server: server.name, tool: t.name, args: shown, destructive: t.destructive, run: async () => (await connect(fetcher, server)).call(t.name, args) });
             return { text: JSON.stringify({ executed: false, message: 'Der Aufruf wartet auf die Bestätigung des Benutzers. Behaupte nicht, er sei ausgeführt.' }), failed: false };
           },
@@ -92,6 +103,7 @@ export async function gateway(fetcher: Fetch, servers: RemoteServer[], signal?: 
   if (!tools.length) throw Error(problems.join(' ') || 'Kein eingebundener MCP-Server bietet ein nutzbares Werkzeug an.');
   return {
     problems,
+    instructions,
     async rpc(message: any): Promise<any> {
       if (message.method === 'tools/list') return { result: { tools } };
       const route = routes.get(message.params?.name);

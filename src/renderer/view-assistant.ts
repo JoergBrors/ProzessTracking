@@ -275,7 +275,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
   pt.onAiText((text) => { live.hidden = false; live.textContent += text; live.scrollIntoView({ block: 'nearest' }); });
   const mode = select([['', 'Standard'], ['deep', 'Gründlich (zweites Modell)'], ['web', 'Im Internet suchen (nur Foundry)'], ['mcp', 'Externe MCP-Server fragen']], '');
   const webNote = h('p', { className: 'muted', hidden: true }, 'Nur Ihre Frage wird gesendet, ohne Verlauf und Projektdaten. Die Websuche kann zusätzliche Kosten verursachen, und die Anfrage kann die Azure-Compliance-Grenze verlassen.');
-  const mcpNote = h('p', { className: 'muted', hidden: true }, 'An KI-Anbieter und MCP-Server gehen Ihre Frage und das, was in dieser Antwortart zuvor gesagt wurde; Projektdaten, übriger Verlauf und Anhänge bleiben hier.');
+  const mcpNote = h('p', { className: 'muted', hidden: true }, 'Ohne „@“ bleiben Projektdaten und Verlauf hier. Mit „@Server“ darf der Assistent Projekte lesen und Inhalte daraus an diesen Server geben; solche Aufrufe sehen und bestätigen Sie vorher.');
   mode.onchange = () => { webNote.hidden = mode.value !== 'web'; mcpNote.hidden = mode.value !== 'mcp'; };
   const servers = await serverPanel();
   const returns = h('div');
@@ -297,23 +297,22 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     suggestions.hidden = !found.length;
   });
   const outbox = h('div'), reports = h('div');
-  // the servers of the last external question; set while the assistant continues after confirmed calls
-  let asked: string[] = [], follow: string[] | null = null;
   type Calls = { id: string; calls: { server: string; tool: string; args: string; destructive: boolean }[] };
   const drawCalls = (pending: Calls | null) => {
     if (!pending) return outbox.replaceChildren();
     const risky = pending.calls.some((c) => c.destructive);
     const override = h('input', { type: 'checkbox' });
     const sendCalls = button('Aufrufe senden', () => run(async () => {
+      sendCalls.disabled = true;
+      status('Der Assistent arbeitet …');
       const done = await pt['aiExternalApply']!(pending.id, override.checked);
       outbox.replaceChildren();
       reports.replaceChildren(h('details', { className: 'card' }, h('summary', {}, 'Ergebnis der Aufrufe'),
         ...done.results.map((r: { tool: string; ok: boolean; text: string }) => h('div', {}, h('h4', {}, `${r.tool}: ${r.ok ? 'ausgeführt' : 'fehlgeschlagen'}`), h('pre', { className: 'pre scroll', tabIndex: 0 }, r.text))),
         done.unsent ? h('p', { className: 'error' }, `${done.unsent} weitere Aufrufe wurden nicht gesendet.`) : null));
-      // hand the results to the model, which takes the next step; further changes need confirmation again
-      follow = asked;
-      question.value = 'Bitte mit den Ergebnissen der Aufrufe weitermachen.';
-      send.click();
+      // the assistant has gone on with the results; further changes need confirmation again
+      if (done.turn) await showTurn(done.turn);
+      if (done.problem) throw Error('Die Aufrufe wurden gesendet, aber der Assistent konnte nicht weitermachen: ' + done.problem);
     }), { className: 'primary', disabled: risky });
     override.onchange = () => { sendCalls.disabled = !override.checked; };
     outbox.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Aufrufe an externe Dienste'),
@@ -324,6 +323,22 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
         sendCalls,
         button('Aufrufe verwerfen', () => run(async () => { await pt['aiExternalDiscard']!(); drawCalls(null); })))));
   };
+  /** Shows an answer of the assistant. */
+  const showTurn = async (turn: any) => {
+    chatId = turn.chat;
+    used.input += turn.usage.input; used.output += turn.usage.output; used.requests += turn.usage.requests;
+    drawUsage();
+    messages = turn.messages;
+    plan = turn.plan;
+    offered = turn.file;
+    drawFile();
+    drawPlan();
+    drawCalls(turn.external);
+    tools.push(...turn.used.map((u: { tool: string; ok: boolean }) => u.tool + (u.ok ? '' : ' (fehlgeschlagen)')));
+    draw();
+    await drawChats();
+    status(turn.external ? 'Bitte die Aufrufe prüfen' : '✓ Antwort erhalten');
+  };
   const send = button('Fragen', () => run(async () => {
     if (busy || !question.value.trim()) return;
     busy = true;
@@ -333,29 +348,14 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     try {
       const attachment = await readAttachment();
       const names = [...question.value.matchAll(/(?:^|\s)@([\p{L}\p{N}._-]+)/gu)].map((m) => m[1]!);
-      const continued = follow;
-      follow = null;
-      const servers = continued ?? (names.length ? (await known()).filter((n) => names.some((x) => x.replace(/[.]+$/, '').toLowerCase() === n.toLowerCase())) : []);
-      const kind = continued || servers.length ? 'mcp' : mode.value;
-      asked = servers;
+      const servers = names.length ? (await known()).filter((n) => names.some((x) => x.replace(/[.]+$/, '').toLowerCase() === n.toLowerCase())) : [];
+      const kind = servers.length ? 'mcp' : mode.value;
       suggestions.hidden = true;
       draw(question.value);
       const turn = await pt['aiAsk']!(messages, question.value, about?.uuid, chatId, attachment, kind, servers);
       choose(null);
-      chatId = turn.chat;
-      used.input += turn.usage.input; used.output += turn.usage.output; used.requests += turn.usage.requests;
-      drawUsage();
-      messages = turn.messages;
-      plan = turn.plan;
-      offered = turn.file;
-      drawFile();
-      drawPlan();
-      drawCalls(turn.external);
-      tools.push(...turn.used.map((u: { tool: string; ok: boolean }) => u.tool + (u.ok ? '' : ' (fehlgeschlagen)')));
+      await showTurn(turn);
       question.value = '';
-      draw();
-      await drawChats();
-      status('✓ Antwort erhalten');
     } catch (e) {
       draw();
       throw e;
