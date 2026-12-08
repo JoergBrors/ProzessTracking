@@ -156,7 +156,7 @@ function plainSheets(data: ProjectData, meta: MasterMeta, history: HistoryEntry[
 
 const KINDS_BACK: Kind[] = ['status', 'text', 'number', 'date', 'yesno', 'approval'];
 
-/** Inverse of `masterSheets` for a workbook that passed `checkMaster`. Gates of steps, history and delegations are not part of the sheets. */
+/** Inverse of `masterSheets` for a workbook that passed `checkMaster`. History and delegations are not taken over; gates come from the sheet Prozess-Gates. */
 const understood = (parts: string[]) => parts.length > 0 && parts.every((p) => p === 'Projekt' || /^Themenblock=|^Felder=/.test(p));
 /** Names of profiles that the import cannot take over because their scope is not understood. Shown to the user before importing. */
 export function skippedProfiles(sheets: Sheets): string[] {

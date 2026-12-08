@@ -6,7 +6,7 @@ const { test, expect, _electron } = require('@playwright/test');
 const { workbook } = require('../regression/helpers.cjs');
 
 const root = path.resolve(__dirname, '../..');
-const VIEWS = ['Projekte', 'Beispiele & Vorlagen', 'Dashboard', 'Portfolio', 'Objekte', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Ressourcen', 'Delegationen', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Sicherungen', 'Einstellungen'];
+const VIEWS = ['Projekte', 'Beispiele & Vorlagen', 'Dashboard', 'Portfolio', 'Objekte', 'Struktur', 'Termine', 'Agil', 'Berichte', 'Ressourcen', 'Delegationen', 'Prozessvorlage', 'Eingabelayout', 'Felddefinitionen', 'Assistent', 'Sicherungen', 'Einstellungen'];
 const environment = (dir) => {
   const env = { ...process.env, PT_DATA_DIR: path.join(dir, 'data'), PT_TEST_PATHS: '{}' };
   delete env.ELECTRON_RUN_AS_NODE;

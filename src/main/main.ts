@@ -1,6 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, utilityProcess, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { VIEW_DEFS, viewIndex } from '../domain/views.js';
-import { mkdirSync } from 'node:fs';
+import * as ai from './ai.js';
+import * as mcpServers from './mcp-servers.js';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -30,14 +32,19 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 const storeBuild = process.windowsStore === true || (!app.isPackaged && process.env['PT_STORE'] === '1');
 let window: BrowserWindow | null = null;
 let quitting = false;
+/** The assistant in its own window, and the window whose question is running. */
+let chatWindow: BrowserWindow | null = null;
+let asking: Electron.WebContents | null = null;
 
 function startService() {
   // Debugging only (VS Code: "Datendienst anhängen"): the data service listens on port 9230.
   const execArgv = !app.isPackaged && process.env['PT_DEBUG_SERVICE'] ? ['--inspect=9230'] : [];
-  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData'), formerDataDir, storeBuild ? 'store' : ''], { execArgv });
+  const child = utilityProcess.fork(join(dist, 'service/process.js'), [app.getPath('userData'), formerDataDir, storeBuild ? 'store' : '', app.getVersion(), !app.isPackaged && process.env['PT_AI_FAKE'] === '1' ? 'fake' : ''], { execArgv });
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   let next = 0, dead = false;
-  child.on('message', ({ id, result, error }) => {
+  child.on('message', ({ id, result, error, event, text }) => {
+    if (event === 'ai-step') { (asking ?? window?.webContents)?.send('pt:ai-step', text); return; }
+    if (event === 'ai-text') { (asking ?? window?.webContents)?.send('pt:ai-text', text); return; }
     const call = pending.get(id);
     pending.delete(id);
     if (error !== undefined) call?.reject(new Error(error));
@@ -85,9 +92,46 @@ function registerIpc(service: ReturnType<typeof startService>) {
   };
   const forward = ['settings', 'setAppearance', 'overview', 'health', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
     'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing', 'restoreSettings',
-    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'moveCard', 'portfolio', 'importMaster', 'resolveMaster', 'closeReservation', 'createTemplate', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'previewDelegation', 'applyDelegation'];
+    'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'requirementMatrix', 'moveCard', 'portfolio', 'importMaster', 'resolveMaster', 'closeReservation', 'createTemplate', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'previewDelegation', 'applyDelegation'];
   const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));
   Object.assign(handlers, {
+    aiStatus: () => ai.status(),
+    aiSave: (input: unknown) => ai.save(input),
+    aiForget: () => ai.forget(),
+    aiExternalApply: (id: string, destructive?: boolean) => service('ai:externalApply', id, destructive),
+    aiAnswer: (dialog: string, id: string, value: unknown, how: string) => service('ai:answer', dialog, id, value, how),
+    aiEditDraft: (dialog: string, patch: unknown) => service('ai:editDraft', dialog, patch),
+    aiExternalDiscard: () => service('ai:externalDiscard'),
+    aiServers: () => mcpServers.list(),
+    aiServerAdd: (input: unknown) => mcpServers.add(input),
+    aiServerRemove: (id: string) => mcpServers.remove(id),
+    aiServerLogin: (id: string) => mcpServers.login(id),
+    aiServerCheck: (id: string) => service('ai:serverCheck', mcpServers.one(id)),
+    aiModels: () => service('ai:models', ai.connection()),
+    aiTest: () => service('ai:test', ai.connection()),
+    aiAsk: (history: unknown, question: string, about?: string, chat?: string, attachment?: unknown, mode?: string, named?: string[]) => service('ai:ask', { ...ai.connection(), ...(mode === 'mcp' ? mcpServers.select(named) : {}) }, history, question, about, chat, attachment, mode),
+    aiEval: (model: string, index: number) => service('ai:evaluate', ai.connection(), model, index),
+    aiWindow: () => openChatWindow(),
+    aiDock: () => { window?.webContents.send('pt:command', 'dock'); window?.focus(); chatWindow?.close(); },
+    aiChats: () => service('ai:chats'),
+    aiChat: (id: string) => service('ai:chat', id),
+    aiChatDelete: (id: string) => service('ai:chatDelete', id),
+    aiCancel: () => service('ai:cancel'),
+    aiApply: async (id: string) => {
+      const done = await service('ai:apply', id);
+      if (chatWindow) window?.webContents.send('pt:command', 'changed');
+      return done;
+    },
+    aiDiscard: (forget?: boolean) => service('ai:discard', forget === true),
+    aiSaveFile: async (id: string) => {
+      const offered = await service('ai:file', id) as { name: string; kind: string };
+      const path = await pickSave('save_ai_' + offered.kind, offered.name);
+      if (!path) return false;
+      const pdf = offered.kind === 'pdf' || offered.kind === 'package' || offered.kind === 'documentation' ? await printPdf(await service('ai:html', id) as string) : undefined;
+      if (offered.kind === 'pdf' || offered.kind === 'documentation') writeFileSync(path, pdf!);
+      else await service('ai:write', id, path, pdf);
+      return true;
+    },
     backupNow: (key: string) => service('backup', key),
     importJson: async (name: string) => {
       const path = await pickOpen('json', 'JSON-Backup aus der Browser-Version', ['json']);
@@ -171,7 +215,9 @@ function registerIpc(service: ReturnType<typeof startService>) {
   });
   for (const [name, handler] of Object.entries(handlers)) {
     ipcMain.handle('pt:' + name, async (event: IpcMainInvokeEvent, ...args: unknown[]) => {
-      if (event.senderFrame?.url.startsWith(ORIGIN + '/') !== true || event.sender !== window?.webContents) return { ok: false, error: 'Zugriff verweigert.' };
+      const own = event.sender === window?.webContents || (!!chatWindow && event.sender === chatWindow.webContents);
+      if (event.senderFrame?.url.startsWith(ORIGIN + '/') !== true || !own) return { ok: false, error: 'Zugriff verweigert.' };
+      if (name === 'aiAsk') asking = event.sender;
       try {
         return { ok: true, value: await handler(...args) };
       } catch (e) {
@@ -217,6 +263,28 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+/** Prints a page of our own to PDF in a hidden window without scripts. */
+async function printPdf(html: string): Promise<Buffer> {
+  const page = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, nodeIntegration: false, contextIsolation: true } });
+  try {
+    await page.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    return await page.webContents.printToPDF({ landscape: true, printBackground: true });
+  } finally { page.destroy(); }
+}
+
+function openChatWindow() {
+  if (chatWindow) return chatWindow.focus();
+  chatWindow = new BrowserWindow({
+    width: 760, height: 860, minWidth: 480, minHeight: 400, title: 'ProzessTracking – Assistent', icon: join(dist, 'icon.png'),
+    webPreferences: { preload: join(dist, 'preload/preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false },
+  });
+  chatWindow.setMenu(null);
+  chatWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  chatWindow.webContents.on('will-navigate', (e) => e.preventDefault());
+  chatWindow.on('closed', () => { chatWindow = null; asking = null; });
+  void chatWindow.loadURL(ORIGIN + '/renderer/index.html#assistant');
+}
+
 function createWindow() {
   window = new BrowserWindow({
     width: 1280, height: 860, minWidth: 640, minHeight: 480, title: 'ProzessTracking', show: false, icon: join(dist, 'icon.png'),
@@ -225,7 +293,7 @@ function createWindow() {
   window.once('ready-to-show', () => window?.show());
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (e) => e.preventDefault());
-  window.on('closed', () => (window = null));
+  window.on('closed', () => { window = null; chatWindow?.close(); });
   void window.loadURL(ORIGIN + '/renderer/index.html');
 }
 

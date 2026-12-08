@@ -10,7 +10,7 @@ const MAX_BYTES = 200_000_000;
 const APP_VERSION = String(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version);
 
 /** Builds a new single-project database; never copies the live file. */
-export function writePtdb(path: string, info: ProjectInfo, data: ProjectData): void {
+export function writePtdb(path: string, info: ProjectInfo, data: ProjectData, requirements?: string): void {
   const db = new DatabaseSync(path);
   try {
     db.exec('PRAGMA foreign_keys = ON');
@@ -18,7 +18,7 @@ export function writePtdb(path: string, info: ProjectInfo, data: ProjectData): v
     transaction(db, () => {
       insertProject(db, { ...info, lastBackupAt: null, backupRevision: null }, data);
       const meta = db.prepare('INSERT INTO meta VALUES (?,?)');
-      for (const [k, v] of Object.entries({ project_uuid: info.uuid, revision: String(info.revision), origin_uuid: info.originUuid ?? '', schema_version: String(SCHEMA_VERSION), app_version: APP_VERSION, exported_at: new Date().toISOString() })) meta.run(k, v);
+      for (const [k, v] of Object.entries({ project_uuid: info.uuid, revision: String(info.revision), origin_uuid: info.originUuid ?? '', schema_version: String(SCHEMA_VERSION), app_version: APP_VERSION, exported_at: new Date().toISOString(), ...(requirements ? { requirements } : {}) })) meta.run(k, v);
     });
   } finally {
     db.close();

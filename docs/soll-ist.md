@@ -134,3 +134,47 @@ Stand 06.12.2026, Version 0.9.0-rc.6. Nachweise: [Testbericht](test-report.md).
 | Phase G: Kanban (WIP-Limit im Dienst), Scrum-Sprints, Backlog, Methode Hybrid | T: `docs/v2/11-phase-g-agil.md`; keine Story Points, kein Burndown, kein Ziehen und Ablegen |
 | Phase H: Adressatenprofile, Excel-Berichte, Risikoliste, Portfolio | T: `docs/v2/12-phase-h-berichte-portfolio.md`; keine Berechtigungen, keine Diagramme, keine Ressourcen/Budgets |
 | Phasen C bis H | offen (nicht begonnen) |
+
+## V3 (Epic #19): Abgleich mit der Definition of Done
+Stand 08.12.2026, Branch `feature/v3-ai-assistant`. Zeichen wie oben, zusätzlich **TL** teilweise. Anbieter sind in den Tests simuliert.
+
+| Punkt der Definition of Done | Stand | Nachweis / Lücke |
+|---|---|---|
+| Funktionsinventar, jede Funktion zugeordnet oder ausgeschlossen, Abdeckungsprüfung | TL | `inventory.ts`, `ai-mcp.test.mjs`; viele Schreib- und Leseoperationen stehen noch auf „geplant“; CI läuft nur bei Versions-Tags |
+| Dock/Undock, gespeicherte Chats, Projektkontext, Rückfragen | TL | Ansicht und eigenes Fenster, Verläufe, offene Entwürfe bleiben beim Gespräch; kein andockbares Seitenfeld, Entwürfe ohne Versionen |
+| Foundry-Standardendpunkt, OpenAI, Google; Prüfung, Modellwahl, Fähigkeitstests | TL | Endpunkt wird eingegeben (kein Vorgabewert); Test prüft Chat und Werkzeuge, nicht Vision oder strukturierte Ausgaben; keine Modellwahl je Aufgabe; Entra-ID-Registrierung auf Vorgabe des Eigentümers nicht; kein Vertex AI |
+| Typisierte MCP-Verträge, dynamische Auswahl, Fehler, Capability Discovery | TL | typisiert und getestet; alle Werkzeuge bei jeder Anfrage, keine dynamische Auswahl |
+| Bestehende Rechen- und Prüflogik, keine zweite Excel-Interpretation | TL | Regelkern wird verwendet; die Rücklese-Prüfung hat einen eigenen Leser für das eigene Format (`master-check.ts`) |
+| Änderungen nur nach Freigabe, Revision, Transaktion, Audit | T | Werte, Ergänzungen, neue Projekte |
+| AI-E2E-001 Gartenhausboden bis ZIP, mit Folgeprompts und Neustart | TL | `ai-acceptance.test.mjs` mit vorgegebenem Entwurf, ohne Modell; Entwurf ohne Kanban, Nummernkreise, Regex, Materialplanung; mit echtem Modell nicht abgenommen |
+| Master-Roundtrips; beide historischen Importfehler als Regression | T | alle Beispielprojekte werden zurückgelesen; ein Paket wird in der Oberfläche mit dem echten Importer eingelesen; Regression in `ai-acceptance.test.mjs` |
+| Auswertungen als PDF und Excel; Delegations-Export und Rückimport | TL | Excel-Berichte und Erfassungsdatei; kein PDF, kein Rückimport über den Assistenten |
+| Vision-Screenshot zu geprüftem Feld-/Prozessentwurf | U | Bild-Anhang vorhanden, nicht mit einem echten Modell getestet |
+| Security-, Privacy-, Prompt-Injection-, Secret-Leak-, Offline- und Fehlertests | TL | Eigenprüfung ohne Befund; Test, dass befolgte Anweisungen aus Projektdaten nichts schreiben; kein Test mit echtem Modell |
+| Tests in CI mit simulierten Anbietern; echte Anbieter separat | TL | Tests vorhanden, lokal gelaufen; CI nur bei Tag; Foundry vom Eigentümer manuell genutzt |
+| Handbuch, ADRs, Grenzen, Prüfberichte | TL | Hilfe, ADR 0024/0025, diese Tabelle |
+
+Außerhalb der Definition of Done fehlen unter anderem: Internetrecherche mit Quellen, Anforderungs- und Annahmenmodell, Einfügen aus der Zwischenablage und Ziehen von Dateien, PDF im Paket.
+
+### V3-Nachtrag (nach Issue 19)
+Gebaut: Internetrecherche über Microsoft Foundry, Auswertung als PDF, Delegations-Rücklauf im Assistenten, Vorschläge für Feldtypen/Wertelisten/Muster/Formeln/Nummernkreise/Eingabegruppen/Board/Sprints, Seitenfeld, Modell je Aufgabe, Dateien ziehen oder einfügen, Google Vertex AI (Zugriffstoken).
+Nicht mit echtem Anbieter geprüft: Internetrecherche, Modell je Aufgabe und Vertex AI.
+
+### V3-Nachtrag 2
+Ergänzt (Annahme des Umsetzers zur Priorität): externe MCP-Server mit `@` und Bestätigung; Verwaltungsaktionen mit Bestätigung; PDF-Bericht im Projektpaket; Fähigkeitsprüfung für Bilder und strukturierte Ausgaben; Token-Einsparung.
+Weiterhin offen: Anforderungs- und Annahmenmodell mit versionierten Entwürfen; Rechercheergebnisse als Quellen im Projekt; Prüfstatus und Hash je Export; Import-, Merge-, Wert-, Layout- und Delegationsoperationen als eigene Werkzeuge (siehe `inventory.ts`, Status „geplant“); Abnahme AI-E2E-001 und Bilderkennung mit echtem Modell; CI läuft nur bei Versions-Tags.
+
+### V3-Nachtrag 3
+Generischer Entwurf (Prozess, hybrid, agil, Vorlage), Fristregeln, Anforderungsdialog, modularer Prompt, Prozessdokumentation. Stand je Anforderung und offene Teile: `docs/v3/nachweis.md`.
+
+### V3-Nachtrag 4: Chat, offene Punkte, CI und Übernahme (08.12.2026)
+Gebaut: runder Chat-Knopf; Seitenfeld ohne Einstellungen, in der Breite verstellbar, ab- und andockbar; Projekt als wählbarer Kontext; aufklappbare Statuszeile; Auswertung der Blockaden; Delegationsstatus; Exportnachweis mit Prüfsumme; Quellen im Projekt; Anforderungsdialog in der `.ptdb`; neue Felder und Bedingungen im Entwurf. Damit sind ältere Angaben oben überholt, die ein andockbares Seitenfeld, dynamische Werkzeugauswahl, Rechercheergebnisse als Quellen oder Prüfsummen je Export als fehlend nennen. Die Tabelle selbst wurde nicht neu bewertet.
+
+CI-Prüfung: Workflow „Test packages“, [Lauf 48069613335](https://github.com/JoergBrors/ProzessTracking/actions/runs/48069613335), Commit `c84461e`, ohne Veröffentlichung.
+
+| Runner | Unit-Tests | Oberflächentests | Paket |
+|---|---|---|---|
+| Windows x64 und arm64 (EXE, MSI, MSIX) | 342 bestanden, 1 übersprungen | 82 bestanden, 1 übersprungen | gebaut |
+| macOS x64 und arm64 (DMG) | 336 bestanden, 7 übersprungen | 81 bestanden, 2 übersprungen | gebaut |
+
+Nicht geprüft: Developer-ID-Signatur und Notarisierung, Upload in den Microsoft Store, visuelle Referenzvergleiche und der Test mit vollem Datenträger (beides nur im Tag-Workflow), Installation auf einem Anwendergerät. Version bleibt 2.0.0; es gibt weder Tag noch Release. Epic #19 bleibt offen.

@@ -80,6 +80,29 @@ export function violations(s: ProjectData, r: Row, today = todayKey()): string[]
   return v;
 }
 
+/** What holds objects back, grouped by step and reason, so that thousands of objects are answered in a few lines. */
+export function blockedSummary(s: ProjectData, today = todayKey(), samples = 8) {
+  const groups = new Map<string, { step: string; reason: string; count: number; objects: string[] }>();
+  let blocked = 0;
+  const open = s.rows.filter((r) => metrics(s, r, today).status !== 'Abgeschlossen');
+  for (const r of open) {
+    if (metrics(s, r, today).status === 'Blockiert') blocked++;
+    for (const t of s.steps) {
+      if (!t.required || satisfied(s, r, t.col)) continue;
+      // waiting for the step before is the normal order; the other conditions say what is missing
+      for (const g of t.gates ?? []) {
+        if (!gateActive(g, r, today, s) || gatePass(s, r, g)) continue;
+        const reason = gateDescription(s, g), key = t.col + '|' + reason;
+        const group = groups.get(key) ?? groups.set(key, { step: s.headers[t.col]!, reason, count: 0, objects: [] }).get(key)!;
+        group.count++;
+        if (group.objects.length < samples) group.objects.push(r[s.id]!);
+      }
+    }
+  }
+  const all = [...groups.values()].sort((a, b) => b.count - a.count);
+  return { objects: s.rows.length, open: open.length, blocked, groups: all.slice(0, 60), further: Math.max(0, all.length - 60) };
+}
+
 /** A change is allowed unless it introduces a violation that did not exist before. */
 export function canChange(s: ProjectData, r: Row, c: number, value: string, today = todayKey()): boolean {
   const next = r.slice();
@@ -97,6 +120,20 @@ export function overdueSteps(s: ProjectData, r: Row, today = todayKey()): number
   })).map((t) => t.col);
 }
 
+const positions = new WeakMap<Row[], { size: number; at: Map<string, number> }>();
+/** Predecessor objects (end-to-start links) that are not finished yet. Only shown as "Blockiert"; it does not lock any field. */
+export function waitingFor(s: ProjectData, r: Row): string[] {
+  const id = r[s.id]?.trim(), links = s.rel?.links.filter((l) => l.to === id && l.type === 'EA');
+  if (!links?.length) return [];
+  let known = positions.get(s.rows);
+  if (!known || known.size !== s.rows.length) positions.set(s.rows, known = { size: s.rows.length, at: new Map(s.rows.map((x, i) => [x[s.id]!.trim(), i])) });
+  const required = s.steps.filter((t) => t.required), basis = required.length ? required : s.steps;
+  return links.map((l) => l.from).filter((from) => {
+    const row = s.rows[known!.at.get(from) ?? -1];
+    return !!row && !basis.every((t) => satisfied(s, row, t.col));
+  });
+}
+
 export function metrics(s: ProjectData, r: Row, today = todayKey()) {
   const req = s.steps.filter((t) => t.required);
   const basis = req.length ? req : s.steps;
@@ -104,7 +141,7 @@ export function metrics(s: ProjectData, r: Row, today = todayKey()) {
   const progress = Math.round((completed / basis.length) * 100);
   const remaining = basis.filter((t) => !satisfied(s, r, t.col));
   const errors = violations(s, r, today);
-  const blocked = errors.length > 0 || (remaining.length > 0 && remaining.every((t) => missingReasons(s, r, t, today).length > 0));
+  const blocked = errors.length > 0 || waitingFor(s, r).length > 0 || (remaining.length > 0 && remaining.every((t) => missingReasons(s, r, t, today).length > 0));
   const complete = completed === basis.length && !errors.length;
   const status = complete ? 'Abgeschlossen' : blocked ? 'Blockiert' : s.steps.some((t) => stepStatus(t, r[t.col]) !== 'Offen') ? 'In Bearbeitung' : 'Offen';
   return { progress, status };

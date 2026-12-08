@@ -9,7 +9,7 @@ import { merge, trusted, type Returned } from '../domain/delegation.js';
 import { demoData } from '../domain/demo.js';
 import type { ReturnLine, DelegationStatus, EntryLayout, Issued, ProjectData, Step } from '../domain/model.js';
 import { addColumn, addObject, applyRules, hasConditionalCycle, renameFields } from '../domain/schema-ops.js';
-import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations } from '../domain/rules.js';
+import { canChange, metrics, missingReasons, overdueSteps, satisfied, violations, waitingFor } from '../domain/rules.js';
 import { validate } from '../domain/validate.js';
 import { checkCell, dependencyProblems, renameEntries, type Definitions, recomputeRow, validateDefinitions, withDefaults } from '../domain/v2/definitions.js';
 import { nextNumber } from '../domain/v2/numbering.js';
@@ -20,6 +20,7 @@ import { format as formatNumber, reserve as reserveNumbers } from '../domain/v2/
 import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
 import { masterFileName, publishMaster } from './master-export.js';
 import { EXCEL_PROFILES, type ExcelProfile } from '../domain/v2/excelview.js';
+import { verifyMasterFile } from './master-check.js';
 import { masterBook } from './master-book.js';
 import { catalogDemo, CATALOG } from '../domain/v2/catalog.js';
 import { append, entry, parseHistory, type HistoryEntry } from '../domain/v2/history.js';
@@ -31,8 +32,14 @@ import { moveProblem } from '../domain/v2/agile.js';
 import { validateRelations } from '../domain/v2/relations.js';
 import { doubtfulValue, history, olderReturn, acceptsReturn, overview, selectObjects, type Selection } from '../domain/v2/delegations.js';
 import { checkMaster, FORMAT_VERSION, type Sheets } from '../domain/v2/contract.js';
+import { extendProject } from '../domain/v2/extend.js';
+import { SECTIONS } from '../domain/v2/relations.js';
+import { buildDesign, patchDesign } from '../domain/v2/design.js';
+import { gateText } from '../domain/v2/gates.js';
+import { compare as compareDrafts, map as mapDialog, move as moveDialog, newDialog, open as openDialog, record, type Dialog } from '../domain/v2/requirements.js';
+import { buildDraft } from '../domain/v2/draft.js';
 import { masterSheets, projectFromMaster, workColumnTypes } from '../domain/v2/master.js';
-import { excelRows, workbook, xlsx } from './xlsx.js';
+import { escape, excelRows, workbook, xlsx, zip } from './xlsx.js';
 import { Repository } from './repository.js';
 
 const MAX_JSON = 50_000_000; // deliberately above the PoC's 10 MB (finding B4)
@@ -56,6 +63,9 @@ function asideName(root: string, name: string): string {
   const stem = name.replace(/\.master\.xlsx$/i, ''), stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
   for (let n = 1; ; n++) { const path = join(root, `${stem} (extern ${stamp}${n > 1 ? ' ' + n : ''}).xlsx`); if (!existsSync(path)) return path; }
 }
+export interface Chat { /** a question that got no answer; it is sent again only when the user says so */ unfinished?: string; /** requirements dialog of this conversation */ dialog?: string; id: string; title: string; updatedAt: string; about: string; usage: { input: number; output: number; requests: number; cached?: number }; messages: unknown[]; /** a proposal not yet confirmed or discarded */ pending?: unknown }
+const CHAT_LIMIT = 30;
+
 export class AppService {
   readonly repo: Repository;
   private readonly defaultRoot: string;
@@ -114,10 +124,11 @@ export class AppService {
         const m = data.rows.map((r) => metrics(data, r, today));
         let openSteps = 0, blockedSteps = 0, overdue = 0;
         for (const r of data.rows) {
+          const waits = waitingFor(data, r).length > 0;
           for (const t of data.steps) {
             if (!t.required || satisfied(data, r, t.col)) continue;
             openSteps++;
-            if (missingReasons(data, r, t, today).length) blockedSteps++;
+            if (waits || missingReasons(data, r, t, today).length) blockedSteps++;
           }
           overdue += overdueSteps(data, r, today).length;
         }
@@ -165,6 +176,125 @@ export class AppService {
   }
 
   private created(uuid: string) { this.changed(uuid); return uuid; }
+
+  /** Preview of a project draft: builds and checks it, writes nothing. */
+  planDraft(draft: unknown) {
+    const built = buildDraft(draft, todayKey());
+    // the draft must survive the way through the master workbook sheets (the XLSX file itself is not written here)
+    const again = projectFromMaster(masterSheets(built.data, { id: 'draft', name: built.name, revision: 1 })).data;
+    const core = (d: ProjectData) => JSON.stringify([d.headers, d.rows, d.rel?.blockOf, d.rel?.links, d.rel?.risks, d.rel?.mgmt?.resources?.map((r) => r.name), d.rel?.mgmt?.assignments?.map((a) => [a.object, a.resource]), d.rel?.mgmt?.budget?.map((b) => [b.name, b.planned, b.object ?? '']), d.rel?.tracking?.milestones.map((m) => [m.name, m.due, m.objects])]);
+    if (core(again) !== core(built.data)) throw Error('Entwurf: Er übersteht den Weg über die Master-Excel nicht unverändert.');
+    return built;
+  }
+  /** A generic design (process, hybrid, agile, template); it must survive the way through the master workbook sheets. */
+  planDesign(design: unknown) {
+    const built = buildDesign(design, todayKey());
+    const again = projectFromMaster(masterSheets(built.data, { id: 'draft', name: built.name, revision: 1 })).data;
+    const core = (d: ProjectData) => JSON.stringify([d.headers, d.rows, d.steps.map((s) => [s.col, s.required, [...s.deps].sort(), s.gates ?? []]), d.rel?.blockOf, d.rel?.links, d.rel?.tracking?.milestones.map((m) => [m.name, m.due])]);
+    if (core(again) !== core(built.data)) throw Error('Entwurf: Er übersteht den Weg über die Master-Excel nicht unverändert.');
+    return built;
+  }
+  /** Stores a design as the next revision of its requirements dialog. */
+  designRevision(dialogId: unknown, design: unknown) {
+    let dialog = this.dialog(dialogId) ?? newDialog(randomUUID(), String((design as { name?: unknown })?.name ?? ''), 'PROCESS_CREATE', new Date().toISOString());
+    let built: ReturnType<AppService['planDesign']>;
+    try { built = this.planDesign(design); } catch (e) {
+      // a valid former draft stays open for approval; a refused first attempt without a conversation dialog leaves nothing behind
+      if (this.dialog(dialogId) && dialog.state !== 'COMMITTED' && dialog.state !== 'CANCELLED')
+      this.saveDialog(record(dialog.drafts.length ? dialog : moveDialog(dialog, 'DRAFT_INVALID'), 'Entwurf', false, explain(e), new Date().toISOString()));
+      throw e;
+    }
+    if (dialog.state === 'COMMITTED' || dialog.state === 'CANCELLED') dialog = { ...dialog, state: 'NEW' };
+    const p = built.preview, former = dialog.drafts.at(-1);
+    const revision = (former?.revision ?? 0) + 1;
+    const summary = { Felder: p.fields.map((f) => `${f.name} (${f.type}${f.mandatory ? ', Pflicht' : ''})`), Schritte: p.steps.map((s) => s.name), Regeln: p.steps.flatMap((s) => [...s.after.map((a) => `${s.name} nach ${a}`), ...s.gates.map((g) => `${s.name}: ${g}`)]), Objekte: [String(p.objects)], Annahmen: p.assumptions };
+    dialog = moveDialog(moveDialog(mapDialog(dialog, p.coverage, 'MAPPED'), 'DRAFT_GENERATED'), 'READY_FOR_REVIEW');
+    dialog = record(dialog, 'Entwurf', true, `Revision ${revision}: ${p.objects} Objekte, ${p.steps.length} Schritte`, new Date().toISOString());
+    this.saveDialog({ ...dialog, drafts: [...dialog.drafts, { revision, input: design, summary }].slice(-5) });
+    return { preview: p, dialog: dialog.id, revision, changes: former ? compareDrafts(former.summary, summary) : [], openRequired: openDialog(dialog).filter((q) => q.priority === 'REQUIRED').map((q) => q.id) };
+  }
+  /** Creates the project of a confirmed design, once and only for the revision that was shown; reads it back and compares. */
+  createDesign(design: unknown, dialogId: unknown, revision: unknown) {
+    const dialog = this.dialog(dialogId);
+    // checked before anything is created: answers given since the draft also make it outdated
+    if (!dialog || dialog.state !== 'READY_FOR_REVIEW' || dialog.drafts.at(-1)?.revision !== revision) throw Error('Diese Entwurfsrevision ist nicht mehr gültig. Bitte den Entwurf neu erstellen lassen.');
+    const built = this.planDesign(design);
+    const uuid = this.repo.create(built.name, built.data).uuid;
+    const stored = this.repo.data(uuid);
+    // compared by meaning: storing may order keys and dependencies differently
+    const meaning = (d: ProjectData) => JSON.stringify([d.headers, d.rows, d.steps.map((x) => [x.col, x.required, x.kind ?? 'status', [...x.deps].sort((a, b) => a - b), (x.gates ?? []).map((g) => [g.source, g.op, g.expected ?? '', g.compare ?? -1, g.whenDate ?? -1, g.days ?? -1])])]);
+    const same = meaning(stored) === meaning(built.data);
+    this.saveDialog({ ...record(moveDialog(mapDialog(dialog, built.preview.coverage, same ? 'VERIFIED' : 'IMPLEMENTED'), 'COMMITTED'), 'Anlage', same, same ? 'angelegt und zurückgelesen' : 'angelegt; Rücklesen weicht ab', new Date().toISOString()), project: uuid });
+    return this.created(uuid);
+  }
+  /** Requirements dialogs live beside the conversations and are part of the full backup. */
+  private storedDialogs(raw = this.repo.meta('ai:dialogs')): Dialog[] {
+    try { const list = JSON.parse(raw || '[]'); return Array.isArray(list) ? list.filter((d): d is Dialog => !!d && typeof d.id === 'string' && Array.isArray(d.requirements) && Array.isArray(d.drafts)) : []; } catch { return []; }
+  }
+  /** Requirements inside a project file are untrusted text: only the known shape is taken over, under new ids. */
+  private importRequirements(path: string, uuid: string) {
+    const raw = readMeta(path).get('requirements');
+    if (!raw || raw.length > 2_000_000) return;
+    const word = (v: unknown, max: number) => String(v ?? '').slice(0, max);
+    const found = this.storedDialogs(raw).slice(0, 10).map((d): Dialog => ({
+      id: randomUUID(), title: word(d.title, 120), mode: 'PROCESS_CREATE', state: 'COMMITTED', revision: 1, updatedAt: new Date().toISOString(), project: uuid, drafts: [],
+      requirements: d.requirements.slice(0, 200).map((q) => ({
+        id: word(q?.id, 40), category: word(q?.category, 60), question: word(q?.question, 400), background: '', type: 'text', options: [], default: '', priority: 'OPTIONAL',
+        status: word(q?.status, 20) as 'MAPPED', answer: word(q?.answer, 4000), origin: word(q?.origin, 20) as 'USER_EXPLICIT', revision: 1, affects: (Array.isArray(q?.affects) ? q.affects : []).slice(0, 100).map((x) => word(x, 200)),
+      })),
+    }));
+    if (found.length) this.storeDialogs([...found, ...this.storedDialogs()]);
+  }
+  /** The limit applies to open dialogs only: the one of a created project is its traceability. */
+  private storeDialogs(list: Dialog[]) {
+    let open = 0;
+    this.repo.setMeta('ai:dialogs', JSON.stringify(list.filter((d) => !!d.project || ++open <= 30)));
+  }
+  dialog(id: unknown): Dialog | null { return this.storedDialogs().find((d) => d.id === id) ?? null; }
+  saveDialog(dialog: Dialog) {
+    // older draft revisions make room first; the newest one is always kept
+    let kept = dialog;
+    while (JSON.stringify(kept).length > 2_000_000 && kept.drafts.length > 1) kept = { ...kept, drafts: kept.drafts.slice(1) };
+    if (JSON.stringify(kept).length > 2_000_000) throw Error('Der Anforderungsdialog ist zu groß.');
+    this.storeDialogs([{ ...kept, updatedAt: new Date().toISOString() }, ...this.storedDialogs().filter((d) => d.id !== dialog.id)]);
+    this.changed();
+  }
+
+  /** A classic project made from the requirements of a dialog keeps them as its traceability. */
+  linkDialog(dialogId: unknown, uuid: string) {
+    const dialog = this.dialog(dialogId);
+    if (dialog && !dialog.project && dialog.state !== 'CANCELLED') this.saveDialog({ ...record(dialog, 'Anlage', true, 'klassisches Projekt angelegt', new Date().toISOString()), state: 'COMMITTED', project: uuid });
+  }
+  /** Changes the newest draft of a dialog and stores the result as a new revision. */
+  patchDraft(dialogId: unknown, patch: unknown) {
+    const latest = this.dialog(dialogId)?.drafts.at(-1);
+    if (!latest) throw Error('Entwurf: Zu diesem Dialog gibt es noch keinen Entwurf.');
+    const design = patchDesign(latest.input, patch);
+    return { design, ...this.designRevision(dialogId, design) };
+  }
+  /** Which element of the project implements which requirement; empty without a requirements dialog. */
+  requirementMatrix(uuid: unknown): string[][] {
+    const id = text(uuid, 36);
+    return this.storedDialogs().filter((d) => d.project === id).flatMap((d) => d.requirements.map((q) => [q.id, q.question, q.answer.replace(/\n/g, ', '), q.origin, q.status, q.affects.join(', ')]));
+  }
+
+  /** Process description, data dictionary and dependencies, generated from the configuration itself. */
+  documentationHtml(uuid: unknown) {
+    const id = text(uuid, 36), data = this.repo.data(id), info = this.repo.info(id);
+    const table = (head: string[], rows: string[][]) => `<table><tr>${head.map((h) => `<th>${escape(h)}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${escape(c)}</td>`).join('')}</tr>`).join('')}</table>`;
+    const group = (c: number) => data.layout?.find((l) => l.col === c)?.group ?? '';
+    const help = (c: number) => data.help?.fields.find((f) => f.col === c)?.text ?? '';
+    const def = (c: number) => data.defs?.fields.find((f) => f.col === c);
+    const matrix = this.requirementMatrix(id);
+    return '<!doctype html><meta charset="utf-8"><style>body{font:10px Segoe UI,sans-serif}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:2px 4px;text-align:left;vertical-align:top}p{white-space:pre-wrap}</style>'
+      + `<h1>${escape(info.name)}</h1><p>Revision ${info.revision}, ${data.rows.length} Objekte</p><p>${escape(data.help?.intro ?? '')}</p>`
+      + '<h2>Prozessschritte und Abhängigkeiten</h2>' + table(['Gruppe', 'Schritt', 'Pflicht', 'Erst nach', 'Bedingungen', 'Erläuterung'], data.steps.map((s) => [group(s.col), data.headers[s.col]!, s.required ? 'ja' : 'nein', s.deps.map((c) => data.headers[c]!).join(', '), (s.gates ?? []).map((g) => gateText(data.headers, g)).join('; '), help(s.col)]))
+      + '<h2>Datenwörterbuch</h2>' + table(['Nr', 'Feld', 'Typ', 'Pflicht', 'Werte', 'Gruppe', 'Erläuterung'], data.headers.map((h, c) => [String(c + 1), h, def(c)?.type ?? (data.steps.some((s) => s.col === c) ? 'Status' : 'Text'), def(c)?.mandatory ? 'ja' : '', data.defs?.entries.filter((e) => e.list === def(c)?.list && e.active).map((e) => e.display).join(', ') ?? '', group(c), help(c)]))
+      + (matrix.length ? '<h2>Anforderungen</h2>' + table(['ID', 'Frage', 'Antwort', 'Herkunft', 'Status', 'Umgesetzt durch'], matrix) : '');
+  }
+
+  /** Creates the project of a confirmed draft. */
+  createDraft(draft: unknown) { const built = this.planDraft(draft); return this.created(this.repo.create(built.name, built.data).uuid); }
 
   createDemo(name: unknown) { return this.created(this.repo.create(text(name), demoData()).uuid); }
 
@@ -282,6 +412,19 @@ export class AppService {
     const data = this.repo.data(id);
     const values = data.rows[r];
     if (!values || c >= data.headers.length || c === data.id) throw Error('Dieses Feld kann nicht geändert werden.');
+    const { value, after, computed } = this.checkedValue(data, values, c, raw);
+    // The value, the formula results of the object and the history entry are stored together or not at all.
+    const changed = computed.map((v, i): [number, string] => [i, v]).filter(([i, v]) => i === c || v !== values[i]);
+    this.repo.setCells(id, r, changed, (revision) => {
+      if (values[c] !== value) this.log(id, [entry(revision, 'Wert geändert', values[data.id] ?? '', data.headers[c] ?? '', values[c] ?? '', value)]);
+      this.fault?.('value-inside');
+    });
+    this.changed(id);
+    return { revision: this.repo.info(id).revision, conflicts: violations(data, after).length, row: computed };
+  }
+
+  /** The one check of an entered value against field definition, dependent lists and process rules. */
+  private checkedValue(data: ProjectData, values: string[], c: number, raw: unknown) {
     const step = data.steps.find((t) => t.col === c);
     let value = step ? canonical(kindOf(step), text(raw)) : text(raw);
     // V2: a field with a definition is checked and normalized by its type, list, pattern and mandatory flag.
@@ -304,15 +447,69 @@ export class AppService {
       const reasons = data.steps.flatMap((t) => missingReasons(data, after, t).map((x) => data.headers[t.col] + ': ' + x));
       throw Error('Änderung nicht zulässig. ' + (reasons.slice(0, 5).join(' · ') || 'Wert oder Pflichtregel prüfen.'));
     }
-    // The value, the formula results of the object and the history entry are stored together or not at all.
-    const computed = recomputeRow(data.defs, after);
-    const changed = computed.map((v, i): [number, string] => [i, v]).filter(([i, v]) => i === c || v !== values[i]);
-    this.repo.setCells(id, r, changed, (revision) => {
-      if (values[c] !== value) this.log(id, [entry(revision, 'Wert geändert', values[data.id] ?? '', data.headers[c] ?? '', values[c] ?? '', value)]);
-      this.fault?.('value-inside');
+    return { value, after, computed: recomputeRow(data.defs, after) };
+  }
+
+  /** Preview of several values: each is checked like an entry by hand, one after the other. Nothing is stored. */
+  planChanges(uuid: unknown, changes: unknown) {
+    const id = text(uuid, 36), info = this.repo.info(id), data = this.repo.data(id);
+    if (!Array.isArray(changes) || !changes.length || changes.length > 50) throw Error('Ein Plan enthält 1 bis 50 Änderungen.');
+    const rows = data.rows.map((r) => r.slice());
+    const lines = changes.map((change: { object?: unknown; field?: unknown; value?: unknown }) => {
+      const object = text(change?.object, 200).trim(), field = text(change?.field, 200);
+      const line = { object, field, before: '', after: String(change?.value ?? ''), ok: false, reason: '' };
+      const r = rows.findIndex((x) => x[data.id]!.trim() === object), c = data.headers.indexOf(field);
+      if (r < 0) return { ...line, reason: 'Dieses Objekt gibt es nicht.' };
+      if (c < 0 || c === data.id) return { ...line, reason: 'Dieses Feld kann nicht geändert werden.' };
+      line.before = rows[r]![c]!;
+      try {
+        const checked = this.checkedValue(data, rows[r]!, c, change.value);
+        rows[r] = checked.computed;
+        return { ...line, after: checked.value, ok: true };
+      } catch (e) {
+        return { ...line, reason: (e as Error).message };
+      }
     });
+    return { project: id, name: info.name, revision: info.revision, lines, rows };
+  }
+
+  /** Applies a previewed plan completely or not at all. Only the user can trigger this: no model has a tool for it. */
+  async applyChanges(uuid: unknown, revision: unknown, changes: unknown) {
+    const id = text(uuid, 36), expected = index(revision);
+    await this.backup(id);
+    const plan = this.planChanges(id, changes), data = this.repo.data(id);
+    if (plan.revision !== expected) throw Error('Das Projekt wurde inzwischen geändert. Bitte den Vorschlag neu erstellen lassen.');
+    if (plan.lines.some((l) => !l.ok)) throw Error('Der Vorschlag enthält unzulässige Änderungen und wird nicht übernommen.');
+    this.repo.replace(id, plan.name, { ...data, rows: plan.rows }, expected, (next) => {
+      this.log(id, plan.lines.filter((l) => l.before !== l.after).map((l) => entry(next.revision, 'Assistent bestätigt', l.object, l.field, l.before, l.after)));
+    }, 'Assistent');
     this.changed(id);
-    return { revision: this.repo.info(id).revision, conflicts: violations(data, after).length, row: computed };
+    return { applied: plan.lines.length, revision: this.repo.info(id).revision };
+  }
+
+  /** Preview of additions to a project (work packages, resources); writes nothing. */
+  planExtension(uuid: unknown, input: unknown) {
+    const id = text(uuid, 36), info = this.repo.info(id);
+    const former = this.repo.data(id), today = todayKey();
+    const { data, lines } = extendProject(former, input, today);
+    // existing values are checked against the new rules before anything is applied
+    const broken = (d: ProjectData) => d.rows.filter((r) => violations(d, r, today).length).length;
+    const was = broken(former), will = broken(data);
+    if (was !== will) lines.push({ kind: 'Hinweis', object: '', text: `Objekte mit Regelverletzungen: bisher ${was}, danach ${will}` });
+    return { project: id, name: info.name, revision: info.revision, lines, data };
+  }
+
+  /** Applies previewed additions completely or not at all. Only the user can trigger this. */
+  async applyExtension(uuid: unknown, revision: unknown, input: unknown) {
+    const id = text(uuid, 36), expected = index(revision);
+    await this.backup(id);
+    const plan = this.planExtension(id, input);
+    if (plan.revision !== expected) throw Error('Das Projekt wurde inzwischen geändert. Bitte den Vorschlag neu erstellen lassen.');
+    this.repo.replace(id, plan.name, plan.data, expected, (next) => {
+      this.log(id, plan.lines.filter((l) => l.kind !== 'Hinweis').map((l) => entry(next.revision, 'Assistent bestätigt', l.object, l.kind, '', l.text)));
+    }, 'Assistent');
+    this.changed(id);
+    return { revision: this.repo.info(id).revision };
   }
 
   /** Change history of a project (newest last, at most 2000 entries). */
@@ -435,6 +632,18 @@ export class AppService {
     const audience = data.rel?.audiences?.find((a) => a.id === audienceId);
     if (!audience) throw Error('Dieses Profil gibt es nicht.');
     this.writeSheets(path, reportOf(data, audience, info.name, todayKey()));
+  }
+
+  /** A report as a printable page; without a profile with all sections and fields. The main process prints it to PDF. */
+  reportHtml(uuid: unknown, audienceId: unknown) {
+    const id = text(uuid, 36), data = this.repo.data(id), info = this.repo.info(id);
+    const audience = data.rel?.audiences?.find((a) => a.id === audienceId)
+      ?? (audienceId ? undefined : { id: 'all', name: 'Gesamt', sections: [...SECTIONS], fields: data.headers.map((_, i) => i) });
+    if (!audience) throw Error('Dieses Profil gibt es nicht.');
+    const sheets = reportOf(data, audience, info.name, todayKey());
+    return '<!doctype html><meta charset="utf-8"><style>body{font:10px Segoe UI,sans-serif}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:2px 4px;text-align:left;vertical-align:top}h2{margin-top:14px}</style>'
+      + `<h1>${escape(info.name)}</h1><p>Stand ${todayKey().split('-').reverse().join('.')}, Revision ${info.revision}, Profil ${escape(audience.name)}</p>`
+      + sheets.map((s) => `<h2>${escape(s.name)}</h2><table>${s.rows.map((r, i) => '<tr>' + r.map((c) => (i ? `<td>${escape(c)}</td>` : `<th>${escape(c)}</th>`)).join('') + '</tr>').join('')}</table>`).join('');
   }
 
   /** V2: the portfolio overview as one Excel sheet. */
@@ -1100,6 +1309,8 @@ export class AppService {
     let left = 0;
     for (const root of roots) if (existsSync(root)) left += purgeSets(projectDir(root, id));
     if (this.mirrorRoot && existsSync(this.mirrorRoot)) left += purgeMirror(this.mirrorRoot, id);
+    // purged for good: the requirements of this project go too
+    this.storeDialogs(this.storedDialogs().filter((d) => d.project !== id));
     return { left, formerKept: includeFormer === true ? 0 : this.formerRoots().filter((r) => existsSync(projectDir(r, id))).length };
   }
 
@@ -1110,7 +1321,9 @@ export class AppService {
 
   importCopy(path: string) {
     const { info, data } = readPtdb(path);
-    return this.created(this.repo.create((info.name + ' (Import)').slice(0, 120), data, info.uuid).uuid);
+    const uuid = this.repo.create((info.name + ' (Import)').slice(0, 120), data, info.uuid).uuid;
+    this.importRequirements(path, uuid);
+    return this.created(uuid);
   }
 
   /** Explicitly confirmed replacement of the project with the same ID, after backing it up. */
@@ -1126,12 +1339,19 @@ export class AppService {
   }
 
   /** Manual export of exactly one project; never part of rotation. */
+  /** Past exports with their checksum, newest first. */
+  exports(uuid: unknown): { at: string; format: string; revision: number; sha256: string; checked: string }[] {
+    try { const list = JSON.parse(this.repo.meta('exports:' + text(uuid, 36)) || '[]'); return Array.isArray(list) ? list : []; } catch { return []; }
+  }
   exportProject(uuid: unknown, path: string, format: 'xlsx' | 'ptdb' | 'master') {
     const id = text(uuid, 36);
     const info = this.repo.info(id), data = this.repo.data(id);
     const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp'; // never an existing file of the user
     try {
-      if (format === 'ptdb') writePtdb(tmp, info, data);
+      if (format === 'ptdb') {
+        const dialogs = this.storedDialogs().filter((d) => d.project === id);
+        writePtdb(tmp, info, data, dialogs.length ? JSON.stringify(dialogs.map((d) => ({ ...d, drafts: [] }))) : undefined);
+      }
       else if (format === 'master') {
         const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision, identities: this.repo.identities(info.uuid) }, this.history(info.uuid));
         const problems = checkMaster(sheets).filter((f) => f.severity === 'error' && f.code !== 'counter-behind');
@@ -1139,11 +1359,85 @@ export class AppService {
         writeFileSync(tmp, masterBook(data, sheets, this.excelProfile()));
       } else writeFileSync(tmp, xlsx(excelRows(data)));
       renameSync(tmp, path);
+      // what was written is read again where the format allows it, and noted with its checksum
+      let checked = 'nicht geprüft';
+      if (format === 'ptdb') checked = JSON.stringify(readPtdb(path).data.rows) === JSON.stringify(data.rows) ? 'zurückgelesen' : 'weicht ab';
+      if (format === 'master') { try { verifyMasterFile(readFileSync(path), data); checked = 'zurückgelesen'; } catch { checked = 'weicht ab'; } }
+      this.repo.setMeta('exports:' + id, JSON.stringify([{ at: new Date().toISOString(), format, revision: info.revision, sha256: hashOf(readFileSync(path)), checked }, ...this.exports(id)].slice(0, 30)));
     } catch (e) {
       throw Error('Export fehlgeschlagen: ' + explain(e));
     } finally {
       rmSync(tmp, { force: true });
     }
+  }
+
+  /** One ZIP with the master workbook, the project file and a short note. Both files are checked before they are packed. */
+  exportPackage(uuid: unknown, path: string, pdf?: Uint8Array) {
+    const id = text(uuid, 36), info = this.repo.info(id), data = this.repo.data(id);
+    const dir = mkdtempSync(join(tmpdir(), 'pt-package-')), tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp';
+    try {
+      const book = join(dir, 'master.xlsx'), file = join(dir, 'projekt.ptdb');
+      this.exportProject(id, book, 'master');
+      this.exportProject(id, file, 'ptdb');
+      const core = (d: ProjectData) => JSON.stringify([d.headers, d.rows]);
+      if (core(readPtdb(file).data) !== core(data)) throw Error('Die Rücklese-Prüfung der Projektdatei ist fehlgeschlagen.');
+      verifyMasterFile(readFileSync(book), data);
+      const note = [`Projekt: ${info.name}`, `Revision: ${info.revision}`, `Objekte: ${data.rows.length}`, '',
+        'master.xlsx   Master-Arbeitsmappe', 'projekt.ptdb  Projektdatei zum Öffnen in ProzessTracking', '',
+        'Geprüft beim Erstellen: Die Projektdatei und die Master-Mappe wurden zurückgelesen und mit dem Projekt verglichen.'].join('\r\n');
+      const files: Record<string, string | Buffer> = { 'LIESMICH.txt': note, 'master.xlsx': readFileSync(book), 'projekt.ptdb': readFileSync(file) };
+      if (pdf) files['projektbericht.pdf'] = Buffer.from(pdf);
+      files['prozessdokumentation.html'] = this.documentationHtml(id);
+      const matrix = this.requirementMatrix(id);
+      // a leading =, +, - or @ would be read as a formula by spreadsheet programs
+      const cell = (v: string) => '"' + (/^[=+\-@\t\r]/.test(v) ? "'" : '') + v.replace(/"/g, '""') + '"';
+      if (matrix.length) files['anforderungen.csv'] = '\ufeff' + [['ID', 'Frage', 'Antwort', 'Herkunft', 'Status', 'Umgesetzt durch'], ...matrix].map((r) => r.map(cell).join(';')).join('\r\n');
+      const today = todayKey(), broken = data.rows.filter((r) => violations(data, r, today).length).length;
+      files['pruefbericht.txt'] = [`Projekt: ${info.name} (Revision ${info.revision})`, `Geprüft am ${today}`, `Felder: ${data.headers.length}, Prozessschritte: ${data.steps.length}, Objekte: ${data.rows.length}`,
+        `Objekte mit Regelverletzungen: ${broken}`, 'Master-Arbeitsmappe und Projektdatei zurückgelesen und verglichen: ja'].join('\r\n');
+      // goal, open questions and assumptions of the project, if it has them
+      if (data.help?.intro) files['projektbeschreibung.txt'] = data.help.intro;
+      const sums = Object.entries(files).map(([name, content]) => ({ name, sha256: hashOf(Buffer.from(content)) }));
+      files['manifest.json'] = JSON.stringify({ project: info.name, revision: info.revision, created: new Date().toISOString(), verified: ['master.xlsx', 'projekt.ptdb'], files: sums }, null, 2);
+      files['SHA256SUMS.txt'] = sums.map((f) => `${f.sha256}  ${f.name}`).join('\n') + '\n';
+      writeFileSync(tmp, zip(files));
+      renameSync(tmp, path);
+    } catch (e) {
+      throw Error('Paket fehlgeschlagen: ' + explain(e));
+    } finally {
+      rmSync(tmp, { force: true }); rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  // --- conversations with the assistant: kept in the database, so they are part of the full backup ---
+
+  private storedChats(raw = this.repo.meta('ai:chats')): Chat[] {
+    try {
+      const list = JSON.parse(raw || '[]');
+      return Array.isArray(list) ? list.filter((c): c is Chat => !!c && typeof c.id === 'string' && typeof c.title === 'string' && typeof c.updatedAt === 'string' && Array.isArray(c.messages)) : [];
+    } catch { return []; }
+  }
+  chats() { return this.storedChats().map(({ id, title, updatedAt, unfinished }) => ({ id, title, updatedAt, unfinished: !!unfinished })); }
+  chat(id: unknown) { return this.storedChats().find((c) => c.id === id) ?? null; }
+  /** Newest first; the oldest conversations drop out above the limit. */
+  saveChat(chat: Chat) {
+    // a long conversation is shortened, never silently left unsaved: first old tool results, then the oldest questions
+    const big = () => JSON.stringify(chat).length > 600_000;
+    if (big()) chat = { ...chat, messages: (chat.messages as { role: string; content: string }[]).map((m) => (m.role === 'tool' && m.content.length > 500 ? { ...m, content: '{"note":"gekürzt"}' } : m)) as Chat['messages'] };
+    while (big()) {
+      const next = (chat.messages as { role: string }[]).findIndex((m, i) => i > 0 && m.role === 'user');
+      if (next < 0) return;
+      chat = { ...chat, messages: chat.messages.slice(next) };
+    }
+    this.repo.setMeta('ai:chats', JSON.stringify([chat, ...this.storedChats().filter((c) => c.id !== chat.id)].slice(0, CHAT_LIMIT)));
+    this.changed();
+  }
+  deleteChat(id: unknown) {
+    // an open requirements dialog goes with its conversation; the one of a created project stays as its traceability
+    const dialog = this.storedChats().find((c) => c.id === id)?.dialog;
+    if (dialog) this.repo.setMeta('ai:dialogs', JSON.stringify(this.storedDialogs().filter((d) => d.id !== dialog || !!d.project)));
+    this.repo.setMeta('ai:chats', JSON.stringify(this.storedChats().filter((c) => c.id !== id)));
+    this.changed();
   }
 
   /** Restores settings only. Folders are taken over only if they exist on this computer. */
@@ -1161,6 +1455,13 @@ export class AppService {
       }
       else skipped.push(label + ' nicht vorhanden: ' + path);
     }
+    // conversations that are missing here come back; existing ones are not overwritten
+    const here = this.storedChats(), known = new Set(here.map((c) => c.id));
+    const back = this.storedChats(meta.get('ai:chats') ?? null).filter((c) => !known.has(c.id));
+    if (back.length) this.repo.setMeta('ai:chats', JSON.stringify([...here, ...back].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, CHAT_LIMIT)));
+    const dialogs = this.storedDialogs(), mine = new Set(dialogs.map((d) => d.id));
+    const lost = this.storedDialogs(meta.get('ai:dialogs') ?? null).filter((d) => !mine.has(d.id));
+    if (lost.length) this.storeDialogs([...dialogs, ...lost]);
     this.changed();
     return skipped;
   }

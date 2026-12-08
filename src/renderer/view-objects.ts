@@ -1,6 +1,6 @@
 import { STATUS, type ProjectData } from '../domain/model.js';
 import { viewIndex } from '../domain/views.js';
-import { metrics, missingReasons, overdueSteps, canChange, satisfied, violations } from '../domain/rules.js';
+import { metrics, waitingFor, missingReasons, overdueSteps, canChange, satisfied, violations } from '../domain/rules.js';
 import { excelPosition, layoutFields } from '../domain/schema-ops.js';
 import { canonical, dateKey, kindOf, numberValue, stepStatus, validValue } from '../domain/values.js';
 import { pt, reload, run, state, status } from './context.js';
@@ -310,6 +310,8 @@ export function objectsView(root: HTMLElement) {
     if (!r) return detail.replaceChildren(h('p', {}, 'Objekt auswählen oder anlegen.'));
     const m = metrics(data, r);
     detail.replaceChildren(h('h2', {}, r[data.label] || r[data.id]!), h('p', {}, 'Objekt-ID: ' + r[data.id] + ' · ' + m.progress + ' % Pflichtfortschritt · ', pill(m.status)));
+    const waits = m.status === 'Abgeschlossen' ? [] : waitingFor(data, r);
+    if (waits.length) detail.append(h('p', {}, 'Wartet auf Vorgänger: ' + waits.map((id) => { const p = data.rows.find((x) => x[data.id]!.trim() === id); return id + (p && data.label !== data.id ? ' ' + p[data.label] : ''); }).join('; ')));
     const groups = new Map<string, HTMLElement>();
     const info = h('div', { className: 'stepinfo', 'aria-live': 'polite' });
     const showStep = (col: number) => {

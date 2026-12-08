@@ -1,4 +1,4 @@
-import { pt, run, showError, state } from './context.js';
+import { openProject, pt, run, showError, state } from './context.js';
 import { button, h } from './dom.js';
 import { NAV_GROUPS, VIEW_DEFS, viewIndex, type ViewId } from '../domain/views.js';
 import { closeTip, HELP_VIEW, helpView, openHelp, startTour } from './help.js';
@@ -17,10 +17,11 @@ import { scheduleView } from './view-schedule.js';
 import { structureView } from './view-structure.js';
 import { fieldsView } from './view-fields.js';
 import { layoutView, templateView } from './view-template.js';
+import { assistantView, followProject, handOver } from './view-assistant.js';
 
 const RENDER: Record<ViewId, (root: HTMLElement) => unknown> = {
   projects: projectsView, samples: samplesView, dashboard: dashboardView, objects: objectsView, template: templateView, layout: layoutView, fields: fieldsView, structure: structureView,
-  schedule: scheduleView, agile: agileView, reports: reportsView, delegations: delegationsView, resources: resourcesView, portfolio: portfolioView, backups: backupsView, settings: settingsView, help: helpView,
+  schedule: scheduleView, agile: agileView, reports: reportsView, delegations: delegationsView, resources: resourcesView, portfolio: portfolioView, assistant: assistantView, backups: backupsView, settings: settingsView, help: helpView,
 };
 const VIEWS: [string, (root: HTMLElement) => unknown, boolean][] = VIEW_DEFS.map((v) => [v.label, RENDER[v.id], v.needsProject]);
 
@@ -40,6 +41,7 @@ const ICONS: Record<ViewId, string> = {
   resources: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-4 4-6 8-6s8 2 8 6',
   delegations: 'M4 12h12m-4-4 4 4-4 4M20 5v14',
   portfolio: 'M3 21h18M5 21V10m5 11V4m5 17v-7m5 7V8',
+  assistant: 'M4 5h16v11H9l-5 4zM9 10h.01M12 10h.01M15 10h.01',
   backups: 'M12 3v11m-5-5 5 5 5-5M4 20h16',
   settings: 'M4 7h10m4 0h2M4 17h2m4 0h10M16 5v4M8 15v4',
   help: 'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 4h.01M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20',
@@ -67,6 +69,45 @@ async function showHealth() {
 }
 setInterval(() => void showHealth(), 3000);
 
+// The assistant beside the other views. It is rendered when opened and keeps its input while you move through the application.
+const dock = h('aside', { id: 'dock', hidden: true, 'aria-label': 'Assistent im Seitenfeld' });
+const dockToggle = button('💬', () => run(async () => { if (dock.hidden) await openDock(); else closeDock(); }), { id: 'dock-toggle', title: 'Assistent im Seitenfeld' });
+dockToggle.setAttribute('aria-label', 'Assistent im Seitenfeld');
+dockToggle.setAttribute('aria-expanded', 'false');
+// The edge of the side panel is dragged, or moved with the arrow keys; the width is remembered.
+const grip = h('div', { id: 'dock-grip', role: 'separator', tabIndex: 0, title: 'Breite ändern: ziehen oder Pfeiltasten' });
+grip.setAttribute('aria-label', 'Breite des Seitenfelds');
+grip.setAttribute('aria-orientation', 'vertical');
+function setDockWidth(wanted: number) {
+  const width = Math.round(Math.max(300, Math.min(wanted || 420, Math.max(300, innerWidth * 0.7))));
+  document.body.style.setProperty('--dock', width + 'px');
+  grip.setAttribute('aria-valuenow', String(width));
+  localStorage.setItem('pt.dockWidth', String(width));
+}
+grip.onpointerdown = (e) => { e.preventDefault(); grip.setPointerCapture(e.pointerId); };
+grip.onpointermove = (e) => { if (grip.hasPointerCapture(e.pointerId)) setDockWidth(innerWidth - e.clientX); };
+grip.onkeydown = (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  setDockWidth(dock.getBoundingClientRect().width + (e.key === 'ArrowLeft' ? 40 : -40));
+};
+function closeDock() {
+  dock.hidden = true;
+  dock.replaceChildren();
+  document.body.classList.remove('docked');
+  dockToggle.setAttribute('aria-expanded', 'false');
+}
+async function openDock() {
+  const root = h('div');
+  await assistantView(root, openDock, true);
+  dock.replaceChildren(h('div', { className: 'toolbar' }, h('h2', {}, 'Assistent'), h('span', { className: 'spacer' }),
+    button('Abdocken', () => run(async () => { if (!handOver()) return; await pt['aiWindow']!(); closeDock(); })), button('Schließen', closeDock)), root);
+  setDockWidth(Number(localStorage.getItem('pt.dockWidth')));
+  dock.hidden = false;
+  document.body.classList.add('docked');
+  dockToggle.setAttribute('aria-expanded', 'true');
+}
+
 let generation = 0;
 state.render = async () => {
   const mine = ++generation;
@@ -87,6 +128,10 @@ state.render = async () => {
     onclick: () => { setSimple(!simple); void state.render(); } }, 'Einfache Ansicht: ' + (simple ? 'an' : 'aus')), h('p', { className: 'mode-hint' }, simple ? 'Zeigt nur Projekte, Objekte, Dashboard, Delegationen, Sicherungen und Hilfe.' : 'Schaltet auf das Nötigste um.'));
   document.getElementById('title')!.textContent = title;
   document.getElementById('current')!.textContent = state.open ? 'Projekt: ' + state.open.name : 'Kein Projekt geöffnet';
+  const id = VIEW_DEFS[state.view]!.id;
+  if (id === 'assistant') closeDock();
+  dockToggle.hidden = id === 'assistant' || !viewVisible('assistant');
+  if (!dock.hidden) followProject();
   const root = h('div');
   void showHealth();
   try {
@@ -119,6 +164,8 @@ async function go(view: number) {
 pt.onCommand((command) => {
   if (command.startsWith('view:')) void go(Number(command.slice(5)));
   else if (command === 'help') void openHelp(VIEW_CHAPTER[state.view]!);
+  else if (command === 'changed' && state.open) void run(() => openProject(state.open!.uuid));
+  else if (command === 'dock') void run(async () => { if (state.view === viewIndex('assistant')) await go(viewIndex('projects')); await openDock(); });
   else if (command === 'tour') void startTour();
   else if (command === 'search') void go(viewIndex('objects')).then(() => document.getElementById('search')?.focus());
   else if (command === 'backup' && state.open) void run(() => pt['backupNow']!(state.open!.uuid), '✓ Sicherung erstellt');
@@ -131,11 +178,20 @@ setInterval(() => {
 }, 60_000);
 
 await run(async () => applyAppearance(await pt['settings']!()));
+// the assistant's own window shows only the assistant
+const solo = location.hash === '#assistant';
+if (!solo) {
+  document.body.append(dockToggle);
+  document.getElementById('shell')!.append(dock);
+  document.body.append(grip);
+}
+if (solo) { document.body.classList.add('solo'); state.view = viewIndex('assistant'); }
 await state.render();
+if (solo) document.getElementById('current')!.after(button('Andocken', () => run(async () => { if (handOver()) await pt['aiDock']!(); })));
 // Store build, first start: ask where the backups should go, because uninstalling deletes the program data.
 // The window is shown first; the question follows a moment later.
 // Not through run(): it clears the message area, which may already hold the error of a user action.
-setTimeout(() => void (async () => {
+if (!solo) setTimeout(() => void (async () => {
   const first = await pt['settings']!();
   let asked = false;
   try { asked = localStorage.getItem('pt.storeAsked') === '1'; localStorage.setItem('pt.storeAsked', '1'); } catch { /* ask again next time */ }

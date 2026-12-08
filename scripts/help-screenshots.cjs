@@ -11,7 +11,7 @@ const out = path.join(root, 'src/renderer/help');
 async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-help-'));
   const data = path.join(dir, 'data');
-  const env = { ...process.env, PT_DATA_DIR: data, PT_TEST_PATHS: JSON.stringify({ mirrorRoot: path.join(dir, 'OneDrive'), backupRoot: path.join(dir, 'Sicherungen') }) };
+  const env = { ...process.env, PT_DATA_DIR: data, PT_AI_FAKE: '1', PT_TEST_PATHS: JSON.stringify({ mirrorRoot: path.join(dir, 'OneDrive'), backupRoot: path.join(dir, 'Sicherungen') }) };
   delete env.ELECTRON_RUN_AS_NODE;
   fs.mkdirSync(path.join(dir, 'OneDrive'));
   const app = await _electron.launch({ args: ['--force-device-scale-factor=1', root], env });
@@ -231,6 +231,23 @@ async function main() {
   await shot('dashboard.png', [page.locator('#main .grid'), page.getByRole('region', { name: 'Prozessschritte' })], { height: 900 });
 
   // backups
+  await nav('Assistent');
+  await shot('assistant.png', [page.getByText('Anbieter einrichten', { exact: true }), page.getByLabel('Ihre Frage')], { height: 1000 });
+  // the design preview, with the simulated provider and invented data
+  await nav('Projekte');
+  await nav('Assistent');
+  await page.getByLabel('Projekt-Endpunkt').fill('https://beispiel.services.ai.azure.com/api/projects/demo');
+  await page.getByLabel('Schlüssel', { exact: true }).fill('erfundener-schluessel');
+  await page.getByLabel('Modell oder Deployment').fill('beispiel');
+  await page.getByLabel('Ich stimme dieser Übertragung zu.').check();
+  await button('Speichern').click();
+  await page.locator('#status').getByText('Anbieter gespeichert').waitFor();
+  await page.getByLabel('Ihre Frage').fill('dialog');
+  await button('Fragen').click();
+  await button('Vorschläge übernehmen').click();
+  await button('Antworten speichern und weiter').click();
+  await page.getByRole('region', { name: 'Prozessschritte' }).waitFor();
+  await shot('assistant-design.png', [page.getByRole('region', { name: 'Prozessschritte' }), button('Projekt anlegen')], { height: 900 });
   await nav('Einstellungen');
   const settingsSection = (text) => page.locator('#main section', { has: page.getByRole('heading', { name: new RegExp(text) }) });
   await button('Ordner wählen …').nth(1).click();

@@ -5,7 +5,8 @@ const names = [
   'settings', 'setAppearance', 'overview', 'health', 'open', 'createDemo', 'createFromImport', 'importJson', 'rename', 'duplicate', 'archive', 'remove',
   'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'backupNow', 'flush', 'restorePoints', 'previewBackup',
   'chooseMasterRoot', 'clearMasterRoot', 'exportMasterNow', 'previewMasterMerge', 'setExcelProfile', 'catalog', 'saveDemoFiles', 'history', 'applyMasterMerge', 'previewFile', 'importPreviewed', 'replacePreviewed', 'restoreMissing', 'restoreSettings', 'exportProject', 'exportReport', 'exportPortfolio', 'chooseBackupRoot', 'chooseMirrorRoot', 'clearMirrorRoot',
-  'createExample', 'resetExample', 'practiceWorkbook', 'savePracticeWorkbook', 'addBackupRoot', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'createTemplate', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'moveCard', 'portfolio', 'importMaster', 'resolveMaster', 'closeReservation', 'exportDelegation', 'previewDelegation', 'applyDelegation',
+  'createExample', 'resetExample', 'practiceWorkbook', 'savePracticeWorkbook', 'addBackupRoot', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'requirementMatrix', 'createTemplate', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'moveCard', 'portfolio', 'importMaster', 'resolveMaster', 'closeReservation', 'exportDelegation', 'previewDelegation', 'applyDelegation',
+  'aiStatus', 'aiSave', 'aiForget', 'aiModels', 'aiTest', 'aiAsk', 'aiCancel', 'aiApply', 'aiDiscard', 'aiSaveFile', 'aiChats', 'aiChat', 'aiChatDelete', 'aiWindow', 'aiDock', 'aiServers', 'aiServerAdd', 'aiServerRemove', 'aiServerLogin', 'aiServerCheck', 'aiExternalApply', 'aiExternalDiscard', 'aiAnswer', 'aiEval', 'aiEditDraft',
 ] as const;
 
 contextBridge.exposeInMainWorld('pt', {
@@ -14,5 +15,7 @@ contextBridge.exposeInMainWorld('pt', {
     if (!reply.ok) throw new Error(reply.error);
     return reply.value;
   }])),
+  onAiStep: (handler: (step: unknown) => void) => { ipcRenderer.removeAllListeners('pt:ai-step'); ipcRenderer.on('pt:ai-step', (_e, step: unknown) => handler(step)); },
+  onAiText: (handler: (text: string) => void) => { ipcRenderer.removeAllListeners('pt:ai-text'); ipcRenderer.on('pt:ai-text', (_e, text: string) => handler(text)); },
   onCommand: (handler: (command: string) => void) => ipcRenderer.on('pt:command', (_e, command: string) => handler(command)),
 });
