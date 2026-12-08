@@ -495,7 +495,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
     if (!suggestions.hidden) return (suggestions.firstElementChild as HTMLButtonElement).click();
     if (!send.disabled) send.click();
   };
-  const composer = h('div', { className: 'composer' }, chip, h('label', { className: 'unlabelled' }, h('span', { className: 'unseen' }, 'Ihre Frage'), question), suggestions,
+  const composer = h('div', { className: 'composer' }, work, chip, h('label', { className: 'unlabelled' }, h('span', { className: 'unseen' }, 'Ihre Frage'), question), suggestions,
     h('div', { className: 'toolbar' }, h('label', { className: 'filebutton' }, attach, h('span', {}, '📎 Datei anhängen')), field('Art der Antwort', mode),
       h('span', { className: 'spacer' }), button('Abbrechen', () => run(() => pt['aiCancel']!())), send), webNote, mcpNote);
   const chat = h('section', { className: 'chat' }, h('h2', {}, 'Fragen zu Ihren Projekten'),
@@ -505,7 +505,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
         if (!state.open) return status('Bitte zuerst das Projekt öffnen, aus dem delegiert wurde.');
         returnPanel(returns);
       })),
-    info, returns, contextCard, log, live, resume, form, proposal, reports, outbox, download, work, composer,
+    info, returns, contextCard, log, live, resume, form, proposal, reports, outbox, download, composer,
     h('p', { className: 'muted small' }, 'Enter sendet, Umschalt+Enter macht eine neue Zeile. Der Assistent kann Wertänderungen vorschlagen, Projekte ergänzen und neue entwerfen; geschrieben wird erst, wenn Sie bestätigen. Prüfen Sie seine Antworten. Gespräche werden auf diesem Computer gespeichert und sind Teil der Gesamtsicherung.'));
   // a file dropped anywhere on the chat, or pasted into it (screenshot, copied picture or file)
   const take = (data: DataTransfer | null, e: Event) => {
