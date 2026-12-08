@@ -64,7 +64,7 @@ export const INVENTORY: Record<string, Availability> = {
   issueNumber: planned('write'),
   closeReservation: planned('write'),
   moveCard: planned('write'),
-  setDelegationStatus: planned('write'),
+  setDelegationStatus: tool('project_manage'),
   applyDelegation: planned('write'),
   applyMasterMerge: planned('write'),
   // files the user saves through a dialog
@@ -72,6 +72,7 @@ export const INVENTORY: Record<string, Availability> = {
   exportPortfolio: tool('file_offer'),
   reportHtml: tool('file_offer'),
   documentationHtml: tool('file_offer'),
+  exports: tool('export_list'),
   patchDraft: tool('draft_update'),
   linkDialog: { status: 'excluded', reason: 'nur nach Bestätigung durch den Benutzer' },
   requirementMatrix: tool('file_offer'),

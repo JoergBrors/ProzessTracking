@@ -262,6 +262,10 @@ export function createAssistant(service: AppService, version: string, simulated:
         if (action === 'duplicate') return { project: { uuid: service.duplicate(project), name: name + ' (Kopie)' } };
         if (action === 'template') return { project: { uuid: service.createTemplate(project, value), name: value || 'Vorlage: ' + name } };
         if (action === 'example') return { project: { uuid: service.createExample(value), name } };
+        if (action === 'delegation_close' || action === 'delegation_revoke') {
+          service.setDelegationStatus(project, value, action === 'delegation_close' ? 'closed' : 'revoked');
+          return { project: { uuid: project, name } };
+        }
         if (action === 'backup') await service.backup(project);
         else service.archive(project, action === 'archive');
         return { project: { uuid: project, name } };

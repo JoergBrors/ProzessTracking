@@ -231,6 +231,20 @@ export class AppService {
   private storedDialogs(raw = this.repo.meta('ai:dialogs')): Dialog[] {
     try { const list = JSON.parse(raw || '[]'); return Array.isArray(list) ? list.filter((d): d is Dialog => !!d && typeof d.id === 'string' && Array.isArray(d.requirements) && Array.isArray(d.drafts)) : []; } catch { return []; }
   }
+  /** Requirements inside a project file are untrusted text: only the known shape is taken over, under new ids. */
+  private importRequirements(path: string, uuid: string) {
+    const raw = readMeta(path).get('requirements');
+    if (!raw || raw.length > 2_000_000) return;
+    const word = (v: unknown, max: number) => String(v ?? '').slice(0, max);
+    const found = this.storedDialogs(raw).slice(0, 10).map((d): Dialog => ({
+      id: randomUUID(), title: word(d.title, 120), mode: 'PROCESS_CREATE', state: 'COMMITTED', revision: 1, updatedAt: new Date().toISOString(), project: uuid, drafts: [],
+      requirements: d.requirements.slice(0, 200).map((q) => ({
+        id: word(q?.id, 40), category: word(q?.category, 60), question: word(q?.question, 400), background: '', type: 'text', options: [], default: '', priority: 'OPTIONAL',
+        status: word(q?.status, 20) as 'MAPPED', answer: word(q?.answer, 4000), origin: word(q?.origin, 20) as 'USER_EXPLICIT', revision: 1, affects: (Array.isArray(q?.affects) ? q.affects : []).slice(0, 100).map((x) => word(x, 200)),
+      })),
+    }));
+    if (found.length) this.storeDialogs([...found, ...this.storedDialogs()]);
+  }
   /** The limit applies to open dialogs only: the one of a created project is its traceability. */
   private storeDialogs(list: Dialog[]) {
     let open = 0;
@@ -1307,7 +1321,9 @@ export class AppService {
 
   importCopy(path: string) {
     const { info, data } = readPtdb(path);
-    return this.created(this.repo.create((info.name + ' (Import)').slice(0, 120), data, info.uuid).uuid);
+    const uuid = this.repo.create((info.name + ' (Import)').slice(0, 120), data, info.uuid).uuid;
+    this.importRequirements(path, uuid);
+    return this.created(uuid);
   }
 
   /** Explicitly confirmed replacement of the project with the same ID, after backing it up. */
@@ -1323,12 +1339,19 @@ export class AppService {
   }
 
   /** Manual export of exactly one project; never part of rotation. */
+  /** Past exports with their checksum, newest first. */
+  exports(uuid: unknown): { at: string; format: string; revision: number; sha256: string; checked: string }[] {
+    try { const list = JSON.parse(this.repo.meta('exports:' + text(uuid, 36)) || '[]'); return Array.isArray(list) ? list : []; } catch { return []; }
+  }
   exportProject(uuid: unknown, path: string, format: 'xlsx' | 'ptdb' | 'master') {
     const id = text(uuid, 36);
     const info = this.repo.info(id), data = this.repo.data(id);
     const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp'; // never an existing file of the user
     try {
-      if (format === 'ptdb') writePtdb(tmp, info, data);
+      if (format === 'ptdb') {
+        const dialogs = this.storedDialogs().filter((d) => d.project === id);
+        writePtdb(tmp, info, data, dialogs.length ? JSON.stringify(dialogs.map((d) => ({ ...d, drafts: [] }))) : undefined);
+      }
       else if (format === 'master') {
         const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision, identities: this.repo.identities(info.uuid) }, this.history(info.uuid));
         const problems = checkMaster(sheets).filter((f) => f.severity === 'error' && f.code !== 'counter-behind');
@@ -1336,6 +1359,11 @@ export class AppService {
         writeFileSync(tmp, masterBook(data, sheets, this.excelProfile()));
       } else writeFileSync(tmp, xlsx(excelRows(data)));
       renameSync(tmp, path);
+      // what was written is read again where the format allows it, and noted with its checksum
+      let checked = 'nicht geprüft';
+      if (format === 'ptdb') checked = JSON.stringify(readPtdb(path).data.rows) === JSON.stringify(data.rows) ? 'zurückgelesen' : 'weicht ab';
+      if (format === 'master') { try { verifyMasterFile(readFileSync(path), data); checked = 'zurückgelesen'; } catch { checked = 'weicht ab'; } }
+      this.repo.setMeta('exports:' + id, JSON.stringify([{ at: new Date().toISOString(), format, revision: info.revision, sha256: hashOf(readFileSync(path)), checked }, ...this.exports(id)].slice(0, 30)));
     } catch (e) {
       throw Error('Export fehlgeschlagen: ' + explain(e));
     } finally {

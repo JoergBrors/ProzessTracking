@@ -11,7 +11,7 @@ import { validDate } from './schedule.js';
 import { emptyTracking } from './tracking.js';
 import { emptyRelations, hasCycle, REL_LIMITS, type Relations } from './relations.js';
 
-export interface ExtensionLine { kind: 'Feld' | 'Regel' | 'Arbeitspaket' | 'Vorgänger' | 'Ressource' | 'Zuordnung' | 'Meilenstein' | 'Kosten' | 'Feldtyp' | 'Layout' | 'Board' | 'Sprint' | 'Hinweis'; object: string; text: string }
+export interface ExtensionLine { kind: 'Feld' | 'Regel' | 'Arbeitspaket' | 'Vorgänger' | 'Ressource' | 'Zuordnung' | 'Quelle' | 'Meilenstein' | 'Kosten' | 'Feldtyp' | 'Layout' | 'Board' | 'Sprint' | 'Hinweis'; object: string; text: string }
 export const EXTEND_LIMITS = { tasks: 200, assignments: 500 };
 const fail = (m: string): never => { throw new Error('Erweiterung: ' + m); };
 const text = (v: unknown, name: string, max: number): string => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : fail(`${name} fehlt oder ist länger als ${max} Zeichen`));
@@ -109,8 +109,8 @@ function inputFirst(data: ProjectData, added: { step: number; source: number }[]
 }
 
 export function extendProject(source: ProjectData, input: unknown, today: string): { data: ProjectData; lines: ExtensionLine[] } {
-  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs', 'fields', 'rules', 'workdays', 'definitions', 'layout', 'board', 'sprints', 'definitionChanges', 'removeRules'], 'Angaben');
-  const x = input as { definitionChanges?: unknown; removeRules?: unknown; tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown; fields?: unknown; rules?: unknown; workdays?: unknown; definitions?: unknown; layout?: unknown; board?: unknown; sprints?: unknown };
+  only(input, ['tasks', 'assignments', 'links', 'milestones', 'costs', 'fields', 'rules', 'workdays', 'definitions', 'layout', 'board', 'sprints', 'definitionChanges', 'removeRules', 'sources'], 'Angaben');
+  const x = input as { sources?: unknown; definitionChanges?: unknown; removeRules?: unknown; tasks?: unknown; assignments?: unknown; links?: unknown; milestones?: unknown; costs?: unknown; fields?: unknown; rules?: unknown; workdays?: unknown; definitions?: unknown; layout?: unknown; board?: unknown; sprints?: unknown };
   const tasks = array(x.tasks, 'Arbeitspakete', EXTEND_LIMITS.tasks), assignments = array(x.assignments, 'Zuordnungen', EXTEND_LIMITS.assignments);
   if (tasks.length && source.defs?.fields.some((f) => f.col === source.id && f.counter)) fail('Dieses Projekt vergibt Objekt-IDs aus einem Nummernkreis; neue Objekte bitte unter „Objekte“ anlegen.');
   let data = source;
@@ -227,8 +227,24 @@ export function extendProject(source: ProjectData, input: unknown, today: string
   }
   addAgile(data, rel, x, resolve, lines);
   if (linked && hasCycle(rel.links)) fail('Die Vorgänger bilden einen Kreis');
-  if (!lines.some((l) => l.kind !== 'Hinweis')) fail('Nichts Neues: Es gäbe keine Änderung.');
   const used = rel.blocks.length || rel.links.length || rel.mgmt || rel.tracking || source.rel;
   data = inputFirst(data, read, lines);
+  const sources = array(x.sources, 'Quellen', 20).map((q) => {
+    only(q, ['title', 'url'], 'Quelle');
+    const url = text(q.url, 'Adresse', 500);
+    if (!/^https:\/\/[^\s]+$/.test(url)) fail('Quelle: nur Adressen mit https');
+    return `- ${text(q.title, 'Titel der Quelle', 200)}: ${url} (abgerufen laut Gespräch, vermerkt am ${today})`;
+  });
+  if (sources.length) {
+    const intro = data.help?.intro ?? '', head = intro.includes('\nQuellen:') ? '' : '\n\nQuellen:';
+    const added = sources.filter((line) => !intro.includes(line.split(' (abgerufen')[0]!));
+    if (added.length) {
+      const next = (intro + head + '\n' + added.join('\n')).trim();
+      if (next.length > 8000) fail('Die Projektbeschreibung ist voll; Quellen bitte kürzen');
+      data = { ...data, help: { fields: data.help?.fields ?? [], intro: next } };
+      for (const line of added) lines.push({ kind: 'Quelle', object: '', text: line.slice(2) });
+    }
+  }
+  if (!lines.some((l) => l.kind !== 'Hinweis')) fail('Nichts Neues: Es gäbe keine Änderung.');
   return { data: validate({ ...data, ...(used ? { rel } : {}) }), lines };
 }

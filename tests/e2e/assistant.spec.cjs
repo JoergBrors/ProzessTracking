@@ -137,6 +137,11 @@ test('Assistent: ohne Zustimmung nichts, Schlüssel verschlüsselt, Antwort aus 
   await page.getByLabel('Tage vor Termin, ab denen Team geprüft wird').fill('9');
   await button(page, 'Regeln als neue Revision prüfen').click();
   await expect(page.getByRole('region', { name: 'Prozessschritte' })).toContainText('ab 9 Tage vor Termin');
+  await page.getByText('Entwurf bearbeiten').click();
+  await page.getByText('Neues Feld oder neue Bedingung').click();
+  await page.getByLabel('Name des neuen Felds').fill('Freigabe');
+  await button(page, 'Feld hinzufügen').click();
+  await expect(page.getByText('Entwurfsrevision 4')).toBeVisible();
   await button(page, 'Projekt anlegen').click();
   await expect(page.locator('#status')).toContainText('Projekt angelegt');
   expect(await count()).toBe(before + 1);

@@ -287,3 +287,39 @@ test('the assistant can move a field before another one', (t) => {
   const order = layoutFields(plan.data).map((x) => plan.data.headers[x.col]);
   assert.equal(order.indexOf('Ergebnis'), order.indexOf('Abnahme') - 1);
 });
+
+test('what is blocked and why is one call, grouped over all objects', (t) => {
+  const { service, call, proposals } = temp(t);
+  call('project_design', ne4());
+  const p = proposals.at(-1);
+  service.createDesign(p.draft, p.dialog, p.revision);
+  const uuid = service.dialog(p.dialog).project;
+  const found = call('blocked_summary', { project: uuid });
+  assert.equal(found.error, false);
+  const permit = found.body.groups.find((g) => g.reason.startsWith('Genehmigung Eigentümer'));
+  assert.equal(permit.count, 100);
+  assert.equal(permit.objects.length, 8);
+  assert.ok(JSON.stringify(found.body).length < 20_000);
+});
+
+test('exports are noted with checksum; the project file carries the requirements to the import', (t) => {
+  const { dir, service, call, proposals } = temp(t);
+  const dialog = call('requirements_ask', { questions: [{ id: 'q', question: 'Frage?', answer: 'Antwort' }] }).body.dialog;
+  call('project_design', { ...process_('Mit', [{ name: 'A', role: 'step' }], 1), dialog });
+  service.createDesign(proposals.at(-1).draft, dialog, proposals.at(-1).revision);
+  const uuid = service.dialog(dialog).project, path = join(dir, 'p.ptdb');
+  service.exportProject(uuid, path, 'ptdb');
+  assert.equal(service.exports(uuid)[0].checked, 'zurückgelesen');
+  assert.match(service.exports(uuid)[0].sha256, /^[0-9a-f]{64}$/);
+  const copy = service.importCopy(path);
+  const matrix = service.requirementMatrix(typeof copy === 'string' ? copy : copy.uuid);
+  assert.equal(matrix[0][2], 'Antwort');
+});
+
+test('research sources are noted in the project description, https only', (t) => {
+  const { service } = temp(t);
+  const uuid = service.createDemo('Quellen');
+  const plan = service.planExtension(uuid, { sources: [{ title: 'Beispiel', url: 'https://example.org/a' }] });
+  assert.match(plan.data.help.intro, /Quellen:\n- Beispiel: https:\/\/example.org\/a/);
+  assert.throws(() => service.planExtension(uuid, { sources: [{ title: 'x', url: 'javascript:alert(1)' }] }), /https/);
+});

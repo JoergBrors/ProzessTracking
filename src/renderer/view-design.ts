@@ -146,12 +146,31 @@ function editor(p: DesignPreview, draft: Record<string, any>, change: (patch: ob
     detail.replaceChildren(h('label', {}, 'Feldtyp', type), h('label', { className: 'check' }, mandatory, ' Pflichtfeld'), h('label', {}, 'Auswahlwerte (mit Komma getrennt)', values), h('label', {}, 'Hilfetext', help),
       button('Feld als neue Revision prüfen', () => change({ fields: [{ name: chosen.value, type: type.value || undefined, mandatory: mandatory.checked, values: lines(values.value), help: help.value }] })));
   });
+  const fresh = h('input'), role = select([['data', 'Datenfeld'], ['step', 'Prozessschritt']], 'data');
+  const steps = select([['', '–'], ...p.steps.map((s): [string, string] => [s.name, s.name])], ''), source = select([['', '–'], ...p.fields.map((f): [string, string] => [f.name, f.name])], '');
+  const op = select([['filled', 'ist ausgefüllt'], ['equals', 'ist gleich'], ['done', 'ist erledigt'], ['positive', 'ist größer 0']], 'filled'), expected = h('input');
+  const date = select([['', 'immer'], ...p.fields.filter((f) => f.type === 'Datum').map((f): [string, string] => [f.name, 'vor ' + f.name])], ''), days = h('input', { type: 'number', min: '0', value: '5' });
+  const additions = h('details', {}, h('summary', {}, 'Neues Feld oder neue Bedingung'),
+    h('label', {}, 'Name des neuen Felds', fresh), h('label', {}, 'Art', role),
+    h('div', { className: 'toolbar' }, button('Feld hinzufügen', () => {
+      if (!fresh.value.trim() || p.headers.includes(fresh.value.trim())) return status('Bitte einen neuen Namen angeben');
+      change({ fields: [{ name: fresh.value.trim(), role: role.value }] });
+    })),
+    h('label', {}, 'Schritt mit der Bedingung', steps), h('label', {}, 'Geprüftes Feld', source), h('label', {}, 'Bedingung', op), h('label', {}, 'Erwarteter Wert', expected),
+    h('label', {}, 'Gilt', date), h('label', {}, 'Tage davor', days),
+    h('div', { className: 'toolbar' }, button('Bedingung hinzufügen', () => {
+      if (!steps.value || !source.value) return status('Bitte Schritt und Feld wählen');
+      const former = (draft['fields'] as any[]).find((x) => x.name === steps.value)?.gates ?? [];
+      const gate = { field: source.value, op: op.value, ...(op.value === 'equals' ? { expected: expected.value } : {}), ...(date.value ? { whenDate: date.value, days: Number(days.value) } : {}) };
+      change({ fields: [{ name: steps.value, role: 'step', gates: [...former, gate] }] });
+    })));
   const object = h('input'), field = select([['', '–'], ...p.headers.map((x): [string, string] => [x, x])], ''), value = h('input');
   return h('details', {}, h('summary', {}, 'Entwurf bearbeiten'),
     h('label', {}, 'Projektname', name), h('label', {}, 'Ziel', aim),
     h('div', { className: 'toolbar' }, button('Änderungen als neue Revision prüfen', () => change({ name: name.value, goal: aim.value }))),
     h('label', {}, 'Feld oder Schritt', chosen), detail,
     h('div', { className: 'toolbar' }, button('Aus dem Entwurf entfernen', () => { if (chosen.value) change({ removeFields: [chosen.value] }); })),
+    additions,
     h('label', {}, 'Objekt-ID', object), h('label', {}, 'Feld des Objekts', field), h('label', {}, 'Wert des Objekts', value),
     h('div', { className: 'toolbar' }, button('Wert als neue Revision prüfen', () => {
       if (!object.value.trim() || !field.value) return status('Bitte Objekt-ID und Feld angeben');

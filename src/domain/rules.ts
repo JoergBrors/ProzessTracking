@@ -80,6 +80,29 @@ export function violations(s: ProjectData, r: Row, today = todayKey()): string[]
   return v;
 }
 
+/** What holds objects back, grouped by step and reason, so that thousands of objects are answered in a few lines. */
+export function blockedSummary(s: ProjectData, today = todayKey(), samples = 8) {
+  const groups = new Map<string, { step: string; reason: string; count: number; objects: string[] }>();
+  let blocked = 0;
+  const open = s.rows.filter((r) => metrics(s, r, today).status !== 'Abgeschlossen');
+  for (const r of open) {
+    if (metrics(s, r, today).status === 'Blockiert') blocked++;
+    for (const t of s.steps) {
+      if (!t.required || satisfied(s, r, t.col)) continue;
+      // waiting for the step before is the normal order; the other conditions say what is missing
+      for (const g of t.gates ?? []) {
+        if (!gateActive(g, r, today, s) || gatePass(s, r, g)) continue;
+        const reason = gateDescription(s, g), key = t.col + '|' + reason;
+        const group = groups.get(key) ?? groups.set(key, { step: s.headers[t.col]!, reason, count: 0, objects: [] }).get(key)!;
+        group.count++;
+        if (group.objects.length < samples) group.objects.push(r[s.id]!);
+      }
+    }
+  }
+  const all = [...groups.values()].sort((a, b) => b.count - a.count);
+  return { objects: s.rows.length, open: open.length, blocked, groups: all.slice(0, 60), further: Math.max(0, all.length - 60) };
+}
+
 /** A change is allowed unless it introduces a violation that did not exist before. */
 export function canChange(s: ProjectData, r: Row, c: number, value: string, today = todayKey()): boolean {
   const next = r.slice();

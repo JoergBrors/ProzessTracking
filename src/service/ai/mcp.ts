@@ -9,7 +9,7 @@ import { capabilities } from './capabilities.js';
 import { fieldGuide } from '../../domain/guide.js';
 import { nextStep } from '../../domain/graph.js';
 import type { ProjectData } from '../../domain/model.js';
-import { metrics, violations, waitingFor } from '../../domain/rules.js';
+import { blockedSummary, metrics, violations, waitingFor } from '../../domain/rules.js';
 import { todayKey } from '../../domain/values.js';
 import { definitionImpact } from '../../domain/v2/definitions.js';
 import { budgetOf, loads } from '../../domain/v2/management.js';
@@ -29,7 +29,7 @@ export interface Plan { project: string; name: string; revision: number; changes
 /** A proposal waiting for the user: value changes or a new project. */
 /** A file the user may save; the model never sees or chooses a path. */
 export interface FileOffer { kind: 'master' | 'package' | 'excel' | 'report' | 'portfolio' | 'delegation' | 'pdf' | 'documentation'; delegation?: { rows: number[]; modes: string[]; recipient: string }; project: string; profile: string; name: string; label: string }
-export interface Manage { action: 'rename' | 'duplicate' | 'archive' | 'unarchive' | 'backup' | 'template' | 'example'; project: string; revision: number; value: string; name: string; text: string }
+export interface Manage { action: 'rename' | 'duplicate' | 'archive' | 'unarchive' | 'backup' | 'template' | 'example' | 'delegation_close' | 'delegation_revoke'; project: string; revision: number; value: string; name: string; text: string }
 export type Proposal = { kind: 'dialog'; dialog: string } | { kind: 'design'; draft: Args; preview: ReturnType<AppService['planDesign']>['preview']; dialog: string; revision: number; changes?: { kind: string; added: string[]; removed: string[] }[] } | ({ kind: 'manage' } & Manage) | ({ kind: 'file' } & { file: FileOffer }) | ({ kind: 'change' } & Plan) | { kind: 'extend'; project: string; name: string; revision: number; input: Args; lines: ReturnType<AppService['planExtension']>['lines'] } | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
 interface Tool { name: string; description: string; inputSchema: Schema; run(service: AppService, args: Args, propose: (plan: Proposal) => void): unknown }
 
@@ -62,6 +62,7 @@ const DESIGN_FIELD = object({ name: text_, role: { type: 'string', enum: ['id', 
 const GENERATE = { count: { type: 'integer' }, prefix: text_, label: text_, phases: { type: 'array', items: object({ name: text_, size: { type: 'integer' } }, ['name', 'size']) },
   values: { type: 'object', description: 'je Feldname {"cycle": [Werte]} oder {"from": "JJJJ-MM-TT", "stepDays": 7, "every": 20}' } };
 const SETUP = {
+  sources: { type: 'array' as const, description: 'Quellen aus einer Recherche im Projekt vermerken: [{title, url (https)}], nur Adressen aus dem Gespräch', items: { type: 'object' as const }, free: true as const },
   definitionChanges: { type: 'array' as const, description: 'vorhandene Felddefinitionen ändern: [{field, type, mandatory, deactivateValues, activateValues, removePattern, removeDefinition}]; Werte werden nie gelöscht', items: { type: 'object' as const }, free: true as const },
   removeRules: { type: 'array' as const, description: '[{step, after [Vorgänger, die entfallen], gateField (Wertregeln dieses Quellfelds entfallen)}]', items: { type: 'object' as const }, free: true as const },
   definitions: { type: 'array' as const, description: 'Feldtypen (Text, Zahl, Währung, Datum, Ja/Nein, Einzelauswahl, Status, Formel, Auto-ID …) mit Werteliste, Muster, Formel oder Nummernkreis', items: DEFINITION, free: true as const },
@@ -131,6 +132,11 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'blocked_summary', description: 'Welche Objekte sind blockiert und welche Bedingungen fehlen, zusammengefasst nach Schritt und Grund mit Anzahl und Beispiel-IDs. Für „was ist blockiert und warum“ dieses Werkzeug statt vieler Objektabfragen. blocked zählt Objekte, die nicht weiterkommen; groups nennt fehlende Bedingungen auch für spätere Schritte.',
+    inputSchema: schema(PROJECT, ['project']),
+    run: (s, a) => { const { info, data } = project(s, a); return { revision: info.revision, ...blockedSummary(data, todayKey()) }; },
+  },
+  {
     name: 'object_search', description: 'Objekte eines Projekts mit Status, nächstem Schritt, Phase, Vorgängern und Ressourcen, optional nach Text in einem beliebigen Feld.', inputSchema: schema({ ...PROJECT, query: { type: 'string', description: 'Suchtext' }, ...PAGING }, ['project']),
     run: (s, a) => {
       const { info, data } = project(s, a), q = String(a['query'] ?? '').toLocaleLowerCase('de-DE');
@@ -159,6 +165,10 @@ export const TOOLS: Tool[] = [
   {
     name: 'history_list', description: 'Änderungsverlauf eines Projekts, neueste zuerst.', inputSchema: schema({ ...PROJECT, ...PAGING }, ['project']),
     run: (s, a) => { const { info } = project(s, a); return page(s.history(info.uuid).slice().reverse(), a); },
+  },
+  {
+    name: 'export_list', description: 'Bisherige Exporte eines Projekts: Zeitpunkt, Format, Revision, SHA-256 und ob die Datei zurückgelesen wurde.', inputSchema: schema(PROJECT, ['project']),
+    run: (s, a) => s.exports(project(s, a).info.uuid),
   },
   {
     name: 'delegation_list', description: 'Ausgegebene Delegationen mit Empfänger, Frist und Stand.', inputSchema: schema(PROJECT, ['project']),
@@ -248,7 +258,7 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    name: 'project_manage', description: 'Schlägt eine Verwaltungsaktion vor: rename (value = neuer Name), duplicate, archive, unarchive, backup (Sicherung jetzt), template (leere Vorlage aus der Struktur, value = Name) oder example (Beispielprojekt, value = id aus template_catalog; ohne project). Ausgeführt wird erst nach Bestätigung. Löschen und Wiederherstellen gibt es nicht.',
+    name: 'project_manage', description: 'Schlägt eine Verwaltungsaktion vor: rename (value = neuer Name), duplicate, archive, unarchive, backup (Sicherung jetzt), template (leere Vorlage aus der Struktur, value = Name) oder example (Beispielprojekt, value = id aus template_catalog; ohne project), delegation_close oder delegation_revoke (value = id aus delegation_list). Ausgeführt wird erst nach Bestätigung. Löschen und Wiederherstellen gibt es nicht.',
     inputSchema: schema({ action: { type: 'string', description: 'rename, duplicate, archive, unarchive, backup, template oder example' }, project: { type: 'string', description: 'UUID; nicht bei example' }, value: { type: 'string', description: 'neuer Name oder id des Beispiels' } }, ['action']),
     run: (s, a, propose) => {
       const action = String(a['action']) as Manage['action'], value = String(a['value'] ?? '').trim().slice(0, 120);
@@ -264,7 +274,7 @@ export const TOOLS: Tool[] = [
       if (action === 'rename' && !value) throw new ToolError('INVALID_ARGUMENT', 'value ist der neue Name.');
       const texts: Record<Manage['action'], string> = {
         rename: `Projekt „${name}“ umbenennen in „${value}“`, duplicate: `Projekt „${name}“ duplizieren`, archive: `Projekt „${name}“ archivieren`, unarchive: `Projekt „${name}“ aus dem Archiv holen`,
-        backup: `Projekt „${name}“ jetzt sichern`, template: `Aus „${name}“ eine Vorlage ohne Objekte anlegen`, example: `Beispielprojekt „${name}“ anlegen`,
+        delegation_close: `Delegation ${value} in „${name}“ als erledigt abschließen`, delegation_revoke: `Delegation ${value} in „${name}“ widerrufen (Rückgaben werden dann abgelehnt)`, backup: `Projekt „${name}“ jetzt sichern`, template: `Aus „${name}“ eine Vorlage ohne Objekte anlegen`, example: `Beispielprojekt „${name}“ anlegen`,
       };
       if (!Object.hasOwn(texts, action)) throw new ToolError('INVALID_ARGUMENT', 'Unbekannte Aktion.');
       propose({ kind: 'manage', action, project: id, revision, value, name, text: texts[action] });
