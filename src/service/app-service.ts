@@ -230,10 +230,18 @@ export class AppService {
   private storedDialogs(raw = this.repo.meta('ai:dialogs')): Dialog[] {
     try { const list = JSON.parse(raw || '[]'); return Array.isArray(list) ? list.filter((d): d is Dialog => !!d && typeof d.id === 'string' && Array.isArray(d.requirements) && Array.isArray(d.drafts)) : []; } catch { return []; }
   }
+  /** The limit applies to open dialogs only: the one of a created project is its traceability. */
+  private storeDialogs(list: Dialog[]) {
+    let open = 0;
+    this.repo.setMeta('ai:dialogs', JSON.stringify(list.filter((d) => !!d.project || ++open <= 30)));
+  }
   dialog(id: unknown): Dialog | null { return this.storedDialogs().find((d) => d.id === id) ?? null; }
   saveDialog(dialog: Dialog) {
-    if (JSON.stringify(dialog).length > 2_000_000) throw Error('Der Anforderungsdialog ist zu groß.');
-    this.repo.setMeta('ai:dialogs', JSON.stringify([{ ...dialog, updatedAt: new Date().toISOString() }, ...this.storedDialogs().filter((d) => d.id !== dialog.id)].slice(0, 30)));
+    // older draft revisions make room first; the newest one is always kept
+    let kept = dialog;
+    while (JSON.stringify(kept).length > 2_000_000 && kept.drafts.length > 1) kept = { ...kept, drafts: kept.drafts.slice(1) };
+    if (JSON.stringify(kept).length > 2_000_000) throw Error('Der Anforderungsdialog ist zu groß.');
+    this.storeDialogs([{ ...kept, updatedAt: new Date().toISOString() }, ...this.storedDialogs().filter((d) => d.id !== dialog.id)]);
     this.changed();
   }
 
@@ -1281,6 +1289,8 @@ export class AppService {
     let left = 0;
     for (const root of roots) if (existsSync(root)) left += purgeSets(projectDir(root, id));
     if (this.mirrorRoot && existsSync(this.mirrorRoot)) left += purgeMirror(this.mirrorRoot, id);
+    // purged for good: the requirements of this project go too
+    this.storeDialogs(this.storedDialogs().filter((d) => d.project !== id));
     return { left, formerKept: includeFormer === true ? 0 : this.formerRoots().filter((r) => existsSync(projectDir(r, id))).length };
   }
 
@@ -1377,7 +1387,14 @@ export class AppService {
   chat(id: unknown) { return this.storedChats().find((c) => c.id === id) ?? null; }
   /** Newest first; the oldest conversations drop out above the limit. */
   saveChat(chat: Chat) {
-    if (JSON.stringify(chat).length > 600_000) return;
+    // a long conversation is shortened, never silently left unsaved: first old tool results, then the oldest questions
+    const big = () => JSON.stringify(chat).length > 600_000;
+    if (big()) chat = { ...chat, messages: (chat.messages as { role: string; content: string }[]).map((m) => (m.role === 'tool' && m.content.length > 500 ? { ...m, content: '{"note":"gekürzt"}' } : m)) as Chat['messages'] };
+    while (big()) {
+      const next = (chat.messages as { role: string }[]).findIndex((m, i) => i > 0 && m.role === 'user');
+      if (next < 0) return;
+      chat = { ...chat, messages: chat.messages.slice(next) };
+    }
     this.repo.setMeta('ai:chats', JSON.stringify([chat, ...this.storedChats().filter((c) => c.id !== chat.id)].slice(0, CHAT_LIMIT)));
     this.changed();
   }
@@ -1410,7 +1427,7 @@ export class AppService {
     if (back.length) this.repo.setMeta('ai:chats', JSON.stringify([...here, ...back].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, CHAT_LIMIT)));
     const dialogs = this.storedDialogs(), mine = new Set(dialogs.map((d) => d.id));
     const lost = this.storedDialogs(meta.get('ai:dialogs') ?? null).filter((d) => !mine.has(d.id));
-    if (lost.length) this.repo.setMeta('ai:dialogs', JSON.stringify([...dialogs, ...lost].slice(0, 30)));
+    if (lost.length) this.storeDialogs([...dialogs, ...lost]);
     this.changed();
     return skipped;
   }

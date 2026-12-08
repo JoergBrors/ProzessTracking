@@ -218,3 +218,22 @@ test('a design tolerates obvious omissions, accepts booleans and says why it is 
   const schema = mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }).result.tools.find((x) => x.name === 'project_design').inputSchema;
   assert.ok(schema.properties.fields.items.properties.gates);
 });
+
+test('storage limits: long conversations are shortened, project dialogs are kept until the project is purged', (t) => {
+  const { service, call, proposals } = temp(t);
+  const long = (i) => [{ role: 'user', content: 'Frage ' + i }, { role: 'assistant', content: 'x'.repeat(90_000) }];
+  service.saveChat({ id: 'c', title: 'T', updatedAt: TODAY, messages: Array.from({ length: 10 }, (_, i) => long(i)).flat(), usage: { input: 0, output: 0, requests: 0 } });
+  const kept = service.chat('c').messages;
+  assert.equal(kept[0].role, 'user');
+  assert.equal(kept.at(-2).content, 'Frage 9');
+  call('project_design', process_('Bleibt', [{ name: 'A', role: 'step' }], 1));
+  const p = proposals.at(-1);
+  service.createDesign(p.draft, p.dialog, p.revision);
+  const uuid = service.dialog(p.dialog).project;
+  for (let i = 0; i < 35; i++) service.saveDialog(newDialog('o' + i, 'T', 'PROCESS_CREATE', TODAY));
+  assert.ok(service.dialog(p.dialog), 'the dialog of a project is not displaced');
+  assert.equal(service.dialog('o0'), null);
+  service.repo.remove(uuid);
+  service.purgeDeleted(uuid, false);
+  assert.equal(service.dialog(p.dialog), null);
+});
