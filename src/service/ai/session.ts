@@ -4,7 +4,7 @@ import { ask, LIMITS, SYSTEM, type Attachment, type Turn } from './assistant.js'
 import { randomUUID } from 'node:crypto';
 import { createMcpServer, type FileOffer, type Proposal } from './mcp.js';
 import { connect, gateway, type ExternalCall, type RemoteServer } from './remote-mcp.js';
-import { listModels, research, testModel, type Fetch, type Message, type Profile, type Secret } from './providers.js';
+import { listModels, capabilities, research, testModel, type Fetch, type Message, type Profile, type Secret } from './providers.js';
 
 type Connection = { profile: Profile; secret: Secret; model: string; /** optional models for special tasks */ strong?: string; vision?: string; /** external MCP servers */ servers?: RemoteServer[]; /** the user named these servers with "@" */ explicit?: boolean };
 
@@ -157,7 +157,7 @@ export function createAssistant(service: AppService, version: string, simulated:
 
   return {
     models: (c: Connection) => listModels(fetcher, c.profile, c.secret, AbortSignal.timeout(30_000)),
-    test: (c: Connection) => testModel(fetcher, c.profile, c.secret, c.model),
+    test: async (c: Connection) => ({ ...await testModel(fetcher, c.profile, c.secret, c.model), ...await capabilities(fetcher, c.profile, c.secret, c.model) }),
     async ask(c: Connection, history: Message[], question: string, about?: unknown, chat?: unknown, attached?: unknown, mode?: unknown) {
       if (running) throw Error('Es läuft bereits eine Anfrage.');
       if (!c.model) throw Error('Bitte zuerst ein Modell eintragen.');
@@ -216,6 +216,17 @@ export function createAssistant(service: AppService, version: string, simulated:
       const confirmed = plan;
       plan = null;
       settle();
+      if (confirmed.kind === 'manage') {
+        const { action, project, value, name } = confirmed;
+        if (project && service.overview().projects.every((p) => p.uuid !== project)) throw Error('Das Projekt gibt es nicht mehr.');
+        if (action === 'rename') { service.rename(project, value); return { project: { uuid: project, name: value } }; }
+        if (action === 'duplicate') return { project: { uuid: service.duplicate(project), name: name + ' (Kopie)' } };
+        if (action === 'template') return { project: { uuid: service.createTemplate(project, value), name: value || 'Vorlage: ' + name } };
+        if (action === 'example') return { project: { uuid: service.createExample(value), name } };
+        if (action === 'backup') await service.backup(project);
+        else service.archive(project, action === 'archive');
+        return { project: { uuid: project, name } };
+      }
       if (confirmed.kind === 'draft') return { project: { uuid: service.createDraft(confirmed.draft), name: confirmed.preview.name } };
       if (confirmed.kind === 'extend') await service.applyExtension(confirmed.project, confirmed.revision, confirmed.input);
       else await service.applyChanges(confirmed.project, confirmed.revision, confirmed.changes);
@@ -252,17 +263,17 @@ export function createAssistant(service: AppService, version: string, simulated:
     },
     /** The page that the main process prints, for an offered PDF. */
     html(id: unknown) {
-      if (!offer || offer.id !== id || offer.kind !== 'pdf') throw Error('Dieses Dateiangebot ist nicht mehr gültig.');
+      if (!offer || offer.id !== id || (offer.kind !== 'pdf' && offer.kind !== 'package')) throw Error('Dieses Dateiangebot ist nicht mehr gültig.');
       return service.reportHtml(offer.project, offer.profile);
     },
     /** Writes the offered file to the path the user chose in the save dialog. */
-    write(id: unknown, path: string) {
+    write(id: unknown, path: string, pdf?: Uint8Array) {
       if (!offer || offer.id !== id) throw Error('Dieses Dateiangebot ist nicht mehr gültig.');
       const { kind, project, profile } = offer;
       if (kind === 'portfolio') service.exportPortfolio(path);
       else if (kind === 'report') service.exportReport(project, profile, path);
       else if (kind === 'delegation') service.exportDelegation(project, path, offer.delegation!.rows, offer.delegation!.modes, undefined, { recipient: offer.delegation!.recipient });
-      else if (kind === 'package') service.exportPackage(project, path);
+      else if (kind === 'package') service.exportPackage(project, path, pdf);
       else service.exportProject(project, path, kind === 'master' ? 'master' : 'xlsx');
     },
   };

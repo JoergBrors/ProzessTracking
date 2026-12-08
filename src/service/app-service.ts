@@ -1241,7 +1241,7 @@ export class AppService {
   }
 
   /** One ZIP with the master workbook, the project file and a short note. Both files are checked before they are packed. */
-  exportPackage(uuid: unknown, path: string) {
+  exportPackage(uuid: unknown, path: string, pdf?: Uint8Array) {
     const id = text(uuid, 36), info = this.repo.info(id), data = this.repo.data(id);
     const dir = mkdtempSync(join(tmpdir(), 'pt-package-')), tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp';
     try {
@@ -1255,6 +1255,7 @@ export class AppService {
         'master.xlsx   Master-Arbeitsmappe', 'projekt.ptdb  Projektdatei zum Öffnen in ProzessTracking', '',
         'Geprüft beim Erstellen: Die Projektdatei und die Master-Mappe wurden zurückgelesen und mit dem Projekt verglichen.'].join('\r\n');
       const files: Record<string, string | Buffer> = { 'LIESMICH.txt': note, 'master.xlsx': readFileSync(book), 'projekt.ptdb': readFileSync(file) };
+      if (pdf) files['projektbericht.pdf'] = Buffer.from(pdf);
       // goal, open questions and assumptions of the project, if it has them
       if (data.help?.intro) files['projektbeschreibung.txt'] = data.help.intro;
       const sums = Object.entries(files).map(([name, content]) => ({ name, sha256: hashOf(Buffer.from(content)) }));

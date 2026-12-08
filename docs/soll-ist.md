@@ -159,3 +159,7 @@ Außerhalb der Definition of Done fehlen unter anderem: Internetrecherche mit Qu
 ### V3-Nachtrag (nach Issue 19)
 Gebaut: Internetrecherche über Microsoft Foundry, Auswertung als PDF, Delegations-Rücklauf im Assistenten, Vorschläge für Feldtypen/Wertelisten/Muster/Formeln/Nummernkreise/Eingabegruppen/Board/Sprints, Seitenfeld, Modell je Aufgabe, Dateien ziehen oder einfügen, Google Vertex AI (Zugriffstoken).
 Nicht mit echtem Anbieter geprüft: Internetrecherche, Modell je Aufgabe und Vertex AI.
+
+### V3-Nachtrag 2
+Ergänzt (Annahme des Umsetzers zur Priorität): externe MCP-Server mit `@` und Bestätigung; Verwaltungsaktionen mit Bestätigung; PDF-Bericht im Projektpaket; Fähigkeitsprüfung für Bilder und strukturierte Ausgaben; Token-Einsparung.
+Weiterhin offen: Anforderungs- und Annahmenmodell mit versionierten Entwürfen; Rechercheergebnisse als Quellen im Projekt; Prüfstatus und Hash je Export; Import-, Merge-, Wert-, Layout- und Delegationsoperationen als eigene Werkzeuge (siehe `inventory.ts`, Status „geplant“); Abnahme AI-E2E-001 und Bilderkennung mit echtem Modell; CI läuft nur bei Versions-Tags.

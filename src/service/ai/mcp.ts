@@ -23,7 +23,8 @@ export interface Plan { project: string; name: string; revision: number; changes
 /** A proposal waiting for the user: value changes or a new project. */
 /** A file the user may save; the model never sees or chooses a path. */
 export interface FileOffer { kind: 'master' | 'package' | 'excel' | 'report' | 'portfolio' | 'delegation' | 'pdf'; delegation?: { rows: number[]; modes: string[]; recipient: string }; project: string; profile: string; name: string; label: string }
-export type Proposal = ({ kind: 'file' } & { file: FileOffer }) | ({ kind: 'change' } & Plan) | { kind: 'extend'; project: string; name: string; revision: number; input: Args; lines: ReturnType<AppService['planExtension']>['lines'] } | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
+export interface Manage { action: 'rename' | 'duplicate' | 'archive' | 'unarchive' | 'backup' | 'template' | 'example'; project: string; revision: number; value: string; name: string; text: string }
+export type Proposal = ({ kind: 'manage' } & Manage) | ({ kind: 'file' } & { file: FileOffer }) | ({ kind: 'change' } & Plan) | { kind: 'extend'; project: string; name: string; revision: number; input: Args; lines: ReturnType<AppService['planExtension']>['lines'] } | { kind: 'draft'; draft: Args; preview: Omit<ReturnType<AppService['planDraft']>, 'data'> };
 interface Tool { name: string; description: string; inputSchema: Schema; run(service: AppService, args: Args, propose: (plan: Proposal) => void): unknown }
 
 export class ToolError extends Error {
@@ -230,6 +231,30 @@ export const TOOLS: Tool[] = [
       }
       propose({ kind: 'file', file: { kind, project: id, profile, name, label: labels[kind], ...(delegation ? { delegation } : {}) } });
       return { saved: false, note: 'Die Datei wird dem Benutzer angeboten. Noch ist nichts gespeichert.' };
+    },
+  },
+  {
+    name: 'project_manage', description: 'Schlägt eine Verwaltungsaktion vor: rename (value = neuer Name), duplicate, archive, unarchive, backup (Sicherung jetzt), template (leere Vorlage aus der Struktur, value = Name) oder example (Beispielprojekt, value = id aus template_catalog; ohne project). Ausgeführt wird erst nach Bestätigung. Löschen und Wiederherstellen gibt es nicht.',
+    inputSchema: schema({ action: { type: 'string', description: 'rename, duplicate, archive, unarchive, backup, template oder example' }, project: { type: 'string', description: 'UUID; nicht bei example' }, value: { type: 'string', description: 'neuer Name oder id des Beispiels' } }, ['action']),
+    run: (s, a, propose) => {
+      const action = String(a['action']) as Manage['action'], value = String(a['value'] ?? '').trim().slice(0, 120);
+      let id = '', revision = 0, name = value;
+      if (action === 'example') {
+        const found = s.catalog().find((c) => c.id === value);
+        if (!found) throw new ToolError('NOT_FOUND', 'Beispiel nicht gefunden; die id steht in template_catalog.');
+        name = found.name;
+      } else {
+        const { info } = project(s, a);
+        id = info.uuid; revision = info.revision; name = info.name;
+      }
+      if (action === 'rename' && !value) throw new ToolError('INVALID_ARGUMENT', 'value ist der neue Name.');
+      const texts: Record<Manage['action'], string> = {
+        rename: `Projekt „${name}“ umbenennen in „${value}“`, duplicate: `Projekt „${name}“ duplizieren`, archive: `Projekt „${name}“ archivieren`, unarchive: `Projekt „${name}“ aus dem Archiv holen`,
+        backup: `Projekt „${name}“ jetzt sichern`, template: `Aus „${name}“ eine Vorlage ohne Objekte anlegen`, example: `Beispielprojekt „${name}“ anlegen`,
+      };
+      if (!Object.hasOwn(texts, action)) throw new ToolError('INVALID_ARGUMENT', 'Unbekannte Aktion.');
+      propose({ kind: 'manage', action, project: id, revision, value, name, text: texts[action] });
+      return { done: false, note: 'Der Benutzer muss die Aktion bestätigen.' };
     },
   },
   {

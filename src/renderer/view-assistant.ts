@@ -10,6 +10,7 @@ let messages: Message[] = [];
 const tools: string[] = [];
 let busy = false;
 type Plan = { id: string } & (
+  | { kind: 'manage'; project: string; name: string; text: string }
   | { kind: 'change'; project: string; name: string; lines: { object: string; field: string; before: string; after: string; ok: boolean; reason: string }[] }
   | { kind: 'extend'; project: string; name: string; lines: { kind: string; object: string; text: string }[] }
   | { kind: 'draft'; preview: { name: string; goal: string; tasks: { id: string; title: string; phase: string; days: string; after: string[]; resources: string[] }[]; risks: { risk: string; probability: string; impact: string; measure: string }[]; questions: string[]; assumptions: string[]; planning: { kind: string; object: string; text: string }[] } });
@@ -93,7 +94,7 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
             note = 'Die Liste ist nicht abrufbar (' + (e as Error).message + ')';
           }
           const test = model.value ? await pt['aiTest']!() : null;
-          result.textContent = note + (test ? ` · ${model.value} antwortet, Werkzeugaufrufe: ${test.tools ? 'ja' : 'nein (für den Assistenten ungeeignet)'}` : '');
+          result.textContent = note + (test ? ` · ${model.value} antwortet, Werkzeugaufrufe: ${test.tools ? 'ja' : 'nein (für den Assistenten ungeeignet)'}, Bilder: ${test.vision ? 'ja' : 'nein'}, strukturierte Ausgaben: ${test.structured ? 'ja' : 'nein'}` : '');
         } catch (e) { result.textContent = ''; throw e; }
       })),
       s.configured ? button('Zugang entfernen', () => run(async () => { await pt['aiForget']!(); reset(); await redraw(); }, '✓ Zugang entfernt')) : null),
@@ -155,6 +156,18 @@ export async function assistantView(root: HTMLElement, redraw: () => unknown = (
               await openProject(about!.uuid);
             } finally { close(); }
           }, '✓ Projekt angelegt'), { className: 'primary' }),
+          discard())));
+    }
+    if (p.kind === 'manage') {
+      return proposal.replaceChildren(h('div', { className: 'card' }, h('h3', {}, 'Vorgeschlagene Aktion'), h('p', {}, p.text), h('p', { className: 'muted' }, 'Noch ist nichts geschehen.'),
+        h('div', { className: 'toolbar' },
+          button('Aktion ausführen', () => run(async () => {
+            try {
+              about = (await pt['aiApply']!(p.id)).project;
+              drawAbout();
+              if (state.open?.uuid === p.project) await openProject(p.project);
+            } finally { close(); }
+          }, '✓ Aktion ausgeführt'), { className: 'primary' }),
           discard())));
     }
     if (p.kind === 'extend') {

@@ -37,7 +37,7 @@ test('MCP server: handshake, tools, structured errors, no writes', (t) => {
   const found = call('object_search', { project: uuid, limit: 2 });
   assert.equal(found.body.items.length, 2);
   assert.ok(found.body.total >= 2);
-  const readers = TOOLS.filter((x) => !['change_propose', 'project_draft', 'project_extend', 'file_offer'].includes(x.name));
+  const readers = TOOLS.filter((x) => !['change_propose', 'project_draft', 'project_extend', 'file_offer', 'project_manage'].includes(x.name));
   for (const tool of readers.filter((x) => x.name !== 'help_search')) {
     const args = { ...(tool.inputSchema.required.includes('project') ? { project: uuid } : {}), ...(tool.inputSchema.required.includes('object') ? { object: found.body.items[0].id } : {}) };
     assert.equal(call(tool.name, args).error, false, tool.name);
@@ -255,4 +255,16 @@ test('extension adds field types, lists, formulas, board and sprints; a report c
   await service.applyExtension(uuid, plan.revision, input);
   assert.match(service.reportHtml(uuid), /<h1>Muster<\/h1>/);
   assert.throws(() => service.planExtension(uuid, { board: input.board }), /bereits ein Board/);
+});
+
+test('management actions are only proposed', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-manage-'));
+  const service = new AppService(dir, 60_000);
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  const uuid = service.createDemo('Muster');
+  let proposed;
+  const server = createMcpServer(service, '0', (p) => { proposed = p; });
+  server({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'project_manage', arguments: { action: 'rename', project: uuid, value: 'Neu' } } });
+  assert.equal(proposed.kind, 'manage');
+  assert.equal(service.overview().projects[0].name, 'Muster');
 });

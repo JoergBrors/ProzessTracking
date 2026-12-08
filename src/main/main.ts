@@ -122,8 +122,9 @@ function registerIpc(service: ReturnType<typeof startService>) {
       const offered = await service('ai:file', id) as { name: string; kind: string };
       const path = await pickSave('save_ai_' + offered.kind, offered.name);
       if (!path) return false;
-      if (offered.kind === 'pdf') writeFileSync(path, await printPdf(await service('ai:html', id) as string));
-      else await service('ai:write', id, path);
+      const pdf = offered.kind === 'pdf' || offered.kind === 'package' ? await printPdf(await service('ai:html', id) as string) : undefined;
+      if (offered.kind === 'pdf') writeFileSync(path, pdf!);
+      else await service('ai:write', id, path, pdf);
       return true;
     },
     backupNow: (key: string) => service('backup', key),

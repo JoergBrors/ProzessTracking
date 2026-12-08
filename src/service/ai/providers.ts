@@ -169,6 +169,21 @@ export async function testModel(fetcher: Fetch, profile: Profile, secret: Secret
   return { chat: true, tools: reply.toolCalls.some((c) => c.name === 'probe') };
 }
 
+/** Does the model accept a picture and answer in a given structure? Made-up data only; an error means no. */
+export async function capabilities(fetcher: Fetch, profile: Profile, secret: Secret, model: string): Promise<{ vision: boolean; structured: boolean }> {
+  const works = async (run: () => Promise<unknown>) => { try { await run(); return true; } catch { return false; } };
+  const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const shape = { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false };
+  const chatStyle = profile.kind === 'gemini' || profile.kind === 'vertex';
+  const body = chatStyle
+    ? { model, messages: [{ role: 'user', content: 'Antworte mit ok=true.' }], response_format: { type: 'json_schema', json_schema: { name: 'probe', schema: shape } } }
+    : { model, store: false, input: 'Antworte mit ok=true.', text: { format: { type: 'json_schema', name: 'probe', schema: shape, strict: true } } };
+  return {
+    vision: await works(() => chat(fetcher, profile, secret, model, [{ role: 'user', content: 'Was siehst du?', image: pixel }], [])),
+    structured: await works(() => call(fetcher, baseUrl(profile) + (chatStyle ? '/chat/completions' : '/responses'), { method: 'POST', headers: headers(profile, secret), body: JSON.stringify(body) })),
+  };
+}
+
 /**
  * Web research through the web search tool of the Responses API in Microsoft Foundry. Only the question is sent: no conversation,
  * no project data and none of the application's tools, so that nothing from a project can end up in a search query.
