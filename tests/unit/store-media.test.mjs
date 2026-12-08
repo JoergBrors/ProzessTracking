@@ -55,3 +55,7 @@ test('Store-Medien: Workflow startet nur manuell oder per Tag, ohne Geheimnisse 
   assert.ok(!/secrets\.|environment:|STORE_PUBLISH|store-submit|gh release (create|edit)/.test(code));
   assert.match(code, /isDraft.*= true/);
 });
+
+test('Store-Medien: Aufnahmen starten mit deutscher Sprache, auch auf englischen Runnern', () => {
+  for (const f of ['store-media/scripts/screenshots.cjs', 'scripts/trailer.cjs']) assert.match(readFileSync(new URL('../../' + f, import.meta.url), 'utf8'), /'--lang=de-DE'/, f);
+});

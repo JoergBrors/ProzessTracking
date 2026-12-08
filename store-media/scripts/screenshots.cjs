@@ -13,7 +13,7 @@ module.exports = async function screenshots(out, scale = 1.5) {
   fs.mkdirSync(path.join(dir, 'OneDrive'));
   const env = { ...process.env, PT_DATA_DIR: data, PT_TEST_PATHS: JSON.stringify({ mirrorRoot: path.join(dir, 'OneDrive'), backupRoot: path.join(dir, 'Sicherungen') }) };
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await _electron.launch({ args: ['--force-device-scale-factor=1', root], env });
+  const app = await _electron.launch({ args: ['--force-device-scale-factor=1', '--lang=de-DE', root], env });
   try {
     const page = await app.firstWindow();
     await page.evaluate(() => localStorage.setItem('pt.simple', '0'));
