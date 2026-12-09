@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(fileURLToPath(import.meta.url), '..', '..');
 export const STAMP = join('tests', 'visual', 'BASELINE.json');
 
-// Files whose content changes the compared views: the renderer (without the help texts and pictures) and the demo data.
-const INCLUDED = [join('src', 'renderer'), join('src', 'domain', 'demos.ts'), 'playwright.config.cjs'];
+// Files whose content changes the compared views: the renderer (without the help texts and pictures), the demo data and the comparing test itself.
+const INCLUDED = [join('src', 'renderer'), join('src', 'domain', 'demos.ts'), 'playwright.config.cjs', join('tests', 'e2e', 'features.spec.cjs')];
 const SKIPPED = [join('src', 'renderer', 'help'), join('src', 'renderer', 'help-content.ts')];
 
 function files(root, path, out = []) {

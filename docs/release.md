@@ -27,7 +27,7 @@ Die visuellen Referenzbilder (`tests/visual/`) entstehen nur auf den CI-Runnern,
 4. `npm run release:check` auf `main` (Referenzbilder aktuell, Tag frei, Arbeitsbaum sauber, Branch `main`), bei „Bereit“ den Tag `v<Version>` pushen. Die CI prüft denselben Stempel als ersten Schritt und bricht sonst sofort ab. Der Tag `p<Version>` kann danach gelöscht werden.
 
 Einmalig nötig: *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests*. Der Workflow lässt sich auch von Hand starten (*Actions → Prepare release → Run workflow*); die Version kommt dann aus `package.json`.
-Der Stempel (`tests/visual/BASELINE.json`) enthält einen Hash der Quellen, die die verglichenen Ansichten bestimmen (Oberfläche ohne Hilfetexte und Hilfebilder, Demodaten). Jede Änderung daran macht ihn ungültig.
+Der Stempel (`tests/visual/BASELINE.json`) enthält einen Hash der Quellen, die die verglichenen Ansichten bestimmen (Oberfläche ohne Hilfetexte und Hilfebilder, Demodaten, der vergleichende Test `features.spec.cjs`). Jede Änderung daran macht ihn ungültig.
 
 ## Release über GitHub
 Nach dem Merge nach `main`: Tag `vX.Y.Z` pushen oder *Actions → Release (draft only) → Run workflow → draft*.

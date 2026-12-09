@@ -166,6 +166,8 @@ test('visueller Vergleich je Plattform', async () => {
   test.skip(!process.env.PT_VISUAL, 'Referenzbilder gelten nur für die CI-Runner');
   const { app, page } = await launch();
   await demo(page);
+  // The backup line under the title shows "aktuell" or "Änderungen noch nicht gesichert" depending on timing: invisible, but it keeps its space.
+  await page.evaluate(() => { document.getElementById('health').style.visibility = 'hidden'; });
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1200, 800));
   // The small macOS runner screen limits the window height, which varies by a few pixels: compare the baseline area only.
   const clip = { x: 0, y: 0, width: 1200, height: process.platform === 'darwin' ? 656 : 800 };
