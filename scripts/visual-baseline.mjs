@@ -1,6 +1,6 @@
 // Visual baselines and the release gate.
 //   node scripts/visual-baseline.mjs hash    prints the hash of the sources that decide how the compared views look
-//   node scripts/visual-baseline.mjs stamp   writes tests/visual/BASELINE.json (run by the workflow "Visual baselines" after it made the images)
+//   node scripts/visual-baseline.mjs stamp   writes tests/visual/BASELINE.json (run by the workflow "Prepare release" after it made the images)
 //   node scripts/visual-baseline.mjs check   exits 1 if the images are older than the sources (used by `npm run release:check` and by the CI)
 // The images themselves are only ever made on the CI runners (CLAUDE.md); this file only decides whether they are still current.
 import { createHash } from 'node:crypto';
@@ -40,19 +40,19 @@ export function sourceHash(root = ROOT) {
 
 export function checkStamp(root = ROOT) {
   const file = join(root, STAMP);
-  if (!existsSync(file)) return { ok: false, message: `${STAMP} fehlt. Bilder mit dem Workflow "Visual baselines" erzeugen.` };
+  if (!existsSync(file)) return { ok: false, message: `${STAMP} fehlt. Bilder mit dem Workflow "Prepare release" (Tag p<Version>) erzeugen.` };
   const stamped = JSON.parse(readFileSync(file, 'utf8')).sourceHash;
   const now = sourceHash(root);
   return stamped === now
     ? { ok: true, message: 'Referenzbilder passen zu den Quellen.' }
-    : { ok: false, message: 'Die Oberfläche hat sich seit den Referenzbildern geändert. Vor dem Tag den Workflow "Visual baselines" starten und die neuen Bilder per PR übernehmen.' };
+    : { ok: false, message: 'Die Oberfläche hat sich seit den Referenzbildern geändert. Vor dem Tag v<Version> den Tag p<Version> setzen (Workflow "Prepare release") und den PR mit den neuen Bildern mergen.' };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === join(process.argv[1])) {
   const mode = process.argv[2];
   if (mode === 'hash') console.log(sourceHash());
   else if (mode === 'stamp') {
-    writeFileSync(join(ROOT, STAMP), JSON.stringify({ sourceHash: sourceHash(), note: 'Von scripts/visual-baseline.mjs stamp; die Bilder entstehen im Workflow "Visual baselines".' }, null, 2) + '\n');
+    writeFileSync(join(ROOT, STAMP), JSON.stringify({ sourceHash: sourceHash(), note: 'Von scripts/visual-baseline.mjs stamp; die Bilder entstehen im Workflow "Prepare release".' }, null, 2) + '\n');
     console.log('Geschrieben: ' + relative(ROOT, join(ROOT, STAMP)));
   } else if (mode === 'check') {
     const r = checkStamp();

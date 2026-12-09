@@ -14,12 +14,19 @@ Nichts wird automatisch veröffentlicht.
   4. Exportierte Dateien löschen oder sicher verwahren.
 - [ ] Entscheidung zum Windows-Zertifikat.
 
-## Vor dem Tag: Referenzbilder und Sperre
-Die visuellen Referenzbilder (`tests/visual/`) entstehen nur auf den CI-Runnern, nie lokal. Der Tag darf erst gesetzt werden, wenn sie zu den Quellen passen:
-1. `npm run release:check` auf `main` ausführen. Es prüft: Referenzbilder aktuell, Tag der Version noch frei, Arbeitsbaum sauber, Branch `main`.
-2. Meldet es veraltete Bilder: *Actions → Visual baselines (manual, before a tag) → Run workflow*. Der Lauf nimmt keinen Tag, hat nur Lesezugriff und legt die Bilder als Artefakte ab (`visual-baselines-win32`, `visual-baselines-darwin`).
-3. Die Artefakte nach `tests/visual/` kopieren (inklusive `BASELINE.json`), per PR übernehmen und mergen.
-4. `npm run release:check` erneut ausführen; erst bei „Bereit“ den Tag pushen. Die CI prüft denselben Stempel als ersten Schritt und bricht sonst sofort ab.
+## Vor dem Tag: Vorbereitung mit dem Tag p<Version>
+Die visuellen Referenzbilder (`tests/visual/`) entstehen nur auf den CI-Runnern, nie lokal. Der Tag `v<Version>` darf erst gesetzt werden, wenn sie zu den Quellen passen.
+
+1. Version in `package.json` per PR auf `main` bringen (Release-PR).  
+2. `git tag p3.0.2 && git push origin p3.0.2` (Beispiel). Der Tag `p<Version>` startet den Workflow *Prepare release*. Er prüft, dass Tag, `package.json` und `main` zusammenpassen und `v<Version>` noch nicht existiert, und macht dann:
+   - Referenzbilder auf Windows x64 und macOS arm64, danach ein zweiter Lauf zur Stabilitätsprüfung;
+   - das Store-Medienpaket (wie beim Tag `v*`, ohne Anhang an einen Release);
+   - einen **Pull Request** mit neuen Bildern und Stempel, nur wenn sich etwas geändert hat.
+   Er setzt keinen `v*`-Tag, erzeugt keinen Release, spricht nicht mit dem Store, nutzt keine Secrets und merged nichts.
+3. Bilder im PR ansehen (*Files changed*) und mergen. Der Stempel gilt nur für den Stand der Quellen.
+4. `npm run release:check` auf `main` (Referenzbilder aktuell, Tag frei, Arbeitsbaum sauber, Branch `main`), bei „Bereit“ den Tag `v<Version>` pushen. Die CI prüft denselben Stempel als ersten Schritt und bricht sonst sofort ab. Der Tag `p<Version>` kann danach gelöscht werden.
+
+Einmalig nötig: *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests*. Der Workflow lässt sich auch von Hand starten (*Actions → Prepare release → Run workflow*); die Version kommt dann aus `package.json`.
 Der Stempel (`tests/visual/BASELINE.json`) enthält einen Hash der Quellen, die die verglichenen Ansichten bestimmen (Oberfläche ohne Hilfetexte und Hilfebilder, Demodaten). Jede Änderung daran macht ihn ungültig.
 
 ## Release über GitHub

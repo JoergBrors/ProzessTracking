@@ -1,5 +1,5 @@
 // Before a tag v* is pushed: `npm run release:check`. It stops the known mistakes; it changes nothing.
-//   1. the reference images are current (they only come from the CI runners, see the workflow "Visual baselines")
+//   1. the reference images are current (they only come from the CI runners, see the workflow "Prepare release", tag p<version>)
 //   2. the tag for the version in package.json does not exist yet (a used number is never reused silently)
 //   3. the working tree is clean and on main
 import { execFileSync } from 'node:child_process';

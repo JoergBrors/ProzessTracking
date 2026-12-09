@@ -1,0 +1,136 @@
+# Prepare release: a pushed tag p<version> (for example p3.0.2) prepares the release BEFORE the real tag v<version> is set.
+#   1. Reference images for the visual comparison, made on the CI runners (Windows x64, macOS arm64), then checked once more for stability.
+#   2. The Store media package (screenshots, trailer, texts), as it is built for a v* tag.
+#   3. A pull request with the new images and the stamp tests/visual/BASELINE.json - only if something changed.
+# It stops there. It sets no v* tag, creates no release, talks to no Store, uses no secrets and merges nothing:
+# the owner looks at the pictures in the pull request, merges it, and then the tag v<version> follows (docs/release.md).
+# Also startable by hand (workflow_dispatch); the version is then read from package.json.
+# Needs in the repository settings: Actions > "Allow GitHub Actions to create and approve pull requests".
+name: Prepare release (tag p*, no release)
+on:
+  push:
+    tags: ["p[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prepare-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: v
+        name: Tag, package.json and main agree
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "$GITHUB_REF_NAME" = "p$version" ] || { echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"; exit 1; }
+          fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The commit is not on main. Merge first, then tag."; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null 2>&1; then echo "::error::Tag v$version already exists"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  baselines:
+    needs: check
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, platform: win32 }
+          - { os: macos-15, platform: darwin }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run build
+      - name: Make the images
+        run: npx playwright test tests/e2e/features.spec.cjs -g "visueller Vergleich" --update-snapshots
+        env:
+          PT_VISUAL: '1'
+      - name: Stability - a second run must accept the new images
+        run: npx playwright test tests/e2e/features.spec.cjs -g "visueller Vergleich"
+        env:
+          PT_VISUAL: '1'
+      - name: Stamp (once, on Windows)
+        if: matrix.platform == 'win32'
+        run: node scripts/visual-baseline.mjs stamp
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: visual-baselines-${{ matrix.platform }}
+          path: tests/visual/${{ matrix.platform }}-*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: matrix.platform == 'win32'
+        with:
+          name: visual-baselines-stamp
+          path: tests/visual/BASELINE.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: visual-failures-${{ matrix.platform }}
+          path: test-results/
+          if-no-files-found: ignore
+
+  media:
+    needs: check
+    # The called workflow contains the job "attach" (contents: write); it only runs when attach_to_draft is set, which is not passed here.
+    permissions:
+      contents: write
+    uses: ./.github/workflows/store-media.yml
+    with:
+      version: ${{ needs.check.outputs.version }}
+
+  pull-request:
+    needs: [check, baselines]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: visual-baselines-*
+          path: tests/visual
+          merge-multiple: true
+      - name: Pull request with the new images (only if something changed)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          git add tests/visual
+          if git diff --cached --quiet; then
+            echo "Die Referenzbilder sind schon aktuell. Kein PR nötig; der Tag v$VERSION kann gesetzt werden."
+            exit 0
+          fi
+          branch="baselines/v$VERSION-$GITHUB_RUN_ID"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git commit -m "test: Referenzbilder für v$VERSION (aus dem Lauf $GITHUB_RUN_ID)"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "test: Referenzbilder für v$VERSION" --body "Erzeugt von **Prepare release** (Lauf $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) auf Windows x64 und macOS arm64. Ein zweiter Lauf hat die Bilder bestätigt.
+
+          **Bitte die Bilder ansehen** (Reiter Files changed): Sie sind die Vorgabe für den visuellen Vergleich. Nach dem Merge: \`npm run release:check\`, dann den Tag v$VERSION setzen.
+
+          Kein Tag, kein Release."

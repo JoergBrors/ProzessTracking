@@ -11,5 +11,5 @@
 - Übernahme nur per PR. Keine Releases, Tags, Merges oder Notarisierung ohne Freigabe.
 
 - **GitHub Actions starten nur durch einen gepushten Tag `v*`** (Vorgabe des Eigentümers); keine Läufe bei Push oder Pull Request. Neue Versionen entstehen nur mit Tag.
-- **Vor jedem Tag `npm run release:check`** (Referenzbilder aktuell, Tag frei). Veraltete Bilder erzeugt der von Hand gestartete Workflow „Visual baselines“, nicht ein Tag; Übernahme per PR, siehe `docs/release.md`.
+- **Vor jedem Tag `npm run release:check`** (Referenzbilder aktuell, Tag frei). Veraltete Bilder erzeugt der Workflow „Prepare release“ (Tag `p<Version>` oder von Hand), der nur einen PR öffnet, keinen Release-Tag setzt; Übernahme per PR, siehe `docs/release.md`.
 - Keine echten Kundendaten, Schlüssel, Zertifikate oder Tokens im Repository.

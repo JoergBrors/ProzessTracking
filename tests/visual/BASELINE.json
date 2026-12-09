@@ -1,4 +1,4 @@
 {
   "sourceHash": "46bb5f9381940b73925099af9360c99458fc011b6e12588355b73e63bc64ecc3",
-  "note": "Von scripts/visual-baseline.mjs stamp; die Bilder entstehen im Workflow \"Visual baselines\"."
+  "note": "Von scripts/visual-baseline.mjs stamp; die Bilder entstehen im Workflow \"Prepare release\"."
 }
