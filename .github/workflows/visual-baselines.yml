@@ -1,0 +1,45 @@
+# Visual baselines: makes the reference images on the CI runners, BEFORE a tag is set.
+# - Manual start only (workflow_dispatch), like "Test packages": no run on push, pull request or tag.
+# - Read access only, no secrets, no commit: the images are kept as artifacts and taken over by pull request.
+# - The images are only valid for the sources they were made from: the stamp tests/visual/BASELINE.json records them,
+#   `npm run release:check` and the CI refuse a tag when the sources changed since.
+name: Visual baselines (manual, before a tag)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baselines:
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, platform: win32 }
+          - { os: macos-15, platform: darwin }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run build
+      - name: Make the images
+        run: npx playwright test tests/e2e/features.spec.cjs -g "visueller Vergleich" --update-snapshots
+        env:
+          PT_VISUAL: '1'
+      - name: Stamp (once, on Windows)
+        if: matrix.platform == 'win32'
+        run: node scripts/visual-baseline.mjs stamp
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: visual-baselines-${{ matrix.platform }}
+          path: |
+            tests/visual/${{ matrix.platform }}-*.png
+            tests/visual/BASELINE.json
+          if-no-files-found: error

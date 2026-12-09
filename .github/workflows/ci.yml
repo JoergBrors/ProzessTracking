@@ -29,6 +29,9 @@ jobs:
       - run: npm run licenses
       - if: matrix.tests
         run: npx playwright install chromium
+      - name: Reference images are current (made before the tag, see docs/release.md)
+        if: matrix.tests
+        run: node scripts/visual-baseline.mjs check
       - if: matrix.tests
         run: npm test
         env:

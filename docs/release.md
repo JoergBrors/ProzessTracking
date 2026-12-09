@@ -14,6 +14,14 @@ Nichts wird automatisch veröffentlicht.
   4. Exportierte Dateien löschen oder sicher verwahren.
 - [ ] Entscheidung zum Windows-Zertifikat.
 
+## Vor dem Tag: Referenzbilder und Sperre
+Die visuellen Referenzbilder (`tests/visual/`) entstehen nur auf den CI-Runnern, nie lokal. Der Tag darf erst gesetzt werden, wenn sie zu den Quellen passen:
+1. `npm run release:check` auf `main` ausführen. Es prüft: Referenzbilder aktuell, Tag der Version noch frei, Arbeitsbaum sauber, Branch `main`.
+2. Meldet es veraltete Bilder: *Actions → Visual baselines (manual, before a tag) → Run workflow*. Der Lauf nimmt keinen Tag, hat nur Lesezugriff und legt die Bilder als Artefakte ab (`visual-baselines-win32`, `visual-baselines-darwin`).
+3. Die Artefakte nach `tests/visual/` kopieren (inklusive `BASELINE.json`), per PR übernehmen und mergen.
+4. `npm run release:check` erneut ausführen; erst bei „Bereit“ den Tag pushen. Die CI prüft denselben Stempel als ersten Schritt und bricht sonst sofort ab.
+Der Stempel (`tests/visual/BASELINE.json`) enthält einen Hash der Quellen, die die verglichenen Ansichten bestimmen (Oberfläche ohne Hilfetexte und Hilfebilder, Demodaten). Jede Änderung daran macht ihn ungültig.
+
 ## Release über GitHub
 Nach dem Merge nach `main`: Tag `vX.Y.Z` pushen oder *Actions → Release (draft only) → Run workflow → draft*.
 Der Signierjob wartet auf deine Freigabe (*Review deployments*). Ergebnis ist ein **Entwurf**; veröffentlicht wird von Hand.

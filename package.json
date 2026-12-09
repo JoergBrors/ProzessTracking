@@ -14,6 +14,8 @@
     "test:e2e": "npm run build && playwright test",
     "test": "npm run test:unit && npm run test:e2e",
     "licenses": "node scripts/licenses.mjs",
+    "release:check": "node scripts/release-check.mjs",
+    "visual:check": "node scripts/visual-baseline.mjs check",
     "help:screenshots": "npm run build && node scripts/help-screenshots.cjs && npm run build",
     "trailer": "npm run build && node scripts/trailer.cjs",
     "handbook": "npm run build && node scripts/handbook.mjs",
