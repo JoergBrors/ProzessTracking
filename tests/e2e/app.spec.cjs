@@ -44,7 +44,7 @@ test('zwei Projekte, Excel- und JSON-Import, Bearbeiten, Wechsel, Neustart, Sich
   await page.getByLabel('Montage als Prozessschritt', { exact: true }).check();
   await page.getByRole('button', { name: 'Importieren …', exact: true }).click();
   await expect(page.locator('#title')).toHaveText('Objekte');
-  await expect(page.getByLabel('Montagetermin', { exact: true })).toHaveValue('2026-12-05');
+  await expect(page.getByLabel('Montagetermin', { exact: true })).toHaveValue('05.12.2026');
 
   await nav(page, 'Prozessvorlage');
   await page.getByLabel('Fachlicher Name für Spalte (Excel B)').fill('Straße');

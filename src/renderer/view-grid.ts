@@ -3,7 +3,7 @@ import { parseClipboard } from '../domain/entry.js';
 import { STATUS, type ProjectData } from '../domain/model.js';
 import { canChange } from '../domain/rules.js';
 import { stepState } from '../domain/graph.js';
-import { canonical, dateKey, kindOf, numberValue } from '../domain/values.js';
+import { canonical, dateKey, germanDate, kindOf, numberValue, typedDate } from '../domain/values.js';
 import { pt, showError, state, status, type Open } from './context.js';
 import { button, field, h, select } from './dom.js';
 import { columnKind, fieldDef } from '../domain/v2/kinds.js';
@@ -23,6 +23,49 @@ export const entered = (control: { value: string; dataset: DOMStringMap }) => (c
 
 export type Editor = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
+/**
+ * One calendar button for all date boxes: it appears at the focused date box and writes the chosen day back as text,
+ * through the same change event as typing. The text box itself is not touched; F4 opens the calendar from the keyboard.
+ */
+let pickerReady = false;
+function pickerSetup() {
+  if (pickerReady) return;
+  pickerReady = true;
+  const native = h('input', { type: 'date', tabIndex: -1, 'aria-hidden': 'true' });
+  native.style.cssText = 'position:fixed;opacity:0;pointer-events:none;width:1px;height:1px';
+  const open = h('button', { type: 'button', className: 'date-picker', tabIndex: -1, title: 'Datum im Kalender wählen (F4)', 'aria-label': 'Kalender öffnen', hidden: true }, '📅');
+  let target: HTMLInputElement | null = null;
+  const show = () => {
+    if (!target) return;
+    const r = target.getBoundingClientRect();
+    native.style.left = r.left + 'px'; native.style.top = r.bottom + 'px';
+    native.value = typedDate(target.value) ?? '';
+    try { native.showPicker(); } catch { /* no calendar available: typing still works */ }
+  };
+  native.addEventListener('change', () => {
+    if (!target || !native.value) return;
+    target.value = germanDate(native.value);
+    target.dispatchEvent(new Event('change', { bubbles: true }));
+    target.focus();
+  });
+  open.addEventListener('mousedown', (e) => e.preventDefault());
+  open.addEventListener('click', show);
+  const hide = () => { open.hidden = true; };
+  document.body.append(native, open);
+  document.addEventListener('focusin', (e) => {
+    const el = e.target as HTMLElement;
+    if (el === open) return;
+    if (el instanceof HTMLInputElement && el.dataset['date'] && !el.readOnly && !el.disabled) {
+      target = el;
+      const r = el.getBoundingClientRect();
+      open.style.cssText = `position:fixed;z-index:20;left:${Math.round(r.right - 28)}px;top:${Math.round(r.top + (r.height - 24) / 2)}px;width:24px;height:24px;padding:0;line-height:1`;
+      open.hidden = false;
+    } else hide();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'F4' && target && document.activeElement === target) { e.preventDefault(); show(); } });
+  document.addEventListener('scroll', hide, true);
+}
+
 /** The editor for one value, chosen by the kind of the column. A value that a date or number box cannot show stays visible as text. */
 export function makeEditor(data: ProjectData, row: string[], col: number, multiline = false): Editor {
   const kind = columnKind(data, col), def = fieldDef(data, col), value = row[col] ?? '';
@@ -41,7 +84,16 @@ export function makeEditor(data: ProjectData, row: string[], col: number, multil
     if (value.includes('\n')) { const shown = h('input', { type: 'text', readOnly: true, title: 'Mehrzeiliger Text: im Formular bearbeiten' }); shown.value = value.replace(/\n/g, ' ⏎ '); return shown; }
   }
   const shown = kind === 'date' ? dateKey(value) : kind === 'number' ? (Number.isFinite(numberValue(value)) ? String(numberValue(value)) : null) : value;
-  const typed = (kind === 'date' || kind === 'number') && (shown !== null || !value.trim());
+  if (kind === 'date' && !computed) {
+    // A native date box swallows partial keyboard input; a text box with German notation does not.
+    const date = h('input', { type: 'text', inputMode: 'numeric', placeholder: 'TT.MM.JJJJ', maxLength: 10, title: 'Datum als TT.MM.JJJJ eingeben, z. B. 11.10.2026 oder 111026' });
+    date.dataset['date'] = '1';
+    pickerSetup();
+    date.value = germanDate(value);
+    date.addEventListener('change', () => { const k = typedDate(date.value); if (k) date.value = germanDate(k); });
+    return date;
+  }
+  const typed = kind === 'number' && (shown !== null || !value.trim());
   const input = h('input', { type: typed ? kind : 'text', readOnly: computed });
   if (typed && kind === 'number') { input.step = 'any'; if (def) input.dataset['decimal'] = '1'; }
   input.value = typed ? shown ?? '' : value;

@@ -35,6 +35,8 @@ export const INVENTORY: Record<string, Availability> = {
   preview: excluded('Liest eine Datei von einem beliebigen Pfad; Dateien kommen nur über den Dialog.'),
   settings: excluded('Enthält Pfade des Rechners.'),
   formerRoots: excluded('Enthält Pfade des Rechners.'),
+  previewRows: excluded('Liest eine Datei von einem beliebigen Pfad.'),
+  versionZip: excluded('Schreibt eine Datei an einen beliebigen Pfad.'),
   backupFile: excluded('Liefert einen Pfad des Rechners.'),
   // writes, only through a change plan with approval
   planChanges: tool('change_propose'),

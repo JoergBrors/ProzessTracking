@@ -1316,7 +1316,53 @@ export class AppService {
 
   preview(path: string) {
     const { info, data } = readPtdb(path);
-    return { name: info.name, uuid: info.uuid, revision: info.revision, updatedAt: info.updatedAt, objects: data.rows.length, steps: data.steps.length };
+    // Comparison with the live project of the same ID: lets people check a version before restoring it.
+    let compare: { revision: number; objects: number; added: string[]; removed: string[]; changedCells: number; changedObjects: { id: string; fields: string[] }[] } | null = null;
+    try {
+      if (this.repo.list().some((p) => p.uuid === info.uuid)) {
+        const now = this.repo.data(info.uuid), live = new Map(now.rows.map((r) => [r[now.id] ?? '', r])), old = new Map(data.rows.map((r) => [r[data.id] ?? '', r]));
+        const changedObjects: { id: string; fields: string[] }[] = [];
+        let changedCells = 0;
+        for (const [id, r] of old) {
+          const l = live.get(id);
+          if (!l) continue;
+          const fields = data.headers.filter((h, c) => { const lc = now.headers.indexOf(h); return lc >= 0 && (r[c] ?? '') !== (l[lc] ?? ''); });
+          if (fields.length) { changedCells += fields.length; changedObjects.push({ id, fields }); }
+        }
+        compare = {
+          revision: this.repo.info(info.uuid).revision, objects: now.rows.length,
+          added: [...live.keys()].filter((id) => !old.has(id)).slice(0, 50), removed: [...old.keys()].filter((id) => !live.has(id)).slice(0, 50),
+          changedCells, changedObjects: changedObjects.slice(0, 50),
+        };
+      }
+    } catch { compare = null; }
+    return { name: info.name, uuid: info.uuid, revision: info.revision, updatedAt: info.updatedAt, objects: data.rows.length, steps: data.steps.length, compare };
+  }
+
+  /** The objects of a stored version for the overlay: at most 200 rows. */
+  previewRows(path: string) {
+    const { data } = readPtdb(path);
+    return { headers: data.headers, rows: data.rows.slice(0, 200), total: data.rows.length };
+  }
+
+  /** A stored version as a ZIP: project file, Excel table, read-me and checksums. Nothing of the live project is touched. */
+  versionZip(path: string, dest: string) {
+    const { info, data } = readPtdb(path);
+    const tmp = dest + '.' + randomUUID().slice(0, 8) + '.tmp';
+    try {
+      const files: Record<string, string | Buffer> = {
+        'LIESMICH.txt': [`Projekt: ${info.name}`, `Revision: ${info.revision}`, `Stand: ${info.updatedAt}`, `Objekte: ${data.rows.length}`, '',
+          'projekt.ptdb  Projektdatei zum Öffnen in ProzessTracking', 'objekte.xlsx  Objekttabelle dieser Version', 'Die Datei ist nicht verschlüsselt und kann personenbezogene Daten enthalten.'].join('\r\n'),
+        'projekt.ptdb': readFileSync(path), 'objekte.xlsx': xlsx(excelRows(data)),
+      };
+      files['SHA256SUMS.txt'] = Object.entries(files).map(([n, c]) => `${hashOf(Buffer.from(c))}  ${n}`).join('\n') + '\n';
+      writeFileSync(tmp, zip(files));
+      renameSync(tmp, dest);
+    } catch (e) {
+      throw Error('ZIP fehlgeschlagen: ' + explain(e));
+    } finally {
+      rmSync(tmp, { force: true });
+    }
   }
 
   importCopy(path: string) {
