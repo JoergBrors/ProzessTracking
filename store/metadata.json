@@ -14,7 +14,7 @@
         "Sicherungen mit Prüfsumme und optionalem Zweitordner",
         "Optionaler KI-Assistent mit eigenem Anbieterzugang, nur nach Einwilligung"
       ],
-      "releaseNotes": "Neu: Datenschutzhinweis mit Zustimmung je KI-Anbieter und Widerruf; KI-Antworten lassen sich melden.",
+      "releaseNotes": "Neu: Datum per Tastatur (TT.MM.JJJJ) mit Datumspicker; Sicherungen zeigen jede gespeicherte Version in einem Seitenfenster mit Vergleich, Datenvorschau und ZIP-Export; die Einführung wurde korrigiert.",
       "keywords": ["Prozess", "Tracking", "Projektverfolgung", "Excel", "Fortschritt", "Fristen", "Offline"]
     },
     "en-us": {
@@ -30,7 +30,7 @@
         "Backups with checksum and optional second folder",
         "Optional AI assistant with your own provider account, only after consent"
       ],
-      "releaseNotes": "New: privacy notice with consent per AI provider and withdrawal; AI answers can be reported.",
+      "releaseNotes": "New: dates can be typed (DD.MM.YYYY) with a date picker; backups show every stored version in a side panel with comparison, data preview and ZIP export; the introduction was fixed.",
       "keywords": ["process", "tracking", "project tracking", "excel", "progress", "deadlines", "offline"]
     }
   }
