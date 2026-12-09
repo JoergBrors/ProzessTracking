@@ -184,3 +184,5 @@ Nicht geprüft: Developer-ID-Signatur und Notarisierung, Upload in den Microsoft
 **Version 3.0.1 (08.12.2026):** Datenschutz und Einwilligung (#22), Store-Medienpaket (#24). Der Eigentümer hat Tag und Veröffentlichung angeordnet; unsignierte Windows-Installer, keine Store-Einreichung.
 
 **Version 3.0.2 (09.12.2026):** Datumseingabe per Tastatur mit Datumspicker, Versionsprüfung der Sicherungen im Seitenfenster (Vergleich, Datenvorschau, ZIP), Korrektur der Einführung (#27). Vorbereitet; Tag und Veröffentlichung nur nach Freigabe des Eigentümers.
+
+**Version 3.0.3 (09.12.2026):** Nur Test: der visuelle Vergleich meldet alle veralteten Referenzbilder (`expect.soft`), damit die CI-Läufe neue Referenzen liefern. Kein Funktionsunterschied zu 3.0.2.

@@ -174,7 +174,8 @@ test('visueller Vergleich je Plattform', async () => {
     for (const view of ['Dashboard', 'Objekte', 'Prozessvorlage', 'Eingabelayout']) {
       await nav(page, view);
       await expect(page.locator('#title')).toHaveText(view);
-      await expect(page).toHaveScreenshot(`${theme}-${view}.png`, { mask: [page.locator('#status')], maxDiffPixelRatio: 0.01, clip });
+      // soft: one CI run reports every outdated baseline, not only the first
+      await expect.soft(page).toHaveScreenshot(`${theme}-${view}.png`, { mask: [page.locator('#status')], maxDiffPixelRatio: 0.01, clip });
     }
   }
   await app.close();
