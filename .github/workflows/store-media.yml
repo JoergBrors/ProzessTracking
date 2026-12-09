@@ -4,6 +4,17 @@ name: Microsoft Store Media & Publishing Assets
 on:
   push:
     tags: ["v*"]
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
+      trailer:
+        type: boolean
+        default: true
+      four_k:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       version:
@@ -32,7 +43,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 45
     env:
-      PT_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
+      PT_VERSION: ${{ inputs.version || (github.ref_type == 'tag' && github.ref_name || '') }}
       VOICE_URL: https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/de/de_DE/thorsten/medium
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

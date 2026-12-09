@@ -49,7 +49,7 @@ test('Store-Medien: Workflow startet nur manuell oder per Tag, ohne Geheimnisse 
   const code = readFileSync(new URL('../../.github/workflows/store-media.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
     .split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
   const on = code.slice(code.indexOf('\non:\n') + 5, code.indexOf('\npermissions:'));
-  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]), ['push', 'workflow_dispatch']);
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]), ['push', 'workflow_call', 'workflow_dispatch']); // workflow_call: only the workflow "Prepare release" (tag p*) uses it
   assert.match(on, /tags: \["v\*"\]/);
   assert.ok(!/branches|pull_request/.test(on));
   assert.ok(!/secrets\.|environment:|STORE_PUBLISH|store-submit|gh release (create|edit)/.test(code));
