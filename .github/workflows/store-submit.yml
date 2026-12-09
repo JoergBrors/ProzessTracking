@@ -72,8 +72,9 @@ jobs:
         run: |
           msstore reconfigure --tenantId "$TENANT" --sellerId "$SELLER" --clientId "$CLIENT" --clientSecret "$CLIENT_SECRET"
           # Order matters: publish creates a fresh draft (and drops pending metadata), so the texts come after it.
-          # msstore v0.4.4: -i is a DIRECTORY (--inputDirectory), not a file; the docs for newer versions call it --inputFile.
-          msstore publish upload -i upload -id "$STORE_PRODUCT_ID" --noCommit
+          # msstore v0.4.4: for a package, the FILE itself is the first argument (MSIXProjectPublisher.CanPublishAsync checks the extension .msix/.msixbundle/.msixupload).
+          # A directory there is taken as a project (Electron, ...) and fails with "could not find a project publisher"; -i would then have to be a directory.
+          msstore publish "$(ls upload/*.msixupload | head -1)" -id "$STORE_PRODUCT_ID" --noCommit
           msstore submission get "$STORE_PRODUCT_ID" > "$RUNNER_TEMP/draft.raw"
           node -e "const t=require('fs').readFileSync(process.env.RUNNER_TEMP+'/draft.raw','utf8');require('fs').writeFileSync(process.env.RUNNER_TEMP+'/draft.json',t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))"
           node scripts/store/merge-metadata.mjs "$RUNNER_TEMP/draft.json" "$RUNNER_TEMP/draft.merged.json"
