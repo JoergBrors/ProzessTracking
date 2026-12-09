@@ -43,3 +43,8 @@ lässt, ist offen. Die Daten selbst sind sofort in der Datenbank gespeichert.
 ## Nicht ausgeführt
 Echtes OneDrive, VoiceOver, Narrator/NVDA, echtes Kontrastdesign, mehrere Monitore, Intune/FSLogix/AVD, Intel-Mac,
 Excel für Mac oder Web mit Delegationsdateien, Test durch Anwender, Signierung (zurückgestellt).
+
+## Nachtrag Version 3.0.2 (09.12.2026, Windows 11 Pro x64, lokal)
+Unit 353 bestanden, 1 übersprungen. End-to-End und axe 83 bestanden. Neu abgedeckt: Datum per Tastatur (`typedDate`),
+Vergleich, Datenvorschau und ZIP einer Sicherung, Einführung Schritt 2 nach 3. **Nicht geprüft:** Datumspicker, ZIP-Export
+und Daten-Overlay von Hand in der laufenden App; PDF-Seitenlayout des Handbuchs; CI-Läufe.

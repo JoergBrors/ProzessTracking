@@ -1,7 +1,12 @@
 # Implementierungsstatus
-Stand 06.12.2026 · Branch `feature/desktop-app` (PR #4, nicht gemergt) · Version 0.9.2
+Stand 09.12.2026 · Version 3.0.2 (PR #27 und #28 gemergt; Tag und Veröffentlichung stehen aus)
 
 [Soll-Ist](docs/soll-ist.md) · [Testbericht](docs/test-report.md) · [Checkliste](docs/abnahme-checkliste.md)
+
+## Neu in 3.0.2
+- **Datumseingabe:** Datumsfelder sind Textfelder mit `TT.MM.JJJJ` (auch `11.10.26`, `111026`, `11.10.`); zusätzlich Datumspicker über das Kalendersymbol oder F4. Gespeichert wird ISO.
+- **Sicherungen:** Projektfilter; „Version ansehen“ öffnet ein Seitenfenster mit dem Verlauf aller gespeicherten Stände des Projekts, dem Vergleich mit dem aktuellen Stand, „Daten ansehen“ (Overlay, höchstens 200 Zeilen) und „Als ZIP speichern“. Die Aufbewahrung (heute und vier Tage davor) ist unverändert; Zwischenrevisionen werden nicht als Datei gesichert.
+- **Einführung:** Der in Schritt 2 geöffnete Übungsimport bleibt in Schritt 3 erhalten.
 
 ## Seit RC3 (in RC5 enthalten)
 - Frühere Sicherungsordner wiederherstellbar; Aufbewahrung für archivierte und gelöschte Projekte; endgültiges Löschen.

@@ -1,14 +1,16 @@
 # ProzessTracking – NE4 Browser-PoC
 Version 0.8 · 04.12.2026
 
-## Desktop-App (Release Candidate 0.9.2)
+## Desktop-App (Version 3.0.2)
 macOS/Windows, offline, SQLite, mehrere Projekte, automatische Sicherungen. `npm ci && npm start`.
 [Anwenderanleitung](docs/user-guide.md) · [Entwicklung](docs/development.md) · [Architektur](docs/architecture-desktop.md) ·
 [Soll-Ist](docs/soll-ist.md) · [Testbericht](docs/test-report.md) · [Datenschutz](docs/privacy.md) · [Release](docs/release.md) ·
 [Windows-Deployment](docs/windows-deployment.md) · [macOS-Signierung](docs/signing-macos.md) · [Abnahme-Checkliste](docs/abnahme-checkliste.md).
 Hilfe in der App (F1), Demoprojekte, eigene Erklärungen je Projekt, Delegation als Excel mit Rückimport
 ([ADR 0016](docs/adr/0016-integrated-help-and-delegation.md)).
-Noch kein freigegebenes Release.
+Neu in 3.0.2: Datum per Tastatur (`TT.MM.JJJJ`, auch `11.10.26`) mit Datumspicker; unter „Sicherungen“ lässt sich jede
+gespeicherte Version in einem Seitenfenster prüfen (Verlauf, Vergleich mit dem aktuellen Stand, Datenvorschau, ZIP-Export).
+Tag, Veröffentlichung und Store-Einreichung nur nach Freigabe des Eigentümers ([Release](docs/release.md)).
 
 ## Sofort testen – kein Deployment
 - [Browser-Vorschau (Drittanbieter, ausschließlich fiktive Daten)](https://htmlpreview.github.io/?https://github.com/JoergBrors/ProzessTracking/blob/main/index.html)
