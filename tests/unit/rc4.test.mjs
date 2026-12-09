@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { DEMOS, practiceSheets } from '../../dist/domain/demos.js';
@@ -174,4 +174,20 @@ test('Demo D: Praxisprojekt mit rund 300 Wohneinheiten, allen Zuständen und ohn
   assert.deepEqual(validate(DEMOS.d.data(today)), d, 'deterministic');
   const service = setup(t);
   assert.equal(service.open(service.createExample('d')).data.rows.length, d.rows.length === 0 ? 0 : service.open(service.createExample('d')).data.rows.length);
+});
+
+test('Version ansehen: Vergleich mit dem aktuellen Stand, Datenvorschau und ZIP einer Sicherung', async (t) => {
+  const service = setup(t);
+  const a = service.createDemo('A');
+  await service.backup(a);
+  const point = service.restorePoints().points.find((p) => p.uuid === a);
+  const path = service.backupFile(a, point.createdAt);
+  assert.equal(service.preview(path).compare.changedCells, 0);
+  const rows = service.previewRows(path);
+  assert.ok(rows.total > 0 && rows.rows.length <= 200 && rows.headers.length > 0);
+  const zipPath = join(tempDir(), 'version.zip');
+  service.versionZip(path, zipPath);
+  const bytes = readFileSync(zipPath);
+  assert.equal(bytes.subarray(0, 2).toString(), 'PK');
+  for (const name of ['projekt.ptdb', 'objekte.xlsx', 'SHA256SUMS.txt', 'LIESMICH.txt']) assert.ok(bytes.includes(Buffer.from(name)), name);
 });

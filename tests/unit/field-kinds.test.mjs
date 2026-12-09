@@ -41,3 +41,18 @@ test('delegation file: native date and number cells with a check; an unchanged r
   const returned = { project: 'u', delegation: 'd', columns: data.headers.slice(1), original: [['1', ...data.rows[0].slice(1)]], entry: [['1', '2027-03-15', '1234.5', '25', 'Ja']] };
   assert.deepEqual(merge(data, returned, null).changes, []);
 });
+
+test('Datum per Tastatur: TT.MM.JJJJ, zweistellig, ohne Trennzeichen, ungültig bleibt Text', async () => {
+  const { typedDate, germanDate, canonical } = await import('../../dist/domain/values.js');
+  const today = new Date(2026, 11, 9);
+  assert.equal(typedDate('11.10.2026', today), '2026-10-11');
+  assert.equal(typedDate('11.10.26', today), '2026-10-11');
+  assert.equal(typedDate('111026', today), '2026-10-11');
+  assert.equal(typedDate('11102026', today), '2026-10-11');
+  assert.equal(typedDate('1.2.', today), '2026-02-01');
+  assert.equal(typedDate('31.02.2026', today), null);
+  assert.equal(typedDate('11.10.1121', today), null);
+  assert.equal(germanDate('2026-10-11'), '11.10.2026');
+  assert.equal(canonical('date', '11.10.26'), '2026-10-11');
+  assert.equal(canonical('date', 'bald'), 'bald');
+});

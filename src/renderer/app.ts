@@ -108,6 +108,17 @@ async function openDock() {
   dockToggle.setAttribute('aria-expanded', 'true');
 }
 
+// Other views (version check in "Sicherungen") use the same panel with their own content.
+state.side = (title, content) => {
+  dock.setAttribute('aria-label', title);
+  dock.replaceChildren(h('div', { className: 'toolbar' }, h('h2', {}, title), h('span', { className: 'spacer' }), button('Schließen', closeDock)), content);
+  setDockWidth(Number(localStorage.getItem('pt.dockWidth')));
+  dock.hidden = false;
+  document.body.classList.add('docked');
+  dockToggle.setAttribute('aria-expanded', 'true');
+};
+state.closeSide = closeDock;
+
 let generation = 0;
 state.render = async () => {
   const mine = ++generation;

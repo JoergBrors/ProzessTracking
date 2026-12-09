@@ -11,20 +11,58 @@ export function applyAppearance(settings: { theme: string; fontScale: number }) 
   document.documentElement.dataset['scale'] = String(settings.fontScale);
 }
 
+/** The objects of a stored version, read-only, in an overlay above everything. */
+function dataOverlay(info: any, v: { headers: string[]; rows: string[][]; total: number }) {
+  const box: HTMLDialogElement = h('dialog', { className: 'privacy version-data', 'aria-label': 'Daten der Version' },
+    h('div', { className: 'toolbar' }, h('h2', {}, `${info.name} · Revision ${info.revision}`), h('span', { className: 'spacer' }), button('Schließen', () => box.close())),
+    h('p', { className: 'muted' }, `Nur lesen. ${v.total > v.rows.length ? `Die ersten ${v.rows.length} von ${v.total} Objekten.` : `${v.total} Objekte.`}`),
+    table(v.headers, v.rows.map((r) => v.headers.map((_, i) => r[i] ?? '')), 'Objekte der Version'));
+  box.addEventListener('close', () => box.remove());
+  document.body.append(box);
+  box.showModal();
+}
+
+/** What differs between a stored version and the project as it is now. */
+function compareView(info: any): HTMLElement {
+  const c = info.compare;
+  if (!c) return h('p', { className: 'muted' }, 'Kein aktuelles Projekt mit dieser ID vorhanden: Die Version kann nur als Kopie importiert werden.');
+  const list = (title: string, ids: string[]) => (ids.length ? h('p', {}, h('strong', {}, title + ': '), ids.join(', ')) : '');
+  return h('div', {}, h('h3', {}, 'Vergleich mit dem aktuellen Stand (Revision ' + c.revision + ')'),
+    h('p', {}, `Jetzt ${c.objects} Objekte, in dieser Version ${info.objects}. ${c.changedCells} Werte in ${c.changedObjects.length} Objekten weichen ab; seit dieser Version neu: ${c.added.length}, seitdem entfernt: ${c.removed.length}. Beim Ersetzen gehen die Änderungen seit dieser Version verloren (vorher wird gesichert).`),
+    list('Seitdem neu', c.added), list('In dieser Version, jetzt entfernt', c.removed),
+    c.changedObjects.length ? table(['Objekt', 'Abweichende Felder'], c.changedObjects.map((o: any) => [o.id, o.fields.join(', ')]), 'Abweichungen zum aktuellen Stand') : '');
+}
+
 export async function backupsView(root: HTMLElement) {
   const { roots, points, full } = await pt['restorePoints']!();
-  const preview = h('div', { 'aria-live': 'polite' });
-  const show = (info: any) => {
+  const finish = (action: () => Promise<string>, done: string) => run(async () => { await action(); state.closeSide(); state.open = null; await state.render(); }, done);
+  // A version is checked in the side panel, with its own history of all stored versions of the project.
+  const inspect = (info: any, from?: any) => {
     if (!info) return;
-    const finish = (action: () => Promise<string>, done: string) => run(async () => { await action(); state.open = null; await state.render(); }, done);
-    preview.replaceChildren(h('section', {}, h('h2', {}, 'Vorschau'),
+    const sameProject = points.filter((q: any) => q.uuid === info.uuid);
+    const box = h('div', { 'aria-live': 'polite' });
+    const history = h('ol', { className: 'version-history', 'aria-label': 'Verlauf der gesicherten Versionen' });
+    for (const q of sameProject) {
+      const current = from && q.createdAt === from.createdAt && q.root === from.root;
+      history.append(h('li', {}, button(`${date(q.createdAt)} · Rev. ${q.revision}${q.valid ? '' : ' (beschädigt)'}`, () => run(async () => inspect(await pt['previewBackup']!(q.uuid, q.createdAt, q.root), q)), { disabled: !q.valid, 'aria-current': current ? 'true' : 'false' })));
+    }
+    box.append(h('h3', {}, 'Prüfung'),
       h('p', {}, `${info.name} · Revision ${info.revision} · Stand ${date(info.updatedAt)} · ${info.objects} Objekte, ${info.steps} Schritte · Integrität und Schema geprüft`),
+      compareView(info),
       h('div', { className: 'toolbar' },
+        button('Daten ansehen …', () => run(async () => dataOverlay(info, await pt['previewedRows']!()))),
+        button('Als ZIP speichern …', () => run(async () => {
+          if (!confirm(PRIVACY)) return;
+          if (!(await pt['exportPreviewedZip']!())) throw Error('Export abgebrochen.');
+        }, '✓ ZIP gespeichert')),
         button('Als unabhängige Kopie importieren', () => finish(() => pt['importPreviewed']!(), '✓ Als Kopie importiert'), { className: 'primary' }),
         button('Vorhandenes Projekt ersetzen …', () => {
           if (confirm('Das vorhandene Projekt mit derselben ID wird ersetzt. Vorher wird es gesichert. Fortfahren?')) return finish(() => pt['replacePreviewed']!(), '✓ Projekt ersetzt');
-        }), tip('replace'))));
+        }), tip('replace')),
+      h('h3', {}, 'Verlauf dieses Projekts (' + sameProject.length + ' Stände)'), history);
+    state.side('Version ansehen: ' + info.name, box);
   };
+  const show = (info: any, from?: any) => inspect(info, from);
   const open = state.open;
   const exportAs = (format: string) => run(async () => {
     if (!confirm(PRIVACY)) return;
@@ -45,14 +83,22 @@ export async function backupsView(root: HTMLElement) {
     button('Weiteren Sicherungsordner hinzufügen …', () => run(async () => { if (await pt['addBackupRoot']!()) await state.render(); }))));
 
   const shortRoot = (path: string) => (path === roots[0].path ? 'aktueller Ordner' : path);
+  const names = [...new Map<string, string>(points.map((p: any) => [p.uuid, p.projectName])).entries()];
+  const projectFilter = select([['', `Alle Projekte (${points.length} Stände)`], ...names.map(([u, n]): [string, string] => [u, n])], open?.uuid && names.some(([u]) => u === open.uuid) ? open.uuid : '', { 'aria-label': 'Sicherungsstände nach Projekt filtern' });
+  const listBox = h('div', {});
   root.append(h('section', {}, h('h2', {}, 'Wiederherstellen ', tip('restore')),
-    button('Andere .ptdb-Datei prüfen …', () => run(async () => show(await pt['previewFile']!()))), preview,
+    button('Andere .ptdb-Datei prüfen …', () => run(async () => show(await pt['previewFile']!()))),
     h('p', { className: 'muted' }, 'Aufbewahrung: heute und vier Tage davor ', tip('retention')),
-    points.length ? table(['Datum', 'Projekt', 'Revision', 'Speicherort', 'Zustand', 'Aktion'], points.map((p: any) => [
+    projectFilter, listBox));
+  const shownPoints = () => points.filter((p: any) => !projectFilter.value || p.uuid === projectFilter.value);
+  const drawPoints = () => listBox.replaceChildren(
+points.length ? table(['Datum', 'Projekt', 'Revision', 'Speicherort', 'Zustand', 'Aktion'], shownPoints().map((p: any) => [
       date(p.createdAt), p.projectName + (p.deleted ? ' (gelöscht)' : p.archived ? ' (archiviert)' : ''), p.revision, p.locations.map(shortRoot).join(' · '),
       h('span', {}, p.valid ? 'gültig' : 'beschädigt', p.reserve ? ' ' : '', p.reserve ? pill('Sicherheitsreserve, bleibt erhalten') : ''),
-      button('Prüfen', () => run(async () => show(await pt['previewBackup']!(p.uuid, p.createdAt, p.root))), { disabled: !p.valid, 'aria-label': 'Sicherung ' + p.projectName + ' vom ' + date(p.createdAt) + ' prüfen' }),
-    ]), 'Sicherungsstände') : h('p', {}, 'Noch keine Sicherungen.')));
+      button('Version ansehen', () => run(async () => show(await pt['previewBackup']!(p.uuid, p.createdAt, p.root), p)), { disabled: !p.valid, 'aria-label': 'Sicherung ' + p.projectName + ' vom ' + date(p.createdAt) + ' prüfen' }),
+    ]), 'Sicherungsstände') : h('p', {}, 'Noch keine Sicherungen.'));
+  projectFilter.onchange = drawPoints;
+  drawPoints();
 
   const gone = [...new Map<string, string>(points.filter((p: any) => p.deleted).map((p: any) => [p.uuid, p.projectName])).entries()];
   if (gone.length) {

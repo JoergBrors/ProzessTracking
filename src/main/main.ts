@@ -155,6 +155,13 @@ function registerIpc(service: ReturnType<typeof startService>) {
       const path = await pickOpen('ptdb', 'ProzessTracking-Datei öffnen', ['ptdb']);
       return path ? preview(path) : null;
     },
+    previewedRows: () => service('previewRows', chosen()),
+    exportPreviewedZip: async () => {
+      const path = await pickSave('save_zip', 'ProzessTracking-Version.zip');
+      if (!path) return false;
+      await service('versionZip', chosen(), path);
+      return true;
+    },
     importPreviewed: () => service('importCopy', chosen()),
     replacePreviewed: () => service('restoreReplace', chosen()),
     exportProject: async (uuid: string, format: string) => {

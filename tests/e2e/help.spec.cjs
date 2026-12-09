@@ -127,6 +127,21 @@ test('Demoprojekte anlegen und zurücksetzen, Übungsimport der Musterarbeitsmap
   await app.close();
 });
 
+test('Einführung: der in Schritt 2 geöffnete Übungsimport steht in Schritt 3 noch da', async () => {
+  const { app, page, errors } = await launch({ practice: 'muster.xlsx' });
+  await menu(app, 'Einführung starten');
+  const tour = page.getByRole('region', { name: 'Einführung' });
+  await tour.getByRole('button', { name: 'Weiter' }).click();
+  await expect(tour).toContainText('Einführung 2 von 9');
+  await page.getByRole('button', { name: 'Übungsimport (Demo C)' }).click();
+  await expect(page.getByLabel('Tabellenblatt')).toBeVisible();
+  await tour.getByRole('button', { name: 'Weiter' }).click();
+  await expect(tour).toContainText('Einführung 3 von 9');
+  await expect(page.getByLabel('Tabellenblatt')).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
 test('Einführung: neun Schritte, überspringen, abbrechen, erneut starten, eigene Projekte unverändert', async () => {
   const { app, page, errors } = await launch();
   await demo(page, 'NE4-Demo anlegen');
@@ -1507,12 +1522,12 @@ test('Felddefinitionen: Typ Datum ändert das Eingabefeld und wandelt lesbare We
   await expect(page.locator('#status')).toContainText('Felddefinitionen gespeichert');
   await nav(page, 'Objekte');
   await button(page, 'Tabelle').click();
-  await expect(cell).toHaveValue('2027-03-15');
+  await expect(cell).toHaveValue('15.03.2027');
   // the other rows hold street names: they stay visible as text
   await expect(page.locator('input[data-row="1"][data-col="1"]')).toHaveAttribute('type', 'text');
-  await expect(cell).toHaveAttribute('type', 'date');
+  await expect(cell).toHaveAttribute('placeholder', 'TT.MM.JJJJ');
   await button(page, 'Formular').click();
-  await expect(page.locator('#field-1')).toHaveAttribute('type', 'date');
+  await expect(page.locator('#field-1')).toHaveAttribute('placeholder', 'TT.MM.JJJJ');
   expect(errors).toEqual([]);
   await app.close();
 });

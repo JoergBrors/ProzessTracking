@@ -164,10 +164,12 @@ export function endTour() {
 
 async function goTo(next: number) {
   showAllForTour(true);
+  // Steps on the same view keep it as it is: the import panel opened in one step is needed in the next.
+  const same = step >= 0 && next >= 0 && TOUR[step]?.view === TOUR[next]!.view && state.view === TOUR[next]!.view;
   step = next;
   const s = TOUR[step]!;
   state.view = s.view;
-  await state.render();
+  if (!same) await state.render();
   const last = step === TOUR.length - 1;
   document.getElementById('tour')!.replaceChildren(h('section', { 'aria-label': 'Einführung' },
     h('h2', { id: 'tour-title', tabIndex: -1 }, `Einführung ${step + 1} von ${TOUR.length}: ${s.title}`), h('p', {}, s.text),

@@ -17,6 +17,28 @@ export function dateKey(v: unknown): string | null {
   return z.toISOString().slice(0, 10);
 }
 
+/**
+ * A date as people type it on the keyboard: 11.10.2026, 11.10.26, 11102026, 111026, 11.10. (current year) or ISO.
+ * Returns the ISO day or null. Two-digit years mean 20xx.
+ */
+export function typedDate(v: unknown, today = new Date()): string | null {
+  const x = String(v ?? '').trim();
+  // Six or eight digits without separators are typed days (111026), not Excel serial numbers.
+  const strict = /^\d{6}$|^\d{8}$/.test(x) ? null : dateKey(x);
+  if (strict) return strict;
+  let m = x.match(/^(\d{1,2})[.\-/ ](\d{1,2})[.\-/ ]?(\d{2}|\d{4})?$/);
+  if (!m) m = x.match(/^(\d{2})(\d{2})(\d{4}|\d{2})$/);
+  if (!m) return null;
+  const year = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : today.getFullYear();
+  return dateKey(`${String(year).padStart(4, '0')}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}`);
+}
+
+/** ISO day as German TT.MM.JJJJ; anything else unchanged. */
+export function germanDate(v: unknown): string {
+  const k = dateKey(v);
+  return k ? `${k.slice(8)}.${k.slice(5, 7)}.${k.slice(0, 4)}` : String(v ?? '');
+}
+
 /** Local calendar day. */
 export function todayKey(d = new Date()): string {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -42,7 +64,7 @@ export function norm(v: unknown): string {
 export function canonical(kind: Kind, v: unknown): string {
   const x = String(v ?? '');
   if (kind === 'status') return norm(x);
-  if (kind === 'date') return dateKey(x) || x;
+  if (kind === 'date') return typedDate(x) || x;
   if (kind === 'yesno' || kind === 'approval') {
     const k = x.trim().toLowerCase();
     if (['ja', 'true', '1', 'x', 'yes', 'erledigt'].includes(k)) return 'Ja';
