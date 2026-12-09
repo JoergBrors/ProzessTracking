@@ -1,16 +1,23 @@
 # Prepare release: a pushed tag p<version> (for example p3.0.2) prepares the release BEFORE the real tag v<version> is set.
-#   1. Reference images for the visual comparison, made on the CI runners (Windows x64, macOS arm64), then checked once more for stability.
+#   1. Reference images for the visual comparison, made on the CI runners (Windows x64; macOS arm64 only if the owner wants it, see below), then checked once more for stability.
 #   2. The Store media package (screenshots, trailer, texts), as it is built for a v* tag.
 #   3. A pull request with the new images and the stamp tests/visual/BASELINE.json - only if something changed.
 # It stops there. It sets no v* tag, creates no release, talks to no Store, uses no secrets and merges nothing:
 # the owner looks at the pictures in the pull request, merges it, and then the tag v<version> follows (docs/release.md).
 # Also startable by hand (workflow_dispatch); the version is then read from package.json.
+# macOS only if the repository variable BUILD_MACOS is "true" or the box "macos" is ticked on a manual start. Each platform has its own stamp
+# (tests/visual/BASELINE.<platform>.json): a platform that was not built keeps its old images and its old stamp.
 # Needs in the repository settings: Actions > "Allow GitHub Actions to create and approve pull requests".
 name: Prepare release (tag p*, no release)
 on:
   push:
     tags: ["p[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Also make the macOS images (the repository variable BUILD_MACOS=true does the same for every run)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -21,14 +28,17 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      matrix: ${{ steps.v.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
       - id: v
-        name: Tag, package.json and main agree
+        name: Tag, package.json and main agree; which platforms
         shell: bash
+        env:
+          MAC: ${{ vars.BUILD_MACOS == 'true' || inputs.macos == true }}
         run: |
           version=$(node -p "require('./package.json').version")
           if [ "$GITHUB_REF_TYPE" = tag ]; then
@@ -37,16 +47,17 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The commit is not on main. Merge first, then tag."; exit 1; }
           if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null 2>&1; then echo "::error::Tag v$version already exists"; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # macOS only if the owner wants it (variable BUILD_MACOS or the box of a manual start)
+          win='{"os":"windows-2025","platform":"win32"}'
+          if [ "$MAC" = true ]; then list="$win,"'{"os":"macos-15","platform":"darwin"}'; else list="$win"; fi
+          echo "matrix={\"include\":[$list]}" >> "$GITHUB_OUTPUT"
 
   baselines:
     needs: check
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { os: windows-2025, platform: win32 }
-          - { os: macos-15, platform: darwin }
+      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -67,19 +78,14 @@ jobs:
         run: npx playwright test tests/e2e/features.spec.cjs -g "visueller Vergleich"
         env:
           PT_VISUAL: '1'
-      - name: Stamp (once, on Windows)
-        if: matrix.platform == 'win32'
-        run: node scripts/visual-baseline.mjs stamp
+      - name: Stamp of this platform
+        run: node scripts/visual-baseline.mjs stamp --platform ${{ matrix.platform }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: visual-baselines-${{ matrix.platform }}
-          path: tests/visual/${{ matrix.platform }}-*.png
-          if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: matrix.platform == 'win32'
-        with:
-          name: visual-baselines-stamp
-          path: tests/visual/BASELINE.json
+          path: |
+            tests/visual/${{ matrix.platform }}-*.png
+            tests/visual/BASELINE.${{ matrix.platform }}.json
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: failure()

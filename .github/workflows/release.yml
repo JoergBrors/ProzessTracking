@@ -1,4 +1,5 @@
-# Tag vX.Y.Z on main, or manual start from main: test, build, sign and notarize macOS (owner approval), create a DRAFT release.
+# Tag vX.Y.Z on main, or manual start from main: test, build, sign and notarize macOS (owner approval, only if macOS is switched on), create a DRAFT release.
+# macOS is switched on by the repository variable BUILD_MACOS = "true" or the box "macos" of a manual start.
 # Nothing is ever published automatically (issue #3). Windows installers are unsigned.
 # The environment "release-signing" must exist with a required reviewer (docs/release.md).
 name: Release (draft only)
@@ -12,19 +13,41 @@ on:
         type: choice
         options: [dry-run, draft]
         default: dry-run
+      macos:
+        description: Also build, sign and notarize macOS (the repository variable BUILD_MACOS=true does the same for every run)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
   group: release
   cancel-in-progress: false
 jobs:
+  # macOS (build, signing, notarization) only if the owner wants it: repository variable BUILD_MACOS = "true" or the box "macos" on a manual start.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      mac: ${{ steps.m.outputs.mac }}
+      publish: ${{ steps.m.outputs.publish }}
+    steps:
+      - id: m
+        shell: bash
+        env:
+          MAC: ${{ vars.BUILD_MACOS == 'true' || inputs.macos == true }}
+          PUBLISH: ${{ github.actor == github.repository_owner && (github.event_name == 'push' || (inputs.mode == 'draft' && github.ref == 'refs/heads/main')) }}
+        run: |
+          win='{"os":"windows-2025","platform":"win","arch":"x64"},{"os":"windows-11-arm","platform":"win","arch":"arm64"}'
+          mac='{"os":"macos-15","platform":"mac","arch":"arm64"}'
+          if [ "$MAC" = true ]; then list="$mac,$win"; else list="$win"; fi
+          echo "matrix={\"include\":[$list]}" >> "$GITHUB_OUTPUT"
+          echo "mac=$MAC" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
     strategy:
-      matrix:
-        include:
-          - { os: macos-15, platform: mac, arch: arm64 }
-          - { os: windows-2025, platform: win, arch: x64 }
-          - { os: windows-11-arm, platform: win, arch: arm64 }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -59,10 +82,8 @@ jobs:
           path: build.noindex/*.exe
           if-no-files-found: error
   sign:
-    needs: build
-    if: >-
-      github.actor == github.repository_owner &&
-      (github.event_name == 'push' || (inputs.mode == 'draft' && github.ref == 'refs/heads/main'))
+    needs: [plan, build]
+    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.mac == 'true'
     environment: release-signing
     strategy:
       matrix:
@@ -123,7 +144,9 @@ jobs:
           rm -rf "${RUNNER_TEMP:?}/credentials"
 
   draft:
-    needs: [build, sign]
+    needs: [plan, build, sign]
+    # Same condition as before (only a tag or a draft start from main), and: without macOS there is no signing job to wait for.
+    if: ${{ !cancelled() && needs.plan.outputs.publish == 'true' && needs.build.result == 'success' && (needs.plan.outputs.mac != 'true' || needs.sign.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -131,18 +154,24 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: signed-or-*
           path: files
           merge-multiple: true
       - name: Create the draft release
+        env:
+          MAC: ${{ needs.plan.outputs.mac }}
         run: |
           # The version may carry a suffix such as 0.9.0-rc.3.
-          [ "$GITHUB_REF_TYPE" = tag ] && tag="$GITHUB_REF_NAME" || tag="v$(ls files/*.dmg | head -1 | sed -E 's/.*ProzessTracking-(.*)-(arm64|x64)\.dmg/\1/')"
+          [ "$GITHUB_REF_TYPE" = tag ] && tag="$GITHUB_REF_NAME" || tag="v$(node -p "require('./package.json').version")"
           pre=""; case "$tag" in *-*) pre="--prerelease" ;; esac
           cd files
           rm -f ./*.sha256
-          sha256sum *.dmg *.exe > SHA256SUMS.txt
+          sha256sum $(ls *.dmg *.exe 2>/dev/null) > SHA256SUMS.txt
+          if [ "$MAC" = true ]; then mac_note='macOS: signiert und notarisiert.'; else mac_note='macOS: nicht enthalten (BUILD_MACOS ist aus).'; fi
           gh release create "$tag" ./* --draft $pre --target "$GITHUB_SHA" --title "ProzessTracking ${tag#v}" \
-            --notes "Entwurf aus Commit $GITHUB_SHA (alle Pakete). macOS: signiert und notarisiert. Windows: NICHT signiert. Vor Veröffentlichung docs/release.md abarbeiten."
+            --notes "Entwurf aus Commit $GITHUB_SHA. $mac_note Windows: NICHT signiert. Vor Veröffentlichung docs/release.md abarbeiten."

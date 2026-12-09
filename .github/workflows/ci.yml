@@ -1,4 +1,5 @@
 # Tests and unsigned installers on native runners. Only when a tag v* is pushed (owner's rule). No credentials, no releases.
+# macOS jobs (and the cross-system restore test) only run if the repository variable BUILD_MACOS is "true".
 name: CI
 on:
   push:
@@ -6,16 +7,29 @@ on:
 permissions:
   contents: read
 jobs:
+  # macOS is only built if the repository variable BUILD_MACOS is "true" (owner's switch; runners for macOS are often scarce).
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      mac: ${{ steps.m.outputs.mac }}
+    steps:
+      - id: m
+        shell: bash
+        env:
+          BUILD_MACOS: ${{ vars.BUILD_MACOS }}
+        run: |
+          win='{"os":"windows-2025","arch":"x64","platform":"win","tests":true},{"os":"windows-11-arm","arch":"arm64","platform":"win","tests":true}'
+          mac='{"os":"macos-15","arch":"arm64","platform":"mac","tests":true},{"os":"macos-15","arch":"x64","platform":"mac","tests":false}'
+          if [ "$BUILD_MACOS" = true ]; then list="$mac,$win"; echo "mac=true" >> "$GITHUB_OUTPUT"; else list="$win"; echo "mac=false" >> "$GITHUB_OUTPUT"; fi
+          echo "matrix={\"include\":[$list]}" >> "$GITHUB_OUTPUT"
+
   test-and-package:
+    needs: plan
     timeout-minutes: 35
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { os: macos-15, arch: arm64, platform: mac, tests: true }
-          - { os: macos-15, arch: x64, platform: mac, tests: false }
-          - { os: windows-2025, arch: x64, platform: win, tests: true }
-          - { os: windows-11-arm, arch: arm64, platform: win, tests: true }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -30,8 +44,8 @@ jobs:
       - if: matrix.tests
         run: npx playwright install chromium
       - name: Reference images are current (made before the tag, see docs/release.md)
-        if: matrix.tests
-        run: node scripts/visual-baseline.mjs check
+        if: matrix.tests && (matrix.os == 'windows-2025' || (matrix.platform == 'mac' && matrix.arch == 'arm64'))
+        run: node scripts/visual-baseline.mjs check --platforms ${{ matrix.platform == 'mac' && 'darwin' || 'win32' }}
       - if: matrix.tests
         run: npm test
         env:
@@ -151,7 +165,8 @@ jobs:
           retention-days: 7
 
   cross-platform-restore:
-    needs: test-and-package
+    needs: [plan, test-and-package]
+    if: needs.plan.outputs.mac == 'true'
     strategy:
       matrix:
         os: [macos-15, windows-2025]

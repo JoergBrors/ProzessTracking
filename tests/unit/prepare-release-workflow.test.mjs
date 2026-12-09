@@ -29,3 +29,11 @@ test('Vorbereitung: prüft Tag, package.json, main und freien v-Tag; Bilder nur 
   assert.match(code, /Stability/);
   assert.match(code, /needs: \[check, baselines\]/);
 });
+
+test('Vorbereitung: macOS nur mit Schalter (Variable BUILD_MACOS oder Feld macos), Stempel je Plattform', () => {
+  assert.match(code, /vars\.BUILD_MACOS == 'true' \|\| inputs\.macos == true/);
+  assert.match(code, /matrix: \$\{\{ fromJSON\(needs\.check\.outputs\.matrix\) \}\}/);
+  assert.match(code, /stamp --platform \$\{\{ matrix\.platform \}\}/);
+  assert.match(code, /BASELINE\.\$\{\{ matrix\.platform \}\}\.json/);
+  assert.ok(!/visual-baselines-stamp/.test(code));
+});
