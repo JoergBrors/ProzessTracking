@@ -39,4 +39,9 @@ test('Referenzbilder: eine Änderung an Oberfläche oder Demodaten macht den Ste
   assert.equal(checkStamp(root).ok, true);
   writeFileSync(join(root, 'src', 'domain', 'demos.ts'), 'neue Demodaten');
   assert.equal(checkStamp(root).ok, false);
+  writeFileSync(join(root, 'src', 'domain', 'demos.ts'), 'demo');
+  assert.equal(checkStamp(root).ok, true);
+  mkdirSync(join(root, 'tests', 'e2e'), { recursive: true });
+  writeFileSync(join(root, 'tests', 'e2e', 'features.spec.cjs'), 'anderer Test');
+  assert.equal(checkStamp(root).ok, false, 'der vergleichende Test gehört zum Stempel');
 });
