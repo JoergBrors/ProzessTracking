@@ -1,6 +1,6 @@
 # ADR 0029 – Backup & Recovery Plus: einstellbare Sicherungsstrategie und vollständige Historie
 
-Status: vorgeschlagen · 10.12.2026 · Titel laut Auftrag: *Backup & Recovery Plus – Configurable Backup Policy and Safe History Recovery* (Epic #39, `docs/v3/backup.md`)
+Status: angenommen · 10.12.2026 · Titel laut Auftrag: *Backup & Recovery Plus – Configurable Backup Policy and Safe History Recovery* (Epic #39, `docs/v3/backup.md`)
 
 ## Ausgangslage
 ADR 0013: Sicherung 60 s nach Änderungen, bei Projektwechsel, Beenden und als Tagesstand; behalten werden fünf Tage.
@@ -68,5 +68,5 @@ Dateien verlieren `local` und die UUIDs. Danach heutige Regelprüfung, geschütz
 Transaktion. Nach „Fehlende Projekte wiederherstellen“ sind die UUIDs neu; alte Einträge sind dann nicht zurücksetzbar.
 Wer zwischendurch eine ältere Programmversion benutzt, erzeugt Einträge ohne `full`, die frühere sperren.
 
-**Komprimierung (QW-12)** ist verschoben: Sie ändert Manifest, Prüfung, Spiegelung und Wiederherstellung, und ältere
+**Komprimierung (QW-12)** wird nicht umgesetzt (Entscheidung des Eigentümers): Sie ändert Manifest, Prüfung, Spiegelung und Wiederherstellung, und ältere
 Versionen könnten die Sicherungen nicht mehr lesen.
