@@ -14,7 +14,7 @@
         "Sicherungen mit Prüfsumme und optionalem Zweitordner",
         "Optionaler KI-Assistent mit eigenem Anbieterzugang, nur nach Einwilligung"
       ],
-      "releaseNotes": "Neu: Datum per Tastatur (TT.MM.JJJJ) mit Datumspicker; Sicherungen zeigen jede gespeicherte Version in einem Seitenfenster mit Vergleich, Datenvorschau und ZIP-Export; die Einführung wurde korrigiert.",
+      "releaseNotes": "Neu: Objekte löschen mit Papierkorb und Wiederherstellung; neue Objekte per Excel erfassen lassen, auch beliebig viele Zeilen; einstellbare Sicherungsstrategie; Änderungshistorie mit Filter und Zurücksetzen einzelner Werte. Behoben: Delegationsprofile lassen sich speichern.",
       "keywords": ["Prozess", "Tracking", "Projektverfolgung", "Excel", "Fortschritt", "Fristen", "Offline"]
     },
     "en-us": {
@@ -30,7 +30,7 @@
         "Backups with checksum and optional second folder",
         "Optional AI assistant with your own provider account, only after consent"
       ],
-      "releaseNotes": "New: dates can be typed (DD.MM.YYYY) with a date picker; backups show every stored version in a side panel with comparison, data preview and ZIP export; the introduction was fixed.",
+      "releaseNotes": "New: delete objects with a recycle bin and restore; collect new objects through Excel, with any number of rows; configurable backup policy; change history with filters and reverting single values. Fixed: delegation profiles can be saved.",
       "keywords": ["process", "tracking", "project tracking", "excel", "progress", "deadlines", "offline"]
     }
   }
