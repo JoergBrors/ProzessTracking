@@ -64,11 +64,11 @@ interface Cell { v: string; s: number; n?: boolean }
 interface Check { ref: string; formula: string; custom?: boolean; title?: string; error?: string }
 const cell = (v: string, s = PLAIN): Cell => ({ v, s });
 
-function sheet(rows: Cell[][], widths: number[], extra: { freeze?: boolean; validations?: Check[]; shade?: { ref: string; formula: string }[]; hidden?: number } = {}): string {
+function sheet(rows: Cell[][], widths: number[], extra: { freeze?: boolean; validations?: Check[]; shade?: { ref: string; formula: string }[]; hidden?: number; columnStyles?: (number | undefined)[] } = {}): string {
   const data = rows.map((r, i) => `<row r="${i + 1}">` + r.map((c, j) =>
     c.n ? `<c r="${colName(j)}${i + 1}" s="${c.s}"><v>${c.v}</v></c>` : `<c r="${colName(j)}${i + 1}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${escape(c.v)}</t></is></c>`).join('') + '</row>').join('');
   const views = extra.freeze ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '';
-  const cols = '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"${extra.hidden === i ? ' hidden="1"' : ''}/>`).join('') + '</cols>';
+  const cols = '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"${extra.hidden === i ? ' hidden="1"' : ''}${extra.columnStyles?.[i] === undefined ? '' : ` style="${extra.columnStyles[i]}"`}/>`).join('') + '</cols>';
   const checks = extra.validations?.length ? `<dataValidations count="${extra.validations.length}">` + extra.validations.map((v) =>
     `<dataValidation type="${v.custom ? 'custom' : 'list'}" allowBlank="1" showErrorMessage="1" errorTitle="${escape(v.title ?? 'Ungültiger Wert')}" error="${escape(v.error ?? 'Bitte einen Wert aus der Liste wählen.')}" sqref="${v.ref}"><formula1>${escape(v.formula)}</formula1></dataValidation>`).join('') + '</dataValidations>' : '';
   const shade = (extra.shade ?? []).map((s, i) => `<conditionalFormatting sqref="${s.ref}"><cfRule type="expression" dxfId="0" priority="${i + 1}"><formula>${escape(s.formula)}</formula></cfRule></conditionalFormatting>`).join('');
@@ -100,10 +100,10 @@ function requirementTexts(data: ProjectData, texts: string[], mode: Mode, col: n
 /** The workbook and what it contains: the service stores the content as the trusted baseline of this delegation. */
 export interface Handout { file: Buffer; objects: string[]; columns: string[]; values: string[][]; /** keys of the rows for new objects */ fresh: string[] }
 
-export function delegationWorkbook(data: ProjectData, project: { uuid: string; name: string }, rowIndices: number[], modes: Mode[], today: string, issuedId: string, reserved?: Reserved, meta?: { recipient?: string; description?: string; due?: string }, blank = 0): Handout {
+export function delegationWorkbook(data: ProjectData, project: { uuid: string; name: string }, rowIndices: number[], modes: Mode[], today: string, issuedId: string, reserved?: Reserved, meta?: { recipient?: string; description?: string; due?: string }, blank = 0, openEnd = false): Handout {
   const projectName = project.name;
   if (!Number.isInteger(blank) || blank < 0 || blank > 500) throw Error('Neue Objekte: 0 bis 500 leere Zeilen.');
-  if ((!rowIndices.length && !blank && !reserved) || rowIndices.some((i) => !Number.isInteger(i) || !data.rows[i])) throw Error('Bitte mindestens ein Objekt auswählen.');
+  if ((!rowIndices.length && !blank && !reserved && !openEnd) || rowIndices.some((i) => !Number.isInteger(i) || !data.rows[i])) throw Error('Bitte mindestens ein Objekt auswählen.');
   if (modes.length !== data.headers.length || modes.some((m) => !['omit', 'read', 'write'].includes(m))) throw Error('Ungültige Feldauswahl.');
   // The object ID is always included and never editable.
   const columns = data.headers.map((_, col) => ({ col, mode: col === data.id ? 'read' as Mode : modes[col]! }))
@@ -127,6 +127,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     [cell(blank ? '3. Lassen Sie vorhandene Objekt-IDs, Spalten und Zeilen unverändert.' : '3. Lassen Sie Objekt-ID, Spalten und Zeilen unverändert.')],
     ...(blank ? [[cell(`Neue Objekte: Die letzten ${blank} Zeilen sind leer. Tragen Sie dort eine noch nicht vergebene Objekt-ID und die gelben Felder ein; leere Zeilen verfallen.`)]] : []),
     ...(reserved ? [[cell(`Neue Objekte: Die letzten ${reserved.ids.length} Zeilen haben eine reservierte Nummer (${reserved.ids[0]} bis ${reserved.ids[reserved.ids.length - 1]}). Füllen Sie nur so viele Zeilen aus, wie Sie brauchen; leere Zeilen verfallen.`)]] : []),
+    ...(openEnd ? [[cell('Neue Objekte: Sie können unterhalb der letzten Zeile beliebig viele weitere Zeilen ausfüllen oder einfügen. Jede braucht eine eigene, noch nicht vergebene Objekt-ID.')]] : []),
     [cell('4. Speichern Sie die Datei als .xlsx und senden Sie sie zurück. Sie kann personenbezogene Daten enthalten.')],
     [],
     ['Feld', 'Ausfüllen?', 'Art', 'Eingabe', 'Erklärung', 'Bedeutung der Werte', 'Voraussetzungen'].map((v) => cell(v, HEAD)),
@@ -200,7 +201,8 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
   const validations: Check[] = [], shade: { ref: string; formula: string }[] = [];
   guides.forEach((g, i) => {
     if (g.mode !== 'write') return;
-    const ref = `${colName(i)}2:${colName(i)}${entry.length}`;
+    // rules reach as far as rows may be filled in (a project holds at most 10,000 objects)
+    const ref = `${colName(i)}2:${colName(i)}${openEnd ? 10_001 : entry.length}`;
     const need = requirements(g.col).filter(live);
     const met = need.length > 1 ? `AND(${need.map(term).join(',')})` : need.length ? term(need[0]!) : '';
     const hint = { title: 'Noch nicht möglich', error: ('Erst möglich, wenn: ' + need.map((r) => gateDescription(data, r)).join('; ')).slice(0, 220) };
@@ -232,7 +234,9 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
 
   const sheets = [
     { name: 'Deckblatt', xml: sheet(cover, [26, 22, 20, 30, 40, 30, 40]) },
-    { name: 'Erfassung', xml: sheet(entry, [...guides.map(() => 22), ...(newRows.length ? [10] : [])], { freeze: true, validations, shade, ...(newRows.length ? { hidden: guides.length } : {}) }) },
+    { name: 'Erfassung', xml: sheet(entry, [...guides.map(() => 22), ...(newRows.length ? [10] : [])], { freeze: true, validations, shade, ...(newRows.length ? { hidden: guides.length } : {}),
+      // unlocked column styles apply to every cell below the written rows
+      ...(openEnd ? { columnStyles: guides.map((g) => { const kind = g.col === data.id ? null : typedKind(data, g.col); return g.mode !== 'write' && g.col !== data.id ? undefined : kind ? TYPED[kind][0] : INPUT; }) } : {}) }) },
     { name: META_SHEET, xml: sheet(origin, [24]), hidden: true },
     ...(lists.length ? [{ name: '_Listen', xml: sheet(Array.from({ length: Math.max(...lists.map((l) => l.length)) }, (_, r) => lists.map((l) => cell(l[r] ?? ''))), lists.map(() => 22)), hidden: true }] : []),
   ];

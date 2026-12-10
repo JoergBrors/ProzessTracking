@@ -42,7 +42,7 @@ test('neue Objekte per Excel erfassen, wiederholt einlesen, löschen, Papierkorb
   const before = (await project()).ids.length;
 
   await page.getByRole('button', { name: 'Neue Objekte erfassen lassen …' }).click();
-  await page.getByLabel('Neue Objekte: leere Zeilen (Anzahl, 0 = keine)').fill('2');
+  await page.getByLabel('Neue Objekte: vorbereitete leere Zeilen (Anzahl)').fill('2');
   // saving the field choice as a profile (Electron has no prompt()), the form stays open
   await page.getByLabel('Profilname').fill('Team Nord');
   await page.getByRole('button', { name: 'Feldauswahl als Profil speichern' }).click();

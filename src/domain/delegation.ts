@@ -27,6 +27,7 @@ export interface Returned {
   keys?: string[];
   /** from the stored baseline: keys of the empty rows, objects already created, objects whose identity changed */
   fresh?: string[];
+  open?: boolean;
   stale?: string[];
 }
 /** Hidden column that identifies the rows for new objects. */
@@ -68,7 +69,7 @@ export function trusted(data: ProjectData, r: Returned): Returned {
     project: r.project, delegation: base.id, columns: base.columns,
     original: base.objects.map((o, i) => [o, ...(base.base ?? base.values)[i]!]),
     entry: r.entry.map((l, n) => [made.get(r.keys?.[n] ?? '') ?? l[0]!, ...at.map((i) => l[i + 1] ?? '')]),
-    ...(r.keys ? { keys: r.keys } : {}), ...(base.fresh ? { fresh: base.fresh } : {}),
+    ...(r.keys ? { keys: r.keys } : {}), ...(base.fresh ? { fresh: base.fresh } : {}), ...(base.open ? { open: true } : {}),
     ...(base.reservation ? { reservation: base.reservation } : {}),
   };
 }
@@ -176,7 +177,13 @@ export function merge(data: ProjectData, returned: Returned, accept: string[] | 
 /** Entry lines that stand in an empty row handed out for a new object and did not become one yet. */
 function freshLines(returned: Returned): Map<string[], string> {
   const fresh = new Set(returned.fresh ?? []);
-  return new Map(returned.entry.flatMap((line, i): [string[], string][] => (fresh.has(returned.keys?.[i] ?? '') ? [[line, returned.keys![i]!]] : [])));
+  const handed = new Set(returned.original.map((o) => o[0]!.trim()));
+  return new Map(returned.entry.flatMap((line, i): [string[], string][] => {
+    const key = returned.keys?.[i] ?? '';
+    if (fresh.has(key)) return [[line, key]];
+    // an open file: every further row is a new object, recognised again by its id
+    return returned.open && !key && !handed.has(line[0]!.trim()) ? [[line, '']] : [];
+  }));
 }
 
 /** A new row from the file, checked like every other entry: types, lists, mandatory fields and process rules. */
@@ -197,7 +204,9 @@ function buildRow(data: ProjectData, returned: Returned, line: string[]): { row:
 function freeObjects(data: ProjectData, returned: Returned, accept: string[] | null, rows: string[][], changes: Change[]): Created[] {
   const done: Created[] = [], inFile = new Set<string>();
   const handed = new Set(returned.original.map((o) => o[0]!.trim()));
+  let n = 0;
   for (const [line, rowKey] of freshLines(returned)) {
+    n++;
     const id = line[0]!.trim();
     if (handed.has(id) || (!id && !line.slice(1).some((v) => v.trim()))) continue; // already created, or an unused row
     const { row, reasons } = buildRow(data, returned, line);
@@ -207,16 +216,17 @@ function freeObjects(data: ProjectData, returned: Returned, accept: string[] | n
     else if (id.length > 200) reasons.unshift('Die Objekt-ID ist zu lang.');
     else if (inFile.has(id)) reasons.unshift('Dublette: Die ID steht mehrfach in der Datei.');
     else if (existing) reasons.unshift('Dublette: Ein Objekt mit dieser ID gibt es schon im Projekt.');
+    if (rows.length >= 10_000) reasons.unshift('Ein Projekt fasst höchstens 10.000 Objekte.');
     const deleted = id ? deletedReason(data, id) : undefined;
     if (deleted) reasons.unshift(deleted);
     inFile.add(id);
     const label = data.label !== data.id ? row[data.label]!.trim() : '';
     const same = label ? rows.find((r) => r[data.label]!.trim().toLowerCase() === label.toLowerCase()) : undefined;
     if (same) doubt = `Mögliche Dublette: gleicher Name wie ${same[data.id]}. Bitte bewusst auswählen.`;
-    const key = (id || 'Zeile ' + rowKey.slice(0, 8)) + '\u0000' + NEW_OBJECT + (changes.some((c) => c.objectId === id && c.column === NEW_OBJECT) ? '\u0000' + rowKey : '');
+    const key = (id || 'Zeile ' + n) + '\u0000' + NEW_OBJECT + (changes.some((c) => c.objectId === id && c.column === NEW_OBJECT) ? '\u0000' + n : '');
     const state: Change['state'] = reasons.length ? 'rejected' : doubt ? 'conflict' : 'apply';
     changes.push({ key, objectId: id || '(ohne ID)', column: NEW_OBJECT, before: '', handedOut: '', after: row.filter((v, c) => c !== data.id && v).join(' · '), state, reason: reasons.join('; ') || doubt });
-    if (state !== 'rejected' && (accept ? accept.includes(key) : state === 'apply')) { rows.push(row); done.push({ key: rowKey, id }); }
+    if (state !== 'rejected' && (accept ? accept.includes(key) : state === 'apply')) { rows.push(row); done.push({ id, ...(rowKey ? { key: rowKey } : {}) }); }
   }
   return done;
 }

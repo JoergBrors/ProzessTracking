@@ -60,6 +60,8 @@ export interface Issued {
   uuids?: string[];
   /** row keys of the empty rows handed out for new objects */
   fresh?: string[];
+  /** the file takes any number of further rows for new objects below the handed-out ones */
+  open?: boolean;
   created?: Created[]; description?: string; due?: string; profile?: string;
   /** Manual life-cycle: closed by hand or revoked; "partial" is derived from returns. */
   status?: DelegationStatus;

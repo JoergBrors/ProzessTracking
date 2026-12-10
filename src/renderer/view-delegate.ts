@@ -25,9 +25,11 @@ export function delegationPanel(root: HTMLElement, rows: number[]) {
   // With a number range new objects get reserved numbers; otherwise the delegate enters the id in an empty row.
   const blankCount = h('input', { type: 'number', min: '0', max: '500', value: rows.length ? '0' : '10' });
   if (counterId && !rows.length) reserveCount.value = '10';
+  const openEnd = h('input', { type: 'checkbox', checked: !rows.length });
   const reserve = counterId ? h('div', { className: 'grid' },
     field('Neue Objekte: Nummern reservieren (Anzahl, 0 = keine)', reserveCount), field('Name der Delegation (für die Reservierung)', reserveName))
-    : h('div', { className: 'grid' }, field('Neue Objekte: leere Zeilen (Anzahl, 0 = keine)', blankCount));
+    : h('div', { className: 'grid' }, field('Neue Objekte: vorbereitete leere Zeilen (Anzahl)', blankCount),
+      h('div', {}, h('label', { className: 'check' }, openEnd, ' Beliebig viele weitere Zeilen zulassen')));
   const mgmt = data.rel?.mgmt;
   const profileName = h('input', { type: 'text', maxLength: 80 });
   const recipient = h('input', { type: 'text', maxLength: 200 }), description = h('input', { type: 'text', maxLength: 500 }), due = h('input', { type: 'date' });
@@ -55,7 +57,7 @@ export function delegationPanel(root: HTMLElement, rows: number[]) {
         const clash = overlapping(data, rows.map((r) => data.rows[r]![data.id]!.trim()), data.headers.filter((_, c) => c !== data.id && choices[c]!.mode.value === 'write'));
         if (clash.length && !confirm('Diese Schreibbereiche sind bereits delegiert:\n' + clash.slice(0, 5).map((x) => `${x.recipient || x.id}: ${x.objects.slice(0, 5).join(', ')} – ${x.fields.join(', ')}`).join('\n')
           + '\nAbweichende Rückgaben erscheinen beim Einlesen als Konflikt. Trotzdem delegieren?')) return;
-        if (!(await pt['exportDelegation']!(open.uuid, rows, choices.map((c) => c.mode.value), counterId ? (Number(reserveCount.value) > 0 ? { count: Number(reserveCount.value), delegation: reserveName.value } : undefined) : (Number(blankCount.value) > 0 ? { blank: Number(blankCount.value) } : undefined), { recipient: recipient.value, description: description.value, due: due.value }))) throw Error('Export abgebrochen.');
+        if (!(await pt['exportDelegation']!(open.uuid, rows, choices.map((c) => c.mode.value), counterId ? (Number(reserveCount.value) > 0 ? { count: Number(reserveCount.value), delegation: reserveName.value } : undefined) : (Number(blankCount.value) > 0 || openEnd.checked ? { blank: Number(blankCount.value), open: openEnd.checked } : undefined), { recipient: recipient.value, description: description.value, due: due.value }))) throw Error('Export abgebrochen.');
         if (Number(reserveCount.value) > 0) await reload();
         status('✓ Delegationsdatei gespeichert');
         if (state.view === viewIndex('delegations')) await reload();

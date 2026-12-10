@@ -1,5 +1,6 @@
 // Object management: delete, trash, restore, purge and protection against old files (ADR 0030).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -223,4 +224,20 @@ test('Massenlöschung steht als ein Eintrag mit allen IDs in der Historie', asyn
   const added = service.history(a).slice(before);
   assert.deepEqual(added.map((e) => [e.event, e.object]), [['Objekt gelöscht', `${all.length} Objekte`]]);
   assert.ok(added[0].after.includes('M-100'));
+});
+
+test('offene Datei: beliebig viele Zeilen ohne Schlüssel, ohne vorbereitete Zeilen, wiederholt ohne Dubletten', async (t) => {
+  const service = setup(t);
+  const a = service.createDemo('A');
+  const d = data(service, a), name = d.headers[d.label], count = d.rows.length, out = join(tempDir(), 'o.xlsx');
+  const modes = d.headers.map((h) => (h === name ? 'write' : 'read'));
+  const { id } = service.exportDelegation(a, out, [], modes, { blank: 0, open: true });
+  const xml = readFileSync(out).toString('utf8');
+  assert.match(xml, /<col min="1" max="1"[^>]* style="2"/, 'the id column stays writable below the last row');
+  const back = { project: a, delegation: id, columns: [name], original: [], entry: Array.from({ length: 250 }, (_, i) => ['O-' + i, 'Objekt ' + i]) };
+  assert.equal((await apply(service, a, back)).applied, 250);
+  back.entry.push(['O-250', 'Nachtrag']);
+  assert.deepEqual(preview(service, a, back).map((c) => c.objectId), ['O-250']);
+  await apply(service, a, back);
+  assert.equal(ids(service, a).length, count + 251);
 });

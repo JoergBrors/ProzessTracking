@@ -40,6 +40,7 @@ export function validate(input: unknown): ProjectData {
       || z.lines.some((l) => !l || [l.object, l.field, l.before, l.after, l.result, l.reason].some((x) => typeof x !== 'string')))))
     || (i.returned !== undefined && (!Array.isArray(i.returned) || i.returned.length > 100000 || i.returned.some((o) => typeof o !== 'string'))) || (i.reservation !== undefined && (typeof i.reservation?.delegation !== 'string' || typeof i.reservation.counter !== 'string'))
     || [i.uuids, i.fresh].some((l) => l !== undefined && (!Array.isArray(l) || l.length > 20000 || l.some((x) => typeof x !== 'string' || x.length > 64)))
+    || (i.open !== undefined && typeof i.open !== 'boolean')
     || (i.created !== undefined && (!Array.isArray(i.created) || i.created.length > 20000 || i.created.some((c) => !c || typeof c.id !== 'string' || (c.key !== undefined && typeof c.key !== 'string'))))))) throw Error('Ungültige Delegationsstände.');
   if (s.trash !== undefined && (!Array.isArray(s.trash) || s.trash.length > TRASH_LIMIT || s.trash.some((t) => !t || typeof t.uuid !== 'string' || t.uuid.length > 64 || typeof t.id !== 'string' || !t.id || typeof t.at !== 'string' || !Number.isInteger(t.position)
     || (t.label !== undefined && typeof t.label !== 'string') || (t.refs !== undefined && (!t.refs || typeof t.refs !== 'object'))

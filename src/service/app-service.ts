@@ -866,9 +866,10 @@ export class AppService {
     const data = this.repo.data(id), info = this.repo.info(id);
     // Reserving numbers changes the project (the counter skips the block from now on), so it is stored together with the file.
     let reserved: Reserved | undefined, next: ProjectData | undefined;
-    const r = reserve as { count?: unknown; delegation?: unknown; blank?: unknown } | undefined;
+    const r = reserve as { count?: unknown; delegation?: unknown; blank?: unknown; open?: unknown } | undefined;
+    const openEnd = r?.open === true;
     const blank = Number(r?.blank ?? 0);
-    if (blank > 0 && data.defs?.fields.find((f) => f.col === data.id)?.counter) throw Error('Die Objekt-ID hat einen Nummernkreis: Bitte für neue Objekte Nummern reservieren.');
+    if ((blank > 0 || openEnd) && data.defs?.fields.find((f) => f.col === data.id)?.counter) throw Error('Die Objekt-ID hat einen Nummernkreis: Bitte für neue Objekte Nummern reservieren.');
     if (r && Number(r.count) > 0) {
       const count = Number(r.count), who = text(r.delegation, 80).trim();
       const counterId = data.defs?.fields.find((f) => f.col === data.id)?.counter, counter = data.defs?.counters.find((c) => c.id === counterId);
@@ -887,7 +888,7 @@ export class AppService {
     const mgmt = { recipient: field(m.recipient, 200), description: field(m.description, 500), due: field(m.due, 10), profile: field(m.profile, 200) };
     if (mgmt.due && !/^\d{4}-\d{2}-\d{2}$/.test(mgmt.due)) throw Error('Die Frist muss ein Datum im Format JJJJ-MM-TT sein.');
     const issuedId = randomUUID();
-    const handout = delegationWorkbook(data, info, rows as number[], modes as Mode[], todayKey(), issuedId, reserved, mgmt, blank);
+    const handout = delegationWorkbook(data, info, rows as number[], modes as Mode[], todayKey(), issuedId, reserved, mgmt, blank, openEnd);
     const file = handout.file;
     const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp';
     // Recovery strategy (file system and SQLite cannot share one transaction):
@@ -898,7 +899,7 @@ export class AppService {
     try {
       writeFileSync(tmp, file);
       this.fault?.('after-file');
-      const baseline: Issued = { id: issuedId, project: id, at: new Date().toISOString(), revision: info.revision + (next ? 1 : 0), objects: handout.objects, columns: handout.columns, values: handout.values, uuids: handout.objects.map((o) => new Map(this.repo.identities(id).objects).get(o.trim()) ?? ''), ...(handout.fresh.length ? { fresh: handout.fresh } : {}), ...(mgmt.recipient ? { recipient: mgmt.recipient } : {}), ...(mgmt.description ? { description: mgmt.description } : {}), ...(mgmt.due ? { due: mgmt.due } : {}), ...(mgmt.profile ? { profile: mgmt.profile } : {}), status: 'open' as const, ...(reserved ? { reservation: { delegation: reserved.delegation, counter: reserved.counter } } : {}), state: 'prepared' };
+      const baseline: Issued = { id: issuedId, project: id, at: new Date().toISOString(), revision: info.revision + (next ? 1 : 0), objects: handout.objects, columns: handout.columns, values: handout.values, uuids: handout.objects.map((o) => new Map(this.repo.identities(id).objects).get(o.trim()) ?? ''), ...(handout.fresh.length ? { fresh: handout.fresh } : {}), ...(openEnd ? { open: true } : {}), ...(mgmt.recipient ? { recipient: mgmt.recipient } : {}), ...(mgmt.description ? { description: mgmt.description } : {}), ...(mgmt.due ? { due: mgmt.due } : {}), ...(mgmt.profile ? { profile: mgmt.profile } : {}), status: 'open' as const, ...(reserved ? { reservation: { delegation: reserved.delegation, counter: reserved.counter } } : {}), state: 'prepared' };
       const issuedList = [...(data.issued ?? []), baseline];
       this.repo.saveIssued(id, issuedList);
       prepared = true;
