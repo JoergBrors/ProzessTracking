@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { DEFAULT_POLICY, keptSets, parsePolicy, validatePolicy } from '../../dist/domain/backup-policy.js';
-import { entry, parseHistory } from '../../dist/domain/v2/history.js';
+import { entry, parseHistory, untrusted } from '../../dist/domain/v2/history.js';
 import { AppService } from '../../dist/service/app-service.js';
 import { listSets, projectDir } from '../../dist/service/backup.js';
 import { readMeta, storedHistory } from '../../dist/service/ptdb.js';
@@ -61,7 +61,7 @@ test('Programmstart sichert Projekte und Vollbackup, abschaltbar', async (t) => 
 
   const off = setup(t);
   off.createDemo('B');
-  off.setBackupSettings({ ...DEFAULT_POLICY, onStart: false });
+  await off.setBackupSettings({ ...DEFAULT_POLICY, onStart: false });
   await off.startup();
   assert.equal(sets(off, 'full')[0].manifest.reason, 'daily');
 });
@@ -82,10 +82,10 @@ test('Intervall: erst wenn fällig, nur bei Änderungen, nach Standby einmal', a
   assert.equal(await runs(90), 0, 'not due yet');
   assert.equal(await runs(600), 1, 'several missed intervals: one copy');
   assert.equal(await runs(601), 1);
-  service.setBackupSettings({ ...DEFAULT_POLICY, intervalMinutes: 0 });
+  await service.setBackupSettings({ ...DEFAULT_POLICY, intervalMinutes: 0 });
   edit(service, a, 'noch neuer');
   assert.equal(await runs(2000), 1, 'switched off');
-  service.setBackupSettings({ ...DEFAULT_POLICY, intervalMinutes: 15, onlyIfChanged: false });
+  await service.setBackupSettings({ ...DEFAULT_POLICY, intervalMinutes: 15, onlyIfChanged: false });
   assert.equal(await runs(2016), 2);
 });
 
@@ -111,7 +111,7 @@ test('Programmende und Projektwechsel folgen der Einstellung', async (t) => {
   const a = service.createDemo('A');
   await service.flush('project-switch');
   assert.equal(sets(service, a).length, 0);
-  service.setBackupSettings({ ...DEFAULT_POLICY, onExit: false });
+  await service.setBackupSettings({ ...DEFAULT_POLICY, onExit: false });
   await service.flush('shutdown');
   assert.equal(sets(service, a).length, 0);
   service.setBackupSettings(DEFAULT_POLICY);
@@ -169,7 +169,7 @@ test('Historie liegt in Projekt- und Vollsicherung und kommt bei jeder Wiederher
   service.exportProject(a, file, 'ptdb');
   assert.deepEqual(storedHistory(readMeta(file), a), history);
   assert.deepEqual([...readMeta(file).keys()].filter((k) => k.startsWith('hist:')), ['hist:' + a]);
-  assert.deepEqual(service.history(service.importCopy(file)), history);
+  assert.deepEqual(service.history(service.importCopy(file)), untrusted(history), 'a copy is never a basis for a rollback');
 
   const point = sets(service, a)[0].manifest.createdAt;
   const stored = service.backupFile(a, point);
@@ -197,8 +197,8 @@ test('Kürzere Aufbewahrung braucht eine Bestätigung', async (t) => {
     writeFileSync(set.path, JSON.stringify({ ...JSON.parse(readFileSync(set.path, 'utf8')), createdAt: at.toISOString(), day: at.toISOString().slice(0, 10) }));
   }
   const shorter = { ...DEFAULT_POLICY, retention: { hourlyHours: 0, dailyDays: 5, weeklyWeeks: 0, monthlyMonths: 0 } };
-  assert.deepEqual(service.setBackupSettings(shorter), { saved: false, affected: 1 });
+  assert.deepEqual(await service.setBackupSettings(shorter), { saved: false, affected: 1, entries: 0 });
   assert.equal(service.backupSettings().retention.monthlyMonths, 12);
-  assert.equal(service.setBackupSettings(shorter, true).saved, true);
+  assert.equal((await service.setBackupSettings(shorter, true)).saved, true);
   assert.equal(listSets(dir).length, 2, 'saving settings deletes nothing');
 });

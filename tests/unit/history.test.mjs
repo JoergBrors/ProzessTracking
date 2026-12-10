@@ -46,7 +46,7 @@ test('Historie: im Master-Blatt, vertragsgültig, nach Import wiederhergestellt;
   assert.deepEqual(checkMaster(sheets).filter((f) => f.severity === 'error' && f.code !== 'counter-behind'), []);
   const copy = s.importMaster('Kopie', sheets);
   // the workbook is no trusted source: the mark "stored completely" does not come back from it
-  assert.deepEqual(s.history(copy), s.history(uuid).map(({ full: _full, ...e }) => e), 'history restored from the workbook alone');
+  assert.deepEqual(s.history(copy), s.history(uuid).map(({ full: _full, local: _local, id: _id, objectId: _object, fieldId: _field, ...e }) => e), 'history restored from the workbook alone');
   const old = structuredClone(sheets);
   old['Historie'] = old['Historie'].map((r) => r.slice(0, 3));
   assert.deepEqual(checkMaster(old).filter((f) => f.severity === 'error' && f.code !== 'counter-behind'), [], 'older three-column sheet stays valid');

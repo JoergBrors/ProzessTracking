@@ -3,7 +3,7 @@ import { keepBaselines } from '../domain/v2/tracking.js';
 import { importLimits, joinLong } from '../domain/v2/limits.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename, join, resolve, sep } from 'node:path';
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { merge, trusted, type Returned } from '../domain/delegation.js';
 import { demoData } from '../domain/demo.js';
@@ -24,7 +24,8 @@ import { EXCEL_PROFILES, type ExcelProfile } from '../domain/v2/excelview.js';
 import { verifyMasterFile } from './master-check.js';
 import { masterBook } from './master-book.js';
 import { catalogDemo, CATALOG } from '../domain/v2/catalog.js';
-import { append, entry, parseHistory, type HistoryEntry } from '../domain/v2/history.js';
+import { append, entry, parseHistory, untrusted, type HistoryEntry } from '../domain/v2/history.js';
+import { pageHistory, rollbackBlock, type HistoryFilter } from '../domain/v2/history-view.js';
 import { planMerge, type MergeBase } from '../domain/v2/merge.js';
 import { explain } from './errors.js';
 import { readMeta, readPtdb, readUntrusted, storedHistory, writePtdb } from './ptdb.js';
@@ -58,6 +59,7 @@ const index = (v: unknown): number => {
 };
 
 
+const size = (path: string) => { try { return statSync(path).size; } catch { return 0; } };
 const hashOf = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 /** A free name next to the master file for a copy that must not be lost. */
 function asideName(root: string, name: string): string {
@@ -362,7 +364,9 @@ export class AppService {
     if (!key) throw Error('Nur Demoprojekte können zurückgesetzt werden.');
     const demo = this.demo(key);
     await this.backup(id, 'pre-replace');
-    this.repo.replace(id, demo.name, demo.data(todayKey()));
+    this.repo.replace(id, demo.name, demo.data(todayKey()), undefined, (next) => {
+      if (this.history(id).length) this.log(id, [{ ...entry(next.revision, 'Demo zurückgesetzt', demo.name), barrier: true }]);
+    });
     this.changed(id);
   }
 
@@ -417,11 +421,16 @@ export class AppService {
     const data = this.repo.data(id);
     const values = data.rows[r];
     if (!values || c >= data.headers.length || c === data.id) throw Error('Dieses Feld kann nicht geändert werden.');
+    return this.writeValue(id, data, r, c, raw, 'Wert geändert');
+  }
+
+  private writeValue(id: string, data: ProjectData, r: number, c: number, raw: unknown, event: string, extra: Partial<HistoryEntry> = {}) {
+    const values = data.rows[r]!;
     const { value, after, computed } = this.checkedValue(data, values, c, raw);
     // The value, the formula results of the object and the history entry are stored together or not at all.
     const changed = computed.map((v, i): [number, string] => [i, v]).filter(([i, v]) => i === c || v !== values[i]);
     this.repo.setCells(id, r, changed, (revision) => {
-      if (values[c] !== value) this.log(id, [entry(revision, 'Wert geändert', values[data.id] ?? '', data.headers[c] ?? '', values[c] ?? '', value)]);
+      if (values[c] !== value) this.log(id, [{ ...entry(revision, event, values[data.id] ?? '', data.headers[c] ?? '', values[c] ?? '', value), local: true, ...extra }]);
       this.fault?.('value-inside');
     });
     this.changed(id);
@@ -517,13 +526,98 @@ export class AppService {
     return { revision: this.repo.info(id).revision };
   }
 
-  /** Change history of a project (newest last, at most 2000 entries). */
+  /** Change history of a project, newest last, as stored. */
   history(uuid: unknown): HistoryEntry[] {
     try { return parseHistory(JSON.parse(this.repo.meta('hist:' + text(uuid, 36)) || '[]')); } catch { return []; }
   }
 
+  /** Every entry gets an id and, where object and field exist, their identities. The configured limit applies here only. */
   private log(id: string, add: HistoryEntry[]) {
-    if (add.length) this.repo.setMeta('hist:' + id, JSON.stringify(append(this.history(id), add)));
+    if (!add.length) return;
+    const ids = this.repo.identities(id), objects = new Map(ids.objects), fields = new Map(ids.fields);
+    const marked = add.map((e) => ({ ...e, id: randomUUID(), ...(objects.has(e.object) && fields.has(e.field) ? { objectId: objects.get(e.object)!, fieldId: fields.get(e.field)! } : {}) }));
+    this.storeHistory(id, [...this.history(id), ...marked]);
+  }
+
+  private historyCut(id: string): number { return Number(this.repo.meta('hist_cut:' + id) ?? 0); }
+
+  private storeHistory(id: string, list: HistoryEntry[]) {
+    const kept = append(list, [], this.policy().historyLimit);
+    if (kept.length < list.length) this.repo.setMeta('hist_cut:' + id, String(this.historyCut(id) + list.length - kept.length));
+    this.repo.setMeta('hist:' + id, JSON.stringify(kept));
+  }
+
+  /** One page of the history of the open project, each entry with what can be done with it. */
+  listHistory(uuid: unknown, filter?: unknown) {
+    const id = text(uuid, 36), data = this.repo.data(id), list = this.history(id), ids = this.repo.identities(id);
+    const page = pageHistory(list, (filter ?? {}) as HistoryFilter, (iso) => todayKey(new Date(iso)));
+    const entries = page.entries.map((e) => {
+      const check = this.rollbackCheck(data, ids, list, list.indexOf(e));
+      return { ...e, current: check.current, rollback: !check.reason, reason: check.reason ?? '', status: !e.full ? 'ältere Version' : !e.local ? 'nur dokumentiert' : check.reason ? 'nicht zurücksetzbar' : 'zurücksetzbar' };
+    });
+    return { ...page, entries, oldest: list[0]?.at ?? null, removed: this.historyCut(id) };
+  }
+
+  /** The history inside a stored version, read-only; the live database is not touched. */
+  backupHistory(path: string, filter?: unknown) {
+    const { info } = readPtdb(path), list = storedHistory(readMeta(path), info.uuid);
+    const page = pageHistory(list, (filter ?? {}) as HistoryFilter, (iso) => todayKey(new Date(iso)));
+    return { ...page, entries: page.entries.map((e) => ({ ...e, current: null, rollback: false, reason: 'Eintrag aus einer Sicherung, nur lesen.', status: e.full ? 'in der Sicherung' : 'ältere Version' })), oldest: list[0]?.at ?? null, removed: 0 };
+  }
+
+  private rollbackCheck(data: ProjectData, ids: { fields: [string, string][]; objects: [string, string][] }, list: HistoryEntry[], at: number): { reason: string | null; row: number; col: number; current: string | null } {
+    const e = list[at];
+    // identities are listed in the order of columns and rows
+    const col = e?.fieldId ? ids.fields.findIndex(([, id]) => id === e.fieldId) : -1;
+    const row = e?.objectId ? ids.objects.findIndex(([, id]) => id === e.objectId) : -1;
+    const current = row >= 0 && col >= 0 ? data.rows[row]![col] ?? '' : null;
+    const no = (reason: string) => ({ reason, row, col, current });
+    const blocked = rollbackBlock(list, at);
+    if (blocked) return no(blocked);
+    if (current === null) return no('Objekt oder Feld gibt es nicht mehr.');
+    const def = data.defs?.fields.find((f) => f.col === col);
+    if (col === data.id || def?.type === 'Auto-ID' || def?.counter) return no('Kennungen und Nummern werden nicht zurückgesetzt.');
+    if (data.defs?.formulas.some((f) => f.col === col)) return no('Berechnete Felder ergeben sich aus ihrer Formel.');
+    if (current !== e!.after) return no('Der aktuelle Wert entspricht nicht mehr dem Ergebnis dieser Änderung.');
+    try {
+      if (this.checkedValue(data, data.rows[row]!, col, e!.before).value !== e!.before) return no('Der alte Wert passt nicht mehr zum Feld.');
+    } catch (err) { return no((err as Error).message); }
+    return { reason: null, row, col, current };
+  }
+
+  private rollbackTarget(uuid: unknown, historyId: unknown) {
+    const id = text(uuid, 36), hid = text(historyId, 64), data = this.repo.data(id), list = this.history(id);
+    const at = list.findIndex((e) => e.id === hid);
+    const check = this.rollbackCheck(data, this.repo.identities(id), list, at);
+    if (check.reason) throw Error('Zurücksetzen nicht möglich. ' + check.reason);
+    return { id, data, entry: list[at]!, ...check };
+  }
+
+  /** What taking one entered value back would do. Nothing is written. */
+  previewRollback(uuid: unknown, historyId: unknown) {
+    const { id, data, entry: e, row, col, current } = this.rollbackTarget(uuid, historyId), info = this.repo.info(id);
+    const { after, computed } = this.checkedValue(data, data.rows[row]!, col, e.before);
+    const open = data.issued?.some((i) => (i.status ?? 'open') === 'open' && i.objects.includes(e.object) && i.columns.includes(data.headers[col]!));
+    const before = violations(data, data.rows[row]!).length, then = violations(data, after).length;
+    return {
+      id: e.id!, project: info.name, projectRevision: info.revision, revision: e.revision, at: e.at, object: e.object, field: data.headers[col]!, current: current!, target: e.before,
+      computed: computed.map((v, i) => (i !== col && v !== data.rows[row]![i] ? data.headers[i]! : '')).filter(Boolean),
+      warnings: [...(then > before ? [`Danach gibt es bei diesem Objekt ${then} Regelkonflikte (jetzt ${before}).`] : []), ...(open ? ['Dieser Wert ist in einer offenen Delegation; beim Zurücklesen kann ein Konflikt entstehen.'] : [])],
+    };
+  }
+
+  /** Takes the value back as a new change: safety copy first, then the same checks again, then one transaction. */
+  async rollbackValue(uuid: unknown, historyId: unknown, revision: unknown) {
+    const expected = index(revision);
+    const unchanged = () => {
+      const target = this.rollbackTarget(uuid, historyId);
+      if (this.repo.info(target.id).revision !== expected) throw Error('Das Projekt wurde inzwischen geändert. Bitte die Vorschau neu öffnen.');
+      return target;
+    };
+    await this.backup(unchanged().id, 'pre-rollback');
+    const { id, data, entry: e, row, col } = unchanged();
+    this.writeValue(id, data, row, col, e.before, 'Zurückgesetzt', { rollbackOf: e.id! });
+    return { revision: this.repo.info(id).revision };
   }
 
   private update(uuid: unknown, revision: unknown, change: (data: ProjectData) => ProjectData) {
@@ -533,6 +627,8 @@ export class AppService {
     const next = this.repo.replace(id, info.name, change(before), index(revision));
     const ids = new Set(before.rows.map((r) => r[before.id]));
     const now = this.repo.data(id);
+    const old = new Map(before.rows.map((r) => [r[before.id], r]));
+    if (now.rows.some((r) => old.get(r[now.id])?.some((v, c) => v !== r[c]))) this.log(id, [{ ...entry(next.revision, 'Werte umgestellt', info.name), barrier: true }]);
     this.log(id, now.rows.filter((r) => !ids.has(r[now.id])).map((r) => entry(next.revision, 'Objekt angelegt', r[now.id] ?? '')));
     this.changed(id);
     return { revision: next.revision };
@@ -1152,15 +1248,55 @@ export class AppService {
   private policy() { return parsePolicy(this.repo.meta('backup_policy')); }
   backupSettings() { return this.policy(); }
 
-  /** A shorter retention is only stored after the user confirmed how many sets the next rotation will remove. */
-  setBackupSettings(input: unknown, confirmed?: unknown): { saved: boolean; affected: number } {
-    const next = validatePolicy(input), now = new Date();
+  /**
+   * A shorter retention or a smaller history limit is only stored after the user confirmed what gets lost.
+   * Histories are trimmed only after a protected copy of them exists.
+   */
+  async setBackupSettings(input: unknown, confirmed?: unknown): Promise<{ saved: boolean; affected: number; entries: number }> {
+    const next = validatePolicy(input), now = new Date(), former = this.policy();
     const dirs = [join(this.backupRoot, 'full'), ...this.repo.list().filter((p) => !p.archivedAt).map((p) => projectDir(this.backupRoot, p.uuid))];
-    const former = this.policy().retention;
-    const affected = dirs.reduce((n, dir) => n + Math.max(0, expiring(dir, now, next.retention).length - expiring(dir, now, former).length), 0);
-    if (affected && confirmed !== true) return { saved: false, affected };
+    const affected = dirs.reduce((n, dir) => n + Math.max(0, expiring(dir, now, next.retention).length - expiring(dir, now, former.retention).length), 0);
+    const long = next.historyLimit < former.historyLimit ? this.repo.list().map((p) => ({ id: p.uuid, over: this.history(p.uuid).length - next.historyLimit })).filter((p) => p.over > 0) : [];
+    const entries = long.reduce((n, p) => n + p.over, 0);
+    if ((affected || entries) && confirmed !== true) return { saved: false, affected, entries };
+    if (long.length) for (const key of [...long.map((p) => p.id), 'full']) await this.backup(key, 'pre-trim');
     this.repo.setMeta('backup_policy', JSON.stringify(next));
-    return { saved: true, affected };
+    for (const p of long) this.storeHistory(p.id, this.history(p.id));
+    return { saved: true, affected, entries };
+  }
+
+  /** What is saved, what is not, and how much room it takes. The history size is an estimate of its text, not of the database file. */
+  backupStatus(uuid?: unknown) {
+    const policy = this.policy(), projects = this.repo.list();
+    const unsaved = projects.filter((p) => p.backupRevision !== p.revision).length;
+    const errors = [this.error('full'), ...projects.map((p) => this.error(p.uuid))].filter(Boolean) as string[];
+    const newest = [this.newest('full')?.createdAt ?? '', ...projects.map((p) => p.lastBackupAt ?? '')].sort().at(-1) || null;
+    // the default folder does not exist before the first backup
+    const reachable = existsSync(this.backupRoot) || !this.repo.meta('backup_root');
+    const mirrorPending = this.mirrorRoot ? projects.filter((p) => this.repo.meta('mirror:' + p.uuid) !== String(p.revision)).length : 0;
+    let bytes = 0, sets = 0, kept = 0;
+    const projectsRoot = join(this.backupRoot, 'projects');
+    const dirs = [join(this.backupRoot, 'full'), ...(existsSync(projectsRoot) ? readdirSync(projectsRoot).filter((n) => UUID.test(n)).map((n) => join(projectsRoot, n)) : [])];
+    for (const dir of dirs) for (const set of listSets(dir)) {
+      sets++;
+      if (set.manifest.protected) kept++;
+      for (const f of set.manifest.files) bytes += size(join(dir, f.name));
+    }
+    let free: number | null = null;
+    try { const s = statfsSync(this.backupRoot); free = s.bavail * s.bsize; } catch { /* unknown */ }
+    const history = typeof uuid === 'string' && projects.some((p) => p.uuid === uuid) ? this.history(uuid) : null;
+    const db = join(this.dataDir, 'prozesstracking.db');
+    const warnings = [
+      ...(policy.storageWarningMB && bytes > policy.storageWarningMB * 1_000_000 ? [`Die Sicherungen belegen mehr als ${policy.storageWarningMB / 1000} GB. Es wird deshalb nichts gelöscht.`] : []),
+      ...(free !== null && free < Math.max(500_000_000, 3 * size(db)) ? ['Am Sicherungsziel ist wenig Speicher frei.'] : []),
+    ];
+    return {
+      state: !reachable ? 'Sicherungsordner nicht erreichbar' : errors.length ? 'Sicherung fehlgeschlagen' : unsaved ? 'Änderungen noch nicht gesichert' : newest ? 'Sicherung erfolgreich' : 'Noch keine Sicherung',
+      lastOk: newest, next: policy.intervalMinutes ? new Date(this.periodicAt + policy.intervalMinutes * 60_000).toISOString() : null,
+      target: this.backupRoot, mirror: this.mirrorRoot, mirrorPending, lastError: errors[0] ?? null, unsaved,
+      databaseBytes: size(db), walBytes: size(db + '-wal'), backupBytes: bytes, sets, protectedSets: kept, freeBytes: free, warnings,
+      history: history ? { entries: history.length, bytesEstimate: Buffer.byteLength(JSON.stringify(history)), oldest: history[0]?.at ?? null, newest: history.at(-1)?.at ?? null } : null,
+    };
   }
 
   /** Protection and note of a set in the current folder; former folders are only read. */
@@ -1316,7 +1452,7 @@ export class AppService {
             const idle = project ? !!project.archivedAt : !!this.repo.meta('deleted:' + uuid);
             points.set(key, {
               uuid, deleted: !project, archived: !!project?.archivedAt, createdAt: m.createdAt, revision: m.revision, projectName: m.projectName,
-              valid: set.valid, root, current, locations: [root], reason: m.reason ? REASON_TEXT[m.reason] ?? m.reason : 'ältere Version', protected: !!m.protected, description: m.description ?? '',
+              valid: set.valid, root, current, locations: [root], bytes: m.files.reduce((n, f) => n + size(join(dir, uuid, f.name)), 0), reason: m.reason ? REASON_TEXT[m.reason] ?? m.reason : 'ältere Version', protected: !!m.protected, description: m.description ?? '',
               reserve: current && idle && set === newest && m.day < cutoffDay(new Date()),
             });
           }
@@ -1405,29 +1541,34 @@ export class AppService {
     return { left, formerKept: includeFormer === true ? 0 : this.formerRoots().filter((r) => existsSync(projectDir(r, id))).length };
   }
 
+  private historySpan(list: HistoryEntry[]) { return { entries: list.length, oldest: list[0]?.at ?? null, newest: list.at(-1)?.at ?? null }; }
+
   preview(path: string) {
     const { info, data } = readPtdb(path);
     // Comparison with the live project of the same ID: lets people check a version before restoring it.
-    let compare: { revision: number; objects: number; added: string[]; removed: string[]; changedCells: number; changedObjects: { id: string; fields: string[] }[] } | null = null;
+    let compare: { revision: number; objects: number; added: string[]; removed: string[]; addedCount: number; removedCount: number; changedCells: number; changedCount: number; changedObjects: { id: string; fields: string[] }[]; values: string[][]; newFields: string[]; goneFields: string[] } | null = null;
     try {
       if (this.repo.list().some((p) => p.uuid === info.uuid)) {
         const now = this.repo.data(info.uuid), live = new Map(now.rows.map((r) => [r[now.id] ?? '', r])), old = new Map(data.rows.map((r) => [r[data.id] ?? '', r]));
-        const changedObjects: { id: string; fields: string[] }[] = [];
+        const changedObjects: { id: string; fields: string[] }[] = [], values: string[][] = [];
         let changedCells = 0;
         for (const [id, r] of old) {
           const l = live.get(id);
           if (!l) continue;
           const fields = data.headers.filter((h, c) => { const lc = now.headers.indexOf(h); return lc >= 0 && (r[c] ?? '') !== (l[lc] ?? ''); });
           if (fields.length) { changedCells += fields.length; changedObjects.push({ id, fields }); }
+          for (const f of fields) if (values.length < 100) values.push([id, f, r[data.headers.indexOf(f)] ?? '', l[now.headers.indexOf(f)] ?? '']);
         }
         compare = {
           revision: this.repo.info(info.uuid).revision, objects: now.rows.length,
           added: [...live.keys()].filter((id) => !old.has(id)).slice(0, 50), removed: [...old.keys()].filter((id) => !live.has(id)).slice(0, 50),
-          changedCells, changedObjects: changedObjects.slice(0, 50),
+          addedCount: [...live.keys()].filter((id) => !old.has(id)).length, removedCount: [...old.keys()].filter((id) => !live.has(id)).length,
+          changedCells, changedCount: changedObjects.length, changedObjects: changedObjects.slice(0, 50), values,
+          newFields: now.headers.filter((h) => !data.headers.includes(h)), goneFields: data.headers.filter((h) => !now.headers.includes(h)),
         };
       }
     } catch { compare = null; }
-    return { name: info.name, uuid: info.uuid, revision: info.revision, updatedAt: info.updatedAt, objects: data.rows.length, steps: data.steps.length, compare };
+    return { name: info.name, uuid: info.uuid, revision: info.revision, updatedAt: info.updatedAt, objects: data.rows.length, steps: data.steps.length, compare, path, bytes: size(path), history: this.historySpan(storedHistory(readMeta(path), info.uuid)) };
   }
 
   /** The objects of a stored version for the overlay: at most 200 rows. */
@@ -1460,7 +1601,7 @@ export class AppService {
     const { info, data } = readPtdb(path);
     const uuid = this.repo.create((info.name + ' (Import)').slice(0, 120), data, info.uuid).uuid;
     this.importRequirements(path, uuid);
-    this.keepHistory(uuid, storedHistory(readMeta(path), info.uuid));
+    this.keepHistory(uuid, untrusted(storedHistory(readMeta(path), info.uuid)));
     return this.created(uuid);
   }
 
@@ -1473,9 +1614,9 @@ export class AppService {
       await this.backup(info.uuid, 'pre-replace');
       // Nothing recorded since that version is lost: both histories are kept, and the replacement is noted.
       const here = this.history(info.uuid), have = new Set(here.map((e) => JSON.stringify(e)));
-      const merged = [...stored.filter((e) => !have.has(JSON.stringify(e))), ...here].sort((a, b) => a.at.localeCompare(b.at));
+      const merged = [...untrusted(stored.filter((e) => !have.has(JSON.stringify(e)))), ...here].sort((a, b) => a.at.localeCompare(b.at));
       this.repo.replace(info.uuid, info.name, data, undefined, (next) => {
-        this.repo.setMeta('hist:' + info.uuid, JSON.stringify(append(merged, [entry(next.revision, 'Sicherung wiederhergestellt', info.name, 'Revision', '', String(info.revision))])));
+        this.storeHistory(info.uuid, [...merged, { ...entry(next.revision, 'Sicherung wiederhergestellt', info.name, 'Revision', '', String(info.revision)), id: randomUUID(), barrier: true }]);
       });
     } else throw Error('Kein Projekt mit dieser ID vorhanden. Bitte als Kopie importieren.');
     this.changed(info.uuid);

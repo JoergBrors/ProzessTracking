@@ -94,7 +94,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
     return previewed;
   };
   const forward = ['settings', 'setAppearance', 'overview', 'health', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
-    'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'backupSettings', 'setBackupSettings', 'protectBackup', 'restorePoints', 'restoreMissing', 'restoreSettings',
+    'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'backupSettings', 'setBackupSettings', 'protectBackup', 'backupStatus', 'listHistory', 'previewRollback', 'rollbackValue', 'restorePoints', 'restoreMissing', 'restoreSettings',
     'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'requirementMatrix', 'moveCard', 'portfolio', 'importMaster', 'resolveMaster', 'closeReservation', 'createTemplate', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'previewDelegation', 'applyDelegation'];
   const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));
   Object.assign(handlers, {
@@ -156,6 +156,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
       return path ? preview(path) : null;
     },
     previewedRows: () => service('previewRows', chosen()),
+    previewedHistory: (filter: unknown) => service('backupHistory', chosen(), filter),
     exportPreviewedZip: async () => {
       const path = await pickSave('save_zip', 'ProzessTracking-Version.zip');
       if (!path) return false;
