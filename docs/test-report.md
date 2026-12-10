@@ -48,3 +48,16 @@ Excel für Mac oder Web mit Delegationsdateien, Test durch Anwender, Signierung 
 Unit 353 bestanden, 1 übersprungen. End-to-End und axe 83 bestanden. Neu abgedeckt: Datum per Tastatur (`typedDate`),
 Vergleich, Datenvorschau und ZIP einer Sicherung, Einführung Schritt 2 nach 3. **Nicht geprüft:** Datumspicker, ZIP-Export
 und Daten-Overlay von Hand in der laufenden App; PDF-Seitenlayout des Handbuchs; CI-Läufe.
+
+## Nachtrag Version 3.1.0 (10.12.2026)
+Lokal (Windows 11 Pro x64): `npm test` mit 389 Unit-Tests bestanden, 1 übersprungen; 85 End-to-End bestanden, 1 übersprungen.
+Eine offene Delegationsdatei wurde in Microsoft Excel geöffnet: Blattschutz aktiv, Zeilen unterhalb der Daten beschreibbar.
+
+CI zum Tag `v3.1.0` (Läufe vom 10.12.2026):
+- Release (draft only): x64 und ARM64 erfolgreich, Entwurf mit beiden Installern und Prüfsummen angelegt.
+- Microsoft Store: Pakete x64 und ARM64 erfolgreich; nichts hochgeladen (`STORE_PUBLISH_ENABLED=false`).
+- CI x64: erfolgreich. **CI ARM64: fehlgeschlagen**, 84 End-to-End bestanden, 1 Fehler: `help.spec.cjs` „Abhängigkeiten sichtbar“ –
+  nach „Demo B anlegen“ stand nach 5 s noch „Beispiele & Vorlagen“ da. Dieselbe Suite lief auf ARM64 beim selben Commit in den
+  Läufen Release und Store durch. Vermutlich ein Zeitproblem des Runners; nicht nachgestellt.
+
+**Nicht geprüft:** Installation und Upgrade von Hand, ausgefüllte Delegationsdatei aus Excel zurück in die App von Hand, macOS.

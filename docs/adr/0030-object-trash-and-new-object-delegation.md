@@ -29,3 +29,6 @@ Keine Schemamigration. Master-Excel: eine zusätzliche Spalte. Der Papierkorb en
 hat; Hilfe und Dokumentation nennen, wo sie noch liegen (`docs/v3/delegation-objektverwaltung.md`).
 
 Bei mehr als 100 Objekten steht in der Änderungshistorie ein Eintrag mit allen IDs, damit eine Massenaktion die ältere Historie nicht verdrängt.
+
+**Beliebig viele Zeilen.** Auf Wunsch sind in der Datei die auszufüllenden Spalten bis zum Ende beschreibbar (Spaltenformat
+ohne Sperre, Blattschutz bleibt). Solche Zeilen haben keinen Schlüssel und werden an der Objekt-ID wiedererkannt.

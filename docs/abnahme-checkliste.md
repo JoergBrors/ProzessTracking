@@ -21,6 +21,11 @@ Ausschließlich fiktive Daten verwenden.
 - [ ] Hilfekapitel und Handbuch-PDF fachlich gegenlesen
 - [ ] Delegationsdatei an einem zweiten Rechner (auch Excel für Mac / Web) ausfüllen und zurücklesen
 
+## Version 3.1.0
+- [ ] Upgrade von 3.0.2: Projekte und offene Delegationen vorhanden
+- [ ] Offene Delegationsdatei in Excel ausfüllen, Zeilen aus anderer Tabelle einfügen, zurücklesen, erneut zurücklesen
+- [ ] Objekte löschen, aus dem Papierkorb wiederherstellen, endgültig löschen
+
 ## OneDrive
 - [ ] Zielordner einrichten, mehrere Änderungen, Versionshistorie im Web ansehen
 - [ ] Projekt umbenennen: Dateinamen und Historie bleiben

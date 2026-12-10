@@ -2,8 +2,8 @@
 
 Auftrag: `backup.md` · Epic #39 · Entscheidung: `../adr/0029-backup-recovery-plus.md`
 
-**Nicht veröffentlicht.** Kein Tag, keine neue Version (weiterhin 3.0.2). Vor einer Veröffentlichung ist noch eine
-Änderung angekündigt.
+Stand dieses Berichts: vor der Version 3.1.0. **Nachtrag:** Die angekündigte Änderung (ADR 0030) ist umgesetzt; beides ist
+in Version 3.1.0 enthalten (Tag gesetzt, Release als Entwurf).
 
 ## Stand
 | | |
