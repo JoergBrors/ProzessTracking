@@ -21,15 +21,18 @@ function svg(tag: string, attrs: Record<string, string | number>, ...kids: (Node
 }
 
 /** Saves a change of the management data together with the other relations. */
-export async function saveMgmt(patch: Partial<Management>) {
+export async function saveMgmt(patch: Partial<Management>, keepView = false) {
   const open = state.open!;
   const rel: Relations = structuredClone(open.data.rel ?? emptyRelations());
   const mgmt: Management = { ...(rel.mgmt ?? {}), ...patch };
   for (const k of Object.keys(mgmt) as (keyof Management)[]) { const v = mgmt[k]; if (Array.isArray(v) ? !v.length : v === undefined) delete mgmt[k]; }
   if (isEmptyManagement(mgmt)) delete rel.mgmt; else rel.mgmt = mgmt;
   const empty = !rel.blocks.length && !rel.links.length && !rel.plan && !rel.agile && !rel.audiences && !rel.risks && !rel.mgmt && !rel.tracking;
-  await pt['setRelations']!(open.uuid, open.revision, empty ? null : rel);
-  await reload();
+  const saved = await pt['setRelations']!(open.uuid, open.revision, empty ? null : rel);
+  // keepView: an open form stays as it is; only the stored state it holds is brought up to date
+  if (!keepView) return reload();
+  open.revision = saved.revision;
+  if (empty) delete open.data.rel; else open.data.rel = rel;
 }
 
 export interface Col<T> { key: keyof T & string; label: string; type: 'text' | 'number' | 'select'; options?: [string, string][] }

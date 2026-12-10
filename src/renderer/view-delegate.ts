@@ -29,13 +29,15 @@ export function delegationPanel(root: HTMLElement, rows: number[]) {
     field('Neue Objekte: Nummern reservieren (Anzahl, 0 = keine)', reserveCount), field('Name der Delegation (für die Reservierung)', reserveName))
     : h('div', { className: 'grid' }, field('Neue Objekte: leere Zeilen (Anzahl, 0 = keine)', blankCount));
   const mgmt = data.rel?.mgmt;
+  const profileName = h('input', { type: 'text', maxLength: 80 });
   const recipient = h('input', { type: 'text', maxLength: 200 }), description = h('input', { type: 'text', maxLength: 500 }), due = h('input', { type: 'date' });
   recipient.setAttribute('list', 'team-names');
   const teams = h('datalist', { id: 'team-names' }, ...(mgmt?.teams ?? []).map((t) => h('option', { value: t.name })));
   const profile = select([['', '– kein Profil –'], ...(mgmt?.profiles ?? []).map((x): [string, string] => [x.id, x.name])], '', { 'aria-label': 'Delegationsprofil anwenden' });
   profile.onchange = () => {
-    const chosen = mgmt?.profiles?.find((x) => x.id === profile.value);
+    const chosen = data.rel?.mgmt?.profiles?.find((x) => x.id === profile.value);
     if (!chosen) return;
+    profileName.value = chosen.name;
     data.headers.forEach((name, col) => { const mode = chosen.modes[name]; if (mode && col !== data.id) choices[col]!.mode.value = mode; });
   };
   const meta = h('div', { className: 'grid' }, teams, field('Profil', profile), field('Empfänger', recipient), field('Auftrag (Kurzbeschreibung)', description), field('Rückgabe bis', due));
@@ -58,12 +60,20 @@ export function delegationPanel(root: HTMLElement, rows: number[]) {
         status('✓ Delegationsdatei gespeichert');
         if (state.view === viewIndex('delegations')) await reload();
       }), { className: 'primary' }),
-      button('Feldauswahl als Profil speichern …', () => run(async () => {
-        const name = prompt('Name des Profils?')?.trim();
-        if (!name) return;
-        const modes = Object.fromEntries(data.headers.map((n, col) => [n, choices[col]!.mode.value]));
-        const used = (mgmt?.profiles ?? []).map((x) => x.id); let n = 1; while (used.includes('P' + n)) n++;
-        await saveMgmt({ profiles: [...(mgmt?.profiles ?? []), { id: 'P' + n, name, modes: modes as Record<string, 'omit' | 'read' | 'write'> }] });
+      field('Profilname', profileName),
+      button('Feldauswahl als Profil speichern', () => run(async () => {
+        const name = profileName.value.trim();
+        if (!name) { profileName.focus(); throw Error('Bitte einen Profilnamen eintragen.'); }
+        const modes = Object.fromEntries(data.headers.map((n, col) => [n, choices[col]!.mode.value])) as Record<string, 'omit' | 'read' | 'write'>;
+        const profiles = data.rel?.mgmt?.profiles ?? [];
+        // the same name overwrites that profile instead of adding a second one
+        const former = profiles.find((x) => x.name === name);
+        if (former && !confirm(`Das Profil „${name}“ gibt es schon. Überschreiben?`)) return;
+        let n = 1; while (profiles.some((x) => x.id === 'P' + n)) n++;
+        const next = { id: former?.id ?? 'P' + n, name, modes };
+        await saveMgmt({ profiles: former ? profiles.map((x) => (x === former ? next : x)) : [...profiles, next] }, true);
+        if (!former) profile.append(h('option', { value: next.id }, name));
+        profile.value = next.id;
       }, '✓ Profil gespeichert')),
       button('Abbrechen', () => root.replaceChildren()))));
   document.getElementById('delegation-title')!.focus();
