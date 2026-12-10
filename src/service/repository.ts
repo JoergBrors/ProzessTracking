@@ -96,11 +96,18 @@ export function insertProject(db: DatabaseSync, info: ProjectInfo, input: Projec
   // an absent list never deletes what is stored: the baseline of an open delegation must not get lost by a code path that did not carry it
   const object = db.prepare('INSERT INTO object VALUES (?,?,?,?)');
   const cell = db.prepare('INSERT INTO cell VALUES (?,?,?,?)');
+  const used = new Set<string>();
   data.rows.forEach((row, i) => {
     const uuid = keep?.objects[i] ?? randomUUID();
+    used.add(uuid);
     object.run(uuid, p, i, row[data.id]!.trim());
     row.forEach((value, c) => cell.run(p, uuid, fields[c]!, value));
   });
+  // like the delegations, an absent trash never deletes the stored one; an object that is back is no longer in it
+  const stored = data.trash ?? JSON.parse(String(db.prepare('SELECT value FROM meta WHERE key = ?').get('trash:' + p)?.['value'] ?? '[]')) as NonNullable<ProjectData['trash']>;
+  const trash = stored.filter((t) => !used.has(t.uuid));
+  if (trash.length) run('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'trash:' + p, JSON.stringify(trash));
+  else run('DELETE FROM meta WHERE key = ?', 'trash:' + p);
   if (events) {
     db.prepare('DELETE FROM status_event WHERE project_uuid = ?').run(p);
     addEvents(db, p, statusLog ?? []);
@@ -161,6 +168,8 @@ export function readData(db: DatabaseSync, uuid: string): ProjectData {
   }
   const issued = db.prepare('SELECT value FROM meta WHERE key = ?').get('iss:' + uuid)?.['value'];
   if (typeof issued === 'string') data.issued = JSON.parse(issued);
+  const trash = db.prepare('SELECT value FROM meta WHERE key = ?').get('trash:' + uuid)?.['value'];
+  if (typeof trash === 'string') data.trash = JSON.parse(trash);
   return validate(data);
 }
 
@@ -236,7 +245,7 @@ export class Repository {
   }
 
   /** Replaces content but keeps identity; the revision keeps increasing. */
-  replace(uuid: string, name: string, data: ProjectData, expectedRevision?: number, also?: (info: ProjectInfo) => void, source = 'Änderung'): ProjectInfo {
+  replace(uuid: string, name: string, data: ProjectData, expectedRevision?: number, also?: (info: ProjectInfo) => void, source = 'Änderung', restored?: Map<string, string>): ProjectInfo {
     return transaction(this.db, () => {
       const old = readInfo(this.db, uuid);
       if (expectedRevision !== undefined && old.revision !== expectedRevision) throw Error('Das Projekt wurde inzwischen geändert. Bitte Ansicht neu laden.');
@@ -245,6 +254,8 @@ export class Repository {
       const former = expectedRevision === undefined ? undefined : readData(this.db, uuid);
       const valid = validate(data);
       const keep = keepIdentities(this.db, uuid, valid);
+      // objects brought back from the trash get their former identity again
+      if (restored) valid.rows.forEach((r, i) => { keep.objects[i] ??= this.free('object', [restored.get(r[valid.id]!.trim())])[0]; });
       this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
       // with an expected revision the events stay and grow; otherwise (restore, reset) the content brings its own
       insertProject(this.db, info, valid, keep, !former);
@@ -278,7 +289,7 @@ export class Repository {
       this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
       this.db.prepare('DELETE FROM status_event WHERE project_uuid = ?').run(uuid);
       this.db.prepare('DELETE FROM meta WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?)').run('hist_cut:' + uuid, 'help:' + uuid, 'entry:' + uuid, 'defs:' + uuid, 'rel:' + uuid, 'iss:' + uuid, 'hist:' + uuid, 'master_base:' + uuid, 'master_origin:' + uuid);
-      this.db.prepare('DELETE FROM meta WHERE key = ?').run('exports:' + uuid);
+      this.db.prepare('DELETE FROM meta WHERE key IN (?, ?)').run('exports:' + uuid, 'trash:' + uuid);
     });
   }
 

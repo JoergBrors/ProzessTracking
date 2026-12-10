@@ -1,3 +1,4 @@
+import { impact, purgeObjects, removeObjects, restoreObjects, TRASH_LIMIT } from '../domain/trash.js';
 import { convertValues } from '../domain/v2/kinds.js';
 import { keepBaselines } from '../domain/v2/tracking.js';
 import { importLimits, joinLong } from '../domain/v2/limits.js';
@@ -78,7 +79,7 @@ export class AppService {
   private periodicAt = Date.now();
   private upkeepAt = Date.now();
   /** Test hook: called at the interruption points of publishing a delegation file; a thrown error simulates a failure there. */
-  fault?: (point: 'after-file' | 'after-prepare' | 'after-publish' | 'apply-inside' | 'value-inside') => void;
+  fault?: (point: 'after-file' | 'after-prepare' | 'after-publish' | 'apply-inside' | 'value-inside' | 'trash-inside') => void;
   private readonly debounceMs: number;
 
   private readonly dataDir: string;
@@ -650,6 +651,7 @@ export class AppService {
         }
         defs = { ...defs, counters: defs.counters.map((c) => (c.id === counter.id ? state : c)) };
       }
+      if (d.trash?.some((t) => t.values && t.id === key.trim())) throw Error('Ein Objekt mit dieser ID liegt im Papierkorb. Bitte dort wiederherstellen oder endgültig löschen.');
       const next = addObject({ ...d, ...(defs ? { defs } : {}) }, text(key, 200), text(label, 500));
       // Default values and formula fields of the new object.
       const last = next.rows.length - 1;
@@ -658,6 +660,76 @@ export class AppService {
       return { ...next, rows };
     });
   }
+  private objectIds(input: unknown): string[] {
+    if (!Array.isArray(input) || !input.length || input.length > TRASH_LIMIT) throw Error('Bitte mindestens ein Objekt auswählen.');
+    return input.map((x) => text(x, 200));
+  }
+
+  /** What deleting these objects would touch. Nothing is written. */
+  previewDelete(uuid: unknown, objects: unknown) {
+    const id = text(uuid, 36);
+    return { ...impact(this.repo.data(id), this.objectIds(objects)), revision: this.repo.info(id).revision };
+  }
+
+  /** Safety copy, then everything in one transaction: the revision must still be the one the user confirmed. */
+  private async trashChange(uuid: unknown, revision: unknown, reason: BackupReason, change: (data: ProjectData, ids: { fields: [string, string][]; objects: [string, string][] }) => { data: ProjectData; event: string; objects: [string, string | undefined][]; restored?: Map<string, string> }) {
+    const id = text(uuid, 36), expected = index(revision);
+    const unchanged = () => { if (this.repo.info(id).revision !== expected) throw Error('Das Projekt wurde inzwischen geändert. Bitte die Ansicht neu laden und erneut prüfen.'); };
+    unchanged();
+    await this.backup(id, reason);
+    unchanged();
+    const made = change(this.repo.data(id), this.repo.identities(id));
+    this.repo.replace(id, this.repo.info(id).name, made.data, expected, (next) => {
+      // a mass action is one entry with all ids, so that it does not push the older history over its limit
+      this.log(id, made.objects.length > 100 ? [entry(next.revision, made.event, `${made.objects.length} Objekte`, '', '', made.objects.map(([o]) => o).join(', '))]
+        : made.objects.map(([object, objectId]) => ({ ...entry(next.revision, made.event, object), ...(objectId ? { objectId } : {}) })));
+      this.fault?.('trash-inside');
+    }, 'Papierkorb', made.restored);
+    this.changed(id);
+    return { revision: this.repo.info(id).revision };
+  }
+
+  /** Moves objects into the trash of the project. Objects depending on them stay. */
+  async deleteObjects(uuid: unknown, revision: unknown, objects: unknown) {
+    const wanted = this.objectIds(objects);
+    let count = 0;
+    const done = await this.trashChange(uuid, revision, 'pre-delete', (data, ids) => {
+      const identity = new Map(ids.objects);
+      const next = removeObjects(data, wanted, identity, ids.fields.map(([, f]) => f), new Date().toISOString());
+      count = data.rows.length - next.rows.length;
+      return { data: next, event: 'Objekt gelöscht', objects: [...new Set(wanted.map((o) => o.trim()))].map((o): [string, string | undefined] => [o, identity.get(o)]) };
+    });
+    return { ...done, deleted: count };
+  }
+
+  /** The trash of the project, newest first. */
+  listTrash(uuid: unknown) {
+    return (this.repo.data(text(uuid, 36)).trash ?? []).filter((t) => t.values).map((t) => ({ uuid: t.uuid, id: t.id, label: t.label ?? '', at: t.at })).reverse();
+  }
+
+  async restoreObjects(uuid: unknown, revision: unknown, entries: unknown) {
+    const wanted = this.objectIds(entries);
+    let restored: string[] = [], notes: string[] = [];
+    const done = await this.trashChange(uuid, revision, 'pre-replace', (data, ids) => {
+      const made = restoreObjects(data, wanted, ids.fields.map(([, f]) => f));
+      ({ restored, notes } = made);
+      return { data: made.data, event: 'Objekt wiederhergestellt', objects: made.restored.map((o): [string, string | undefined] => [o, made.uuids.get(o)]), restored: made.uuids };
+    });
+    return { ...done, restored: restored.length, notes };
+  }
+
+  /** Removes trash entries for good. Safety copies made before still contain them until they are thinned out. */
+  async purgeObjects(uuid: unknown, revision: unknown, entries: unknown) {
+    const wanted = this.objectIds(entries);
+    let count = 0;
+    const done = await this.trashChange(uuid, revision, 'pre-delete', (data) => {
+      const made = purgeObjects(data, wanted);
+      count = made.purged.length;
+      return { data: made.data, event: 'Objekt endgültig gelöscht', objects: made.purged.map((o): [string, string | undefined] => [o, undefined]) };
+    });
+    return { ...done, purged: count };
+  }
+
   addColumn(uuid: unknown, revision: unknown, name: unknown, role: unknown) {
     return this.update(uuid, revision, (d) => addColumn(d, text(name, 200), role as 'data' | 'step'));
   }
@@ -794,7 +866,10 @@ export class AppService {
     const data = this.repo.data(id), info = this.repo.info(id);
     // Reserving numbers changes the project (the counter skips the block from now on), so it is stored together with the file.
     let reserved: Reserved | undefined, next: ProjectData | undefined;
-    const r = reserve as { count?: unknown; delegation?: unknown } | undefined;
+    const r = reserve as { count?: unknown; delegation?: unknown; blank?: unknown; open?: unknown } | undefined;
+    const openEnd = r?.open === true;
+    const blank = Number(r?.blank ?? 0);
+    if ((blank > 0 || openEnd) && data.defs?.fields.find((f) => f.col === data.id)?.counter) throw Error('Die Objekt-ID hat einen Nummernkreis: Bitte für neue Objekte Nummern reservieren.');
     if (r && Number(r.count) > 0) {
       const count = Number(r.count), who = text(r.delegation, 80).trim();
       const counterId = data.defs?.fields.find((f) => f.col === data.id)?.counter, counter = data.defs?.counters.find((c) => c.id === counterId);
@@ -813,7 +888,7 @@ export class AppService {
     const mgmt = { recipient: field(m.recipient, 200), description: field(m.description, 500), due: field(m.due, 10), profile: field(m.profile, 200) };
     if (mgmt.due && !/^\d{4}-\d{2}-\d{2}$/.test(mgmt.due)) throw Error('Die Frist muss ein Datum im Format JJJJ-MM-TT sein.');
     const issuedId = randomUUID();
-    const handout = delegationWorkbook(data, info, rows as number[], modes as Mode[], todayKey(), issuedId, reserved, mgmt);
+    const handout = delegationWorkbook(data, info, rows as number[], modes as Mode[], todayKey(), issuedId, reserved, mgmt, blank, openEnd);
     const file = handout.file;
     const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp';
     // Recovery strategy (file system and SQLite cannot share one transaction):
@@ -824,7 +899,7 @@ export class AppService {
     try {
       writeFileSync(tmp, file);
       this.fault?.('after-file');
-      const baseline: Issued = { id: issuedId, project: id, at: new Date().toISOString(), revision: info.revision + (next ? 1 : 0), objects: handout.objects, columns: handout.columns, values: handout.values, ...(mgmt.recipient ? { recipient: mgmt.recipient } : {}), ...(mgmt.description ? { description: mgmt.description } : {}), ...(mgmt.due ? { due: mgmt.due } : {}), ...(mgmt.profile ? { profile: mgmt.profile } : {}), status: 'open' as const, ...(reserved ? { reservation: { delegation: reserved.delegation, counter: reserved.counter } } : {}), state: 'prepared' };
+      const baseline: Issued = { id: issuedId, project: id, at: new Date().toISOString(), revision: info.revision + (next ? 1 : 0), objects: handout.objects, columns: handout.columns, values: handout.values, uuids: handout.objects.map((o) => new Map(this.repo.identities(id).objects).get(o.trim()) ?? ''), ...(handout.fresh.length ? { fresh: handout.fresh } : {}), ...(openEnd ? { open: true } : {}), ...(mgmt.recipient ? { recipient: mgmt.recipient } : {}), ...(mgmt.description ? { description: mgmt.description } : {}), ...(mgmt.due ? { due: mgmt.due } : {}), ...(mgmt.profile ? { profile: mgmt.profile } : {}), status: 'open' as const, ...(reserved ? { reservation: { delegation: reserved.delegation, counter: reserved.counter } } : {}), state: 'prepared' };
       const issuedList = [...(data.issued ?? []), baseline];
       this.repo.saveIssued(id, issuedList);
       prepared = true;
@@ -894,6 +969,7 @@ export class AppService {
     if (!r || typeof r.project !== 'string' || typeof r.delegation !== 'string' || r.delegation.length > 64 || !Array.isArray(r.columns) || r.columns.length > 250 || r.columns.some((c) => typeof c !== 'string') || !table(r.original) || !table(r.entry)) {
       throw Error('Die Delegationsdatei ist unvollständig oder beschädigt.');
     }
+    if (r.keys !== undefined && (!Array.isArray(r.keys) || r.keys.length !== r.entry.length || r.keys.some((k) => typeof k !== 'string' || k.length > 64))) throw Error('Die Delegationsdatei ist unvollständig oder beschädigt.');
     if (r.reservation !== undefined && (typeof r.reservation?.delegation !== 'string' || typeof r.reservation.counter !== 'string' || r.reservation.delegation.length > 80)) throw Error('Die Delegationsdatei ist unvollständig oder beschädigt.');
     const origin = this.repo.data(uuid).issued?.some((i) => i.id === r.delegation && i.project === r.project);
     if (r.project !== uuid && !origin) throw Error('Diese Datei wurde aus einem anderen Projekt delegiert. Bitte zuerst das passende Projekt öffnen.');
@@ -910,6 +986,10 @@ export class AppService {
 
   private compare(data: ProjectData, given: Returned, accept: string[] | null) {
     const returned = trusted(data, given);
+    const handedOut = data.issued!.find((i) => i.id === returned.delegation)!;
+    // the handed-out object is in the trash while its id exists again: another object now carries that id
+    const deleted = new Set((data.trash ?? []).map((t) => t.uuid));
+    returned.stale = handedOut.objects.filter((o, i) => deleted.has(handedOut.uuids?.[i] ?? '') && data.rows.some((r) => r[data.id]!.trim() === o));
     const result = merge(data, returned, accept);
     const handout = data.issued!.find((i) => i.id === returned.delegation)!;
     const hash = this.fingerprint(returned);
@@ -965,9 +1045,20 @@ export class AppService {
     const issued = data.issued!.map((i) => {
       if (i.id !== handout.id) return i;
       const { interims: _old, ...rest } = i;
-      return { ...rest, base, ...(lines.length ? { returns: [...rounds, round] } : {}), returned: [...new Set([...(i.returned ?? []), ...i.objects.filter((o) => touched.has(o))])] };
+      // a created object becomes part of the delegation, compared with what the file said: the next return updates it instead of adding it again
+      const made = result.created;
+      const entered_ = made.map((c) => returned.entry.find((l) => l[0]!.trim() === c.id)!.slice(1));
+      const objects = [...i.objects, ...made.map((c) => c.id)];
+      return {
+        ...rest, objects, values: [...i.values, ...entered_], base: [...base, ...entered_],
+        ...(made.length ? { created: [...(i.created ?? []), ...made] } : {}),
+        ...(lines.length ? { returns: [...rounds, round] } : {}), returned: [...new Set([...(i.returned ?? []), ...objects.filter((o) => touched.has(o))])],
+      };
     });
     this.repo.replace(id, info.name, { ...data, rows: result.rows, ...(result.defs ? { defs: result.defs } : {}), issued }, info.revision, (next) => {
+      // the identities of the new objects exist only now
+      const identity = new Map(this.repo.identities(id).objects);
+      if (result.created.length) this.repo.saveIssued(id, issued.map((i) => (i.id === handout.id && i.uuids ? { ...i, uuids: i.objects.map((o, n) => i.uuids![n] ?? identity.get(o) ?? '') } : i)));
       this.log(id, taken.map((c) => entry(next.revision, 'Delegation übernommen', c.objectId, c.column, c.before, c.after)));
       this.fault?.('apply-inside');
     }, 'Delegation');

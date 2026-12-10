@@ -2,6 +2,7 @@
 // Only values of existing objects and new objects are merged. Structure and configuration changes are reported, never applied silently.
 import { merge, NEW_OBJECT, type Change, type Returned } from '../delegation.js';
 import type { ProjectData } from '../model.js';
+import { deletedReason } from '../trash.js';
 import { violations } from '../rules.js';
 import { checkRow, type Definitions } from './definitions.js';
 import { parseId } from './numbering.js';
@@ -30,6 +31,7 @@ export function planMerge(data: ProjectData, base: MergeBase, file: string[][], 
   const changes = result.changes;
   const inFile = new Set(file.map(idOf));
   for (const id of baseById.keys()) if (known.has(id) && !inFile.has(id)) notes.push(`${id}: fehlt in der Datei und bleibt im Projekt erhalten (es wird nie still gelöscht)`);
+  for (const id of inFile) if (!known.has(id) && baseById.has(id) && deletedReason(data, id)) notes.push(`${id}: wurde im Projekt gelöscht und wird nicht neu angelegt`);
   // new objects: in the file, neither in the project nor in the base
   const rows = result.rows;
   let defs = result.defs ?? data.defs;
@@ -53,6 +55,8 @@ export function planMerge(data: ProjectData, base: MergeBase, file: string[][], 
       if (block) reasons.push(`Die Nummer liegt in der Reservierung für ${block.delegation}; neue Objekte dafür kommen über die Delegation.`);
       else if (counter && !parsed) reasons.push('Die ID passt nicht zum Nummernkreis.');
     } else columns.forEach((c) => { row[c] = r[c] ?? ''; });
+    const deleted = deletedReason(data, id);
+    if (deleted) reasons.unshift(deleted);
     if (violations(data, row).length) reasons.push('Die Werte verletzen Prozessregeln (Vorgänger oder Voraussetzungen).');
     const key = id + ' ' + NEW_OBJECT;
     const ok = !reasons.length;

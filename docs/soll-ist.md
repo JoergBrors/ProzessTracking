@@ -203,3 +203,10 @@ Nicht geprüft: Developer-ID-Signatur und Notarisierung, Upload in den Microsoft
 | QW-11 Sicherungsvorschau | umgesetzt | `rollback.test.mjs` | Vergleich nach Objekt-ID und Feldname, nicht nach UUID |
 | QW-12 Komprimierung | verschoben | – | siehe ADR 0029 |
 | QW-13 Status und Speicher | umgesetzt | `rollback.test.mjs` | Warnung nur in „Sicherungen“; voller Datenträger nicht geprüft |
+
+## Delegation und Objektverwaltung (ADR 0030, 10.12.2026)
+
+| Anforderung | Stand | Nachweis | Grenze |
+| --- | --- | --- | --- |
+| Neue und vorhandene Objekte per Excel delegieren und wiederholt zurücklesen | umgesetzt | `trash.test.mjs`, `delegation.test.mjs`, `objects.spec.cjs` | nur im ausgebenden Projekt; nicht mit Microsoft Excel selbst geprüft |
+| Objekte löschen, Papierkorb, Schutz vor alten Dateien | umgesetzt | `trash.test.mjs`, `objects.spec.cjs` | siehe `v3/delegation-objektverwaltung.md` |

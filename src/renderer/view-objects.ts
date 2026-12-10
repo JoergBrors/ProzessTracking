@@ -6,6 +6,7 @@ import { canonical, dateKey, kindOf, numberValue, stepStatus, validValue } from 
 import { pt, reload, run, state, status } from './context.js';
 import { atField, button, field, h, pill, select, table } from './dom.js';
 import { delegationPanel, returnPanel } from './view-delegate.js';
+import { deletePanel, trashPanel } from './view-trash.js';
 import { editExplanations } from './view-template.js';
 import { defaultColumns, tableColumns } from '../domain/entry.js';
 import { blockers, stepState } from '../domain/graph.js';
@@ -159,6 +160,16 @@ export function objectsView(root: HTMLElement) {
     if (row === selected || row === -1) drawDetail();
     if (inDetail && where) detail.querySelector<HTMLElement>(`.cell[data-row="${where.row}"][data-col="${where.col}"]`)?.focus();
   };
+  /** The buttons that act on the ticked objects always say how many there are. */
+  const selectionChanged = () => {
+    for (const [id, label] of [['delegate', 'Ausgewählte delegieren'], ['bulk-open', 'Wert für Auswahl setzen'], ['delete-marked', 'Ausgewählte löschen']]) {
+      const b = document.getElementById(id!) as HTMLButtonElement | null; // some are hidden in the simple view
+      if (b) { b.disabled = !marked.size; b.textContent = label + ' (' + marked.size + ') …'; }
+    }
+    const count = document.getElementById('marked-count');
+    if (count) count.textContent = marked.size ? ` · ${marked.size} ausgewählt` : '';
+  };
+  const askDelete = (rows: number[]) => deletePanel(delegation, rows.map((i) => data.rows[i]![data.id]!.trim()), () => { marked.clear(); selected = 0; });
   const draw = (keepOrder = false) => {
     query = search.value;
     filter = states.value;
@@ -191,7 +202,7 @@ export function objectsView(root: HTMLElement) {
       },
     }, name);
     const headers = cols.map(([key, name]) => (key ? sortButton(key, name) : name));
-    list.replaceChildren(editable ? h('p', { className: 'muted' }, 'Tabelle: Zellen direkt bearbeiten. Eingabetaste = eine Zeile nach unten, Strg+D = von oben füllen, Esc = zurücknehmen, Excel-Zellen einfügen mit Strg+V. Die Farbe zeigt den Stand des Schritts.') : '', h('p', { role: 'status' }, `${rows.length} von ${data.rows.length} Objekten` + (filters.length ? ` (${filters.length} Filter aktiv)` : '') + (rows.length > shown ? ` (die ersten ${shown} angezeigt)` : '')),
+    list.replaceChildren(editable ? h('p', { className: 'muted' }, 'Tabelle: Zellen direkt bearbeiten. Eingabetaste = eine Zeile nach unten, Strg+D = von oben füllen, Esc = zurücknehmen, Excel-Zellen einfügen mit Strg+V. Die Farbe zeigt den Stand des Schritts.') : '', h('p', { role: 'status' }, `${rows.length} von ${data.rows.length} Objekten` + (filters.length ? ` (${filters.length} Filter aktiv)` : '') + (rows.length > shown ? ` (die ersten ${shown} angezeigt)` : ''), h('span', { id: 'marked-count' }, marked.size ? ` · ${marked.size} ausgewählt` : '')),
       h('div', { className: 'toolbar' },
         button('Alle angezeigten auswählen', () => { rows.forEach(({ i }) => marked.add(i)); draw(); }),
         button('Auswahl aufheben', () => { marked.clear(); draw(); }),
@@ -199,6 +210,10 @@ export function objectsView(root: HTMLElement) {
         button('Delegation zurücklesen …', () => returnPanel(delegation)),
         isSimple() ? null : button('Wert für Auswahl setzen (' + marked.size + ') …', () => bulkPanel(bulk, [...marked].sort((a, b) => a - b), () => afterSave(-1)), { disabled: !marked.size, id: 'bulk-open' }),
         tip('delegate'),
+        button('Neue Objekte erfassen lassen …', () => delegationPanel(delegation, [])),
+        button('Ausgewählte löschen (' + marked.size + ') …', () => askDelete([...marked].sort((a, b) => a - b)), { disabled: !marked.size, id: 'delete-marked' }),
+        button('Alle Objekte löschen …', () => askDelete(data.rows.map((_, i) => i)), { disabled: !data.rows.length }),
+        button('Papierkorb …', () => trashPanel(delegation)),
         cards ? field('Sortieren nach', select([['', 'Reihenfolge im Projekt'], ['id', 'Objekt-ID'], ['progress', 'Fortschritt'], ['status', 'Status'], ...data.headers.map((n, c) => ['c' + c, n] as [string, string]).filter(([, n]) => n !== data.headers[data.id])], sortKey, {
           onchange: (e: Event) => { sortKey = (e.target as HTMLSelectElement).value; shown = STEP; draw(); },
         })) : null,
@@ -216,13 +231,7 @@ export function objectsView(root: HTMLElement) {
         }), 'listrows')),
       cards ? cardList({
         open, rows: rows.slice(0, shown), marked, selected,
-        mark: (row, on) => {
-          if (on) marked.add(row); else marked.delete(row);
-          for (const [id, label] of [['delegate', 'Ausgewählte delegieren'], ['bulk-open', 'Wert für Auswahl setzen']]) {
-            const b = document.getElementById(id) as HTMLButtonElement | null;
-            if (b) { b.disabled = !marked.size; b.textContent = label + ' (' + marked.size + ') …'; }
-          }
-        },
+        mark: (row, on) => { if (on) marked.add(row); else marked.delete(row); selectionChanged(); },
         openObject: (row, col) => { selected = row; draw(true); drawDetail(); if (col !== undefined) goToField(col); else detail.scrollIntoView({ block: 'start' }); },
         saved: (row) => afterSave(row),
       }) : table(headers, rows.slice(0, shown).map(({ r, i, m }) => {
@@ -237,13 +246,7 @@ export function objectsView(root: HTMLElement) {
         return [
           h('input', { type: 'checkbox', checked: marked.has(i), 'aria-label': (r[data.id] ?? '') + ' zum Delegieren auswählen', onchange: (e: Event) => {
             if ((e.target as HTMLInputElement).checked) marked.add(i); else marked.delete(i);
-            const go = document.getElementById('delegate') as HTMLButtonElement;
-            go.disabled = !marked.size;
-            go.textContent = 'Ausgewählte delegieren (' + marked.size + ') …';
-          const set = document.getElementById('bulk-open') as HTMLButtonElement | null;
-          if (!set) return; // hidden in the simple view
-          set.disabled = !marked.size;
-          set.textContent = 'Wert für Auswahl setzen (' + marked.size + ') …';
+            selectionChanged();
           } }),
           ...(showId ? [cell('id', r[data.id]!)] : []),
           ...(showName ? [cell('name', r[data.label] ?? '')] : []),
@@ -340,7 +343,8 @@ export function objectsView(root: HTMLElement) {
       button('Nächstes Objekt', () => step(1), { id: 'object-next', disabled: !lastOrder?.length || lastOrder.indexOf(selected) === lastOrder.length - 1 }),
       h('span', { className: 'muted' }, lastOrder?.includes(selected) ? `${lastOrder.indexOf(selected) + 1} von ${lastOrder.length}` : ''),
       button('Gruppen', () => setDetail('groups'), { 'aria-pressed': String(detailMode === 'groups') }),
-      button('Feldliste', () => setDetail('list'), { 'aria-pressed': String(detailMode === 'list') })), h('div', { className: 'flowpin' }, flowBox, strip));
+      button('Feldliste', () => setDetail('list'), { 'aria-pressed': String(detailMode === 'list') }),
+      button('Objekt löschen …', () => { askDelete([selected]); delegation.scrollIntoView({ block: 'start' }); })), h('div', { className: 'flowpin' }, flowBox, strip));
     if (detailMode === 'list') {
       // One list of all fields: edit like in the table, the state of each step beside it.
       const rows = layoutFields(data).map((item) => {

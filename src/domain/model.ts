@@ -1,3 +1,4 @@
+import type { TrashEntry } from './trash.js';
 import type { Definitions } from './v2/definitions.js';
 import type { Relations } from './v2/relations.js';
 
@@ -37,8 +38,13 @@ export interface ProjectData {
   /** V2: hierarchy of topic blocks and dependencies between objects (optional). */
   rel?: Relations;
   /** V2: what each delegation workbook contained when it was handed out. The return is checked against this, never against the returned file. */
+  /** deleted objects (ADR 0030); entries without values only block old files */
+  trash?: TrashEntry[];
   issued?: Issued[];
 }
+/** An object this delegation created: `key` identifies its row in the file. */
+export interface Created { key?: string; id: string }
+
 export interface Issued {
   id: string; at: string; revision: number;
   /** Id of the project that handed it out. After a restore from the master workbook the project has a new id; the file still carries the old one. */
@@ -49,7 +55,14 @@ export interface Issued {
   /** prepared: stored before the file was published (a crash may leave it so; the file might exist). issued: file published. failed: file was not published, numbers stay burnt. */
   state?: 'prepared' | 'issued' | 'failed';
   /** Phase L – management data of the delegation (all optional, older projects have none). */
-  recipient?: string; description?: string; due?: string; profile?: string;
+  recipient?: string;
+  /** object identities in the order of `objects`: tells a deleted and re-created object apart */
+  uuids?: string[];
+  /** row keys of the empty rows handed out for new objects */
+  fresh?: string[];
+  /** the file takes any number of further rows for new objects below the handed-out ones */
+  open?: boolean;
+  created?: Created[]; description?: string; due?: string; profile?: string;
   /** Manual life-cycle: closed by hand or revoked; "partial" is derived from returns. */
   status?: DelegationStatus;
   /** Objects already returned (applied) at least once. */

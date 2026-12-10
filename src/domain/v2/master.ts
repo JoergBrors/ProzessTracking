@@ -82,10 +82,11 @@ function delegationSheets(data: ProjectData): Record<string, string[][]> {
   };
   const baseline = data.issued.map((i) => [i.id, i.at, String(i.revision), i.state ?? 'issued', i.reservation?.counter ?? '', i.reservation?.delegation ?? '',
     long(i.id, 'Spalten', JSON.stringify(i.columns)), long(i.id, 'Objekte', JSON.stringify(i.objects)), long(i.id, 'Werte', JSON.stringify(i.values)), i.project ?? '', i.recipient ?? '', i.description ?? '', i.due ?? '', i.profile ?? '', i.status ?? '',
-    i.returned?.length ? long(i.id, 'Zurückgegeben', JSON.stringify(i.returned)) : '', '', i.base ? long(i.id, 'Vergleichsstand', JSON.stringify(i.base)) : '']);
+    i.returned?.length ? long(i.id, 'Zurückgegeben', JSON.stringify(i.returned)) : '', '', i.base ? long(i.id, 'Vergleichsstand', JSON.stringify(i.base)) : '',
+    i.uuids || i.fresh || i.open || i.created ? long(i.id, 'Neue Objekte', JSON.stringify({ uuids: i.uuids, fresh: i.fresh, open: i.open, created: i.created })) : '']);
   const rounds = data.issued.flatMap((i) => history(i).flatMap((z) => z.lines.map((l) => [i.id, String(z.no), z.at, z.modified ?? '', z.hash, l.object, l.field, l.before, l.after, l.result, l.reason])));
   return {
-    'Delegation-Baseline': [['Delegations-ID', 'Zeitpunkt', 'Revision', 'Status', 'Nummernkreis', 'Reservierung', 'Spalten', 'Objekte', 'Werte', 'Projekt-ID', 'Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben', 'Zwischenstände', 'Vergleichsstand'], ...baseline],
+    'Delegation-Baseline': [['Delegations-ID', 'Zeitpunkt', 'Revision', 'Status', 'Nummernkreis', 'Reservierung', 'Spalten', 'Objekte', 'Werte', 'Projekt-ID', 'Empfänger', 'Auftrag', 'Frist', 'Profil', 'Verwaltungsstatus', 'Zurückgegeben', 'Zwischenstände', 'Vergleichsstand', 'Neue Objekte'], ...baseline],
     ...(rounds.length ? { 'Delegationshistorie': [['Delegations-ID', 'Rückgabe', 'Zeitpunkt', 'Datei geändert', 'Prüfsumme', 'Objekt-ID', 'Feld', 'Vorher', 'Nachher', 'Ergebnis', 'Grund'], ...rounds] } : {}),
     ...(parts.length ? { 'Delegation-Daten': [['Delegations-ID', 'Spalte', 'Teil', 'Inhalt'], ...parts] } : {}),
   };
@@ -297,8 +298,8 @@ function fromPlain(sheets: Sheets): { name: string; data: ProjectData; history: 
     }
     return rounds.sort((a, b) => a.no - b.no);
   };
-  const issued = body('Delegation-Baseline').map(([iid, at, revision, state, counter, delegation, columns, objects, values, origin, recipient, description, due, profile, mstatus, returned, interims, base]) => {
-    const returns = roundsOf(iid!), back = full(iid!, 'Zurückgegeben', returned), compare = full(iid!, 'Vergleichsstand', base);
+  const issued = body('Delegation-Baseline').map(([iid, at, revision, state, counter, delegation, columns, objects, values, origin, recipient, description, due, profile, mstatus, returned, interims, base, added]) => {
+    const returns = roundsOf(iid!), back = full(iid!, 'Zurückgegeben', returned), compare = full(iid!, 'Vergleichsstand', base), extra = full(iid!, 'Neue Objekte', added);
     return {
       id: iid!, ...(origin ? { project: origin } : {}), at: at!, revision: Number(revision),
       objects: JSON.parse(full(iid!, 'Objekte', objects)) as string[], columns: JSON.parse(full(iid!, 'Spalten', columns)) as string[], values: JSON.parse(full(iid!, 'Werte', values)) as string[][],
@@ -306,6 +307,7 @@ function fromPlain(sheets: Sheets): { name: string; data: ProjectData; history: 
       ...(recipient ? { recipient } : {}), ...(description ? { description } : {}), ...(due ? { due } : {}), ...(profile ? { profile } : {}),
       ...(mstatus ? { status: mstatus as 'open' | 'closed' | 'revoked' } : {}), ...(back ? { returned: JSON.parse(back) as string[] } : {}),
       ...(compare ? { base: JSON.parse(compare) as string[][] } : {}), ...(returns.length ? { returns } : interims ? { interims: JSON.parse(interims) } : {}),
+      ...(extra ? JSON.parse(extra) as { uuids?: string[]; fresh?: string[]; open?: boolean; created?: { key?: string; id: string }[] } : {}),
     };
   });
   const data = validate({

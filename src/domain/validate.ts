@@ -1,4 +1,5 @@
 import { KINDS, OPS, type ProjectData } from './model.js';
+import { TRASH_LIMIT } from './trash.js';
 import { validateDefinitions } from './v2/definitions.js';
 import { validateRelations } from './v2/relations.js';
 import { kindOf } from './values.js';
@@ -37,7 +38,13 @@ export function validate(input: unknown): ProjectData {
     || (i.base !== undefined && (!Array.isArray(i.base) || i.base.length !== i.objects.length || i.base.some((v) => !Array.isArray(v) || v.length !== i.columns.length || v.some((x) => typeof x !== 'string'))))
     || (i.returns !== undefined && (!Array.isArray(i.returns) || i.returns.some((z) => !z || !Number.isInteger(z.no) || typeof z.at !== 'string' || typeof z.hash !== 'string' || !Array.isArray(z.lines)
       || z.lines.some((l) => !l || [l.object, l.field, l.before, l.after, l.result, l.reason].some((x) => typeof x !== 'string')))))
-    || (i.returned !== undefined && (!Array.isArray(i.returned) || i.returned.length > 100000 || i.returned.some((o) => typeof o !== 'string'))) || (i.reservation !== undefined && (typeof i.reservation?.delegation !== 'string' || typeof i.reservation.counter !== 'string'))))) throw Error('Ungültige Delegationsstände.');
+    || (i.returned !== undefined && (!Array.isArray(i.returned) || i.returned.length > 100000 || i.returned.some((o) => typeof o !== 'string'))) || (i.reservation !== undefined && (typeof i.reservation?.delegation !== 'string' || typeof i.reservation.counter !== 'string'))
+    || [i.uuids, i.fresh].some((l) => l !== undefined && (!Array.isArray(l) || l.length > 20000 || l.some((x) => typeof x !== 'string' || x.length > 64)))
+    || (i.open !== undefined && typeof i.open !== 'boolean')
+    || (i.created !== undefined && (!Array.isArray(i.created) || i.created.length > 20000 || i.created.some((c) => !c || typeof c.id !== 'string' || (c.key !== undefined && typeof c.key !== 'string'))))))) throw Error('Ungültige Delegationsstände.');
+  if (s.trash !== undefined && (!Array.isArray(s.trash) || s.trash.length > TRASH_LIMIT || s.trash.some((t) => !t || typeof t.uuid !== 'string' || t.uuid.length > 64 || typeof t.id !== 'string' || !t.id || typeof t.at !== 'string' || !Number.isInteger(t.position)
+    || (t.label !== undefined && typeof t.label !== 'string') || (t.refs !== undefined && (!t.refs || typeof t.refs !== 'object'))
+    || (t.values !== undefined && (!Array.isArray(t.values) || t.values.length > 250 || t.values.some((v) => !Array.isArray(v) || v.length !== 3 || v.some((x) => typeof x !== 'string'))))))) throw Error('Ungültiger Papierkorb.');
   if (s.defs !== undefined) validateDefinitions(s.defs, s.headers);
   if (s.rel !== undefined) validateRelations(s.rel, s.rows.map((r) => String(r?.[s.id] ?? '').trim()), s.headers.length);
   if (!valid(s.id) || !valid(s.label) || !s.steps.length || new Set(s.steps.map((t) => t?.col)).size !== s.steps.length
