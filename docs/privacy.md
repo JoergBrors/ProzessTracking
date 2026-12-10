@@ -6,6 +6,8 @@
 - Ein gewählter OneDrive-Ordner wird von OneDrive übertragen; Aufbewahrung und Versionen regelt der Tenant.
 - Gelöschte Projekte bleiben in vorhandenen Sicherungen enthalten, bis diese rotiert oder von Hand gelöscht werden.
   Für gelöschte Projekte läuft keine Rotation. Kopien im Zielordner werden nicht automatisch entfernt.
+- Gelöschte Objekte liegen im Papierkorb des Projekts und damit auch in `.ptdb`-Dateien und Sicherungen. „Endgültig löschen“
+  entfernt ihre Werte aus dem Papierkorb, nicht aus Änderungshistorie, früheren Sicherungen oder weitergegebenen Dateien.
 - Keine echten Kundendaten in dieses öffentliche Repository, in Issues oder in Testdaten.
 - Unter Windows liegen die Daten je PC in `%LOCALAPPDATA%`; sie wandern nicht mit servergespeicherten Profilen.
 - Delegationsdateien enthalten die gewählten Werte unverschlüsselt, auch im versteckten Blatt „_Ursprung“. Der

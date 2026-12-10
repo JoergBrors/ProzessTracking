@@ -17,4 +17,4 @@ Unter „Objekte“ löschen Sie ein Objekt („Objekt löschen …“), die ang
 
 ## Neue Objekte per Excel erfassen lassen
 
-„Neue Objekte erfassen lassen …“ erzeugt eine Datei mit leeren Zeilen (bei Nummernkreis: reservierte Nummern). „Delegation zurücklesen …“ zeigt neue Objekte, Änderungen, Dubletten und Konflikte zur Auswahl. Einzelheiten: `v3/delegation-objektverwaltung.md`.
+„Neue Objekte erfassen lassen …“ erzeugt eine Datei mit leeren Zeilen, auf Wunsch beliebig vielen (bei Nummernkreis: reservierte Nummern). „Delegation zurücklesen …“ zeigt neue Objekte, Änderungen, Dubletten und Konflikte zur Auswahl. Einzelheiten: `v3/delegation-objektverwaltung.md`.

@@ -1,5 +1,5 @@
 # Implementierungsstatus
-Stand 10.12.2026 · Version 3.1.0 (Tag und Veröffentlichung stehen aus)
+Stand 10.12.2026 · Version 3.1.0 (Tag `v3.1.0` gesetzt, Release als Entwurf; Veröffentlichung steht aus)
 
 [Soll-Ist](docs/soll-ist.md) · [Testbericht](docs/test-report.md) · [Checkliste](docs/abnahme-checkliste.md)
 
