@@ -196,10 +196,10 @@ Nicht geprüft: Developer-ID-Signatur und Notarisierung, Upload in den Microsoft
 | QW-05 geschützte Sicherungen | umgesetzt | `backup-plus.test.mjs` | – |
 | QW-06 Historie in Sicherungen | umgesetzt | `backup-plus.test.mjs` | Hinweis auf nicht rekonstruierbare Alteinträge nur in der Hilfe |
 | QW-07 vollständige Werte | umgesetzt | `backup-plus`, `history` | Speicher- und Zeitbedarf bei langen Werten nicht gemessen |
-| QW-14 ADR, Doku, Tests | umgesetzt | ADR 0029, Hilfe | Leistungsmessungen (Abschnitt 26) nicht ausgeführt |
+| QW-14 ADR, Doku, Tests | umgesetzt | ADR 0029, Hilfe | Messungen in `v3/backup-abschlussbericht.md` |
 | QW-08 Historiengröße | umgesetzt, Standard 5000 | `rollback.test.mjs`, Messung in ADR 0029 | Messszenarien mit 10000 Objekten nicht ausgeführt |
 | QW-09 Historienansicht | umgesetzt | `rollback.test.mjs` (Seiten, Filter) | Blättern nur auf Regelebene geprüft |
 | QW-10 Feld-Rollback | umgesetzt für eigene Eingaben | `rollback.test.mjs`, `history.spec.cjs` | – |
 | QW-11 Sicherungsvorschau | umgesetzt | `rollback.test.mjs` | Vergleich nach Objekt-ID und Feldname, nicht nach UUID |
-| QW-12 Komprimierung | verschoben | – | siehe ADR 0029 |
+| QW-12 Komprimierung | nicht umgesetzt | – | Entscheidung des Eigentümers (10.12.2026) |
 | QW-13 Status und Speicher | umgesetzt | `rollback.test.mjs` | Warnung nur in „Sicherungen“; voller Datenträger nicht geprüft |
