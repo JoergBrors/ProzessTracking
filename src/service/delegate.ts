@@ -1,5 +1,7 @@
 // Delegation workbook: a cover sheet that explains the fields, and an entry sheet in which only the
 // cells to be filled in are unlocked. Sheet protection without a password: it prevents slips, it is no access control.
+import { randomUUID } from 'node:crypto';
+import { ROW_KEY } from '../domain/delegation.js';
 import { colName } from '../domain/columns.js';
 import { MARKER, META_SHEET } from '../domain/delegation.js';
 import { fieldGuide } from '../domain/guide.js';
@@ -62,11 +64,11 @@ interface Cell { v: string; s: number; n?: boolean }
 interface Check { ref: string; formula: string; custom?: boolean; title?: string; error?: string }
 const cell = (v: string, s = PLAIN): Cell => ({ v, s });
 
-function sheet(rows: Cell[][], widths: number[], extra: { freeze?: boolean; validations?: Check[]; shade?: { ref: string; formula: string }[] } = {}): string {
+function sheet(rows: Cell[][], widths: number[], extra: { freeze?: boolean; validations?: Check[]; shade?: { ref: string; formula: string }[]; hidden?: number } = {}): string {
   const data = rows.map((r, i) => `<row r="${i + 1}">` + r.map((c, j) =>
     c.n ? `<c r="${colName(j)}${i + 1}" s="${c.s}"><v>${c.v}</v></c>` : `<c r="${colName(j)}${i + 1}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${escape(c.v)}</t></is></c>`).join('') + '</row>').join('');
   const views = extra.freeze ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '';
-  const cols = '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>';
+  const cols = '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"${extra.hidden === i ? ' hidden="1"' : ''}/>`).join('') + '</cols>';
   const checks = extra.validations?.length ? `<dataValidations count="${extra.validations.length}">` + extra.validations.map((v) =>
     `<dataValidation type="${v.custom ? 'custom' : 'list'}" allowBlank="1" showErrorMessage="1" errorTitle="${escape(v.title ?? 'Ungültiger Wert')}" error="${escape(v.error ?? 'Bitte einen Wert aus der Liste wählen.')}" sqref="${v.ref}"><formula1>${escape(v.formula)}</formula1></dataValidation>`).join('') + '</dataValidations>' : '';
   const shade = (extra.shade ?? []).map((s, i) => `<conditionalFormatting sqref="${s.ref}"><cfRule type="expression" dxfId="0" priority="${i + 1}"><formula>${escape(s.formula)}</formula></cfRule></conditionalFormatting>`).join('');
@@ -96,11 +98,12 @@ function requirementTexts(data: ProjectData, texts: string[], mode: Mode, col: n
 }
 
 /** The workbook and what it contains: the service stores the content as the trusted baseline of this delegation. */
-export interface Handout { file: Buffer; objects: string[]; columns: string[]; values: string[][] }
+export interface Handout { file: Buffer; objects: string[]; columns: string[]; values: string[][]; /** keys of the rows for new objects */ fresh: string[] }
 
-export function delegationWorkbook(data: ProjectData, project: { uuid: string; name: string }, rowIndices: number[], modes: Mode[], today: string, issuedId: string, reserved?: Reserved, meta?: { recipient?: string; description?: string; due?: string }): Handout {
+export function delegationWorkbook(data: ProjectData, project: { uuid: string; name: string }, rowIndices: number[], modes: Mode[], today: string, issuedId: string, reserved?: Reserved, meta?: { recipient?: string; description?: string; due?: string }, blank = 0): Handout {
   const projectName = project.name;
-  if (!rowIndices.length || rowIndices.some((i) => !Number.isInteger(i) || !data.rows[i])) throw Error('Bitte mindestens ein Objekt auswählen.');
+  if (!Number.isInteger(blank) || blank < 0 || blank > 500) throw Error('Neue Objekte: 0 bis 500 leere Zeilen.');
+  if ((!rowIndices.length && !blank && !reserved) || rowIndices.some((i) => !Number.isInteger(i) || !data.rows[i])) throw Error('Bitte mindestens ein Objekt auswählen.');
   if (modes.length !== data.headers.length || modes.some((m) => !['omit', 'read', 'write'].includes(m))) throw Error('Ungültige Feldauswahl.');
   // The object ID is always included and never editable.
   const columns = data.headers.map((_, col) => ({ col, mode: col === data.id ? 'read' as Mode : modes[col]! }))
@@ -111,7 +114,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
 
   const cover: Cell[][] = [
     [cell('Erfassungsauftrag: ' + projectName, TITLE)],
-    [cell(`Stand ${today} · ${rowIndices.length} Objekt(e)`)],
+    [cell(`Stand ${today} · ${rowIndices.length} Objekt(e)` + (blank ? ` · ${blank} leere Zeile(n) für neue Objekte` : ''))],
     ...(meta?.recipient ? [[cell('Empfänger: ' + meta.recipient)]] : []),
     ...(meta?.description ? [[cell('Auftrag: ' + meta.description, WRAP)]] : []),
     ...(meta?.due ? [[cell('Rückgabe bis: ' + meta.due)]] : []),
@@ -121,7 +124,8 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     [cell('So füllen Sie die Datei aus', HEAD)],
     [cell('1. Wechseln Sie auf das Blatt „Erfassung“.')],
     [cell('2. Füllen Sie nur die gelben Felder. Graue Felder sind gesperrt. Schritte mit Vorgänger sind grau, bis der Vorgänger erledigt ist; dann stehen alle Werte zur Auswahl. Kann der Vorgänger in dieser Datei nicht ausgefüllt werden, ist die Zelle gesperrt.')],
-    [cell('3. Lassen Sie Objekt-ID, Spalten und Zeilen unverändert.')],
+    [cell(blank ? '3. Lassen Sie vorhandene Objekt-IDs, Spalten und Zeilen unverändert.' : '3. Lassen Sie Objekt-ID, Spalten und Zeilen unverändert.')],
+    ...(blank ? [[cell(`Neue Objekte: Die letzten ${blank} Zeilen sind leer. Tragen Sie dort eine noch nicht vergebene Objekt-ID und die gelben Felder ein; leere Zeilen verfallen.`)]] : []),
     ...(reserved ? [[cell(`Neue Objekte: Die letzten ${reserved.ids.length} Zeilen haben eine reservierte Nummer (${reserved.ids[0]} bis ${reserved.ids[reserved.ids.length - 1]}). Füllen Sie nur so viele Zeilen aus, wie Sie brauchen; leere Zeilen verfallen.`)]] : []),
     [cell('4. Speichern Sie die Datei als .xlsx und senden Sie sie zurück. Sie kann personenbezogene Daten enthalten.')],
     [],
@@ -157,10 +161,17 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     if (!kind || (value.trim() && number === null)) return cell(value, open_ ? INPUT : LOCKED);
     return { v: number ?? '', s: TYPED[kind][open_ ? 0 : 1], n: true };
   });
+  // Rows for new objects carry a hidden key, so that a repeated return finds the object it created.
+  const empty = (id: string) => line(data.headers.map((_, col) => (col === data.id ? id : '')));
+  const fresh: string[] = [];
+  const newRows = [
+    ...(reserved?.ids ?? []).map((id) => empty(id)),
+    ...Array.from({ length: blank }, () => empty('').map((c, i) => (guides[i]!.col === data.id ? cell('', INPUT) : c))),
+  ].map((cells) => { const key = randomUUID(); fresh.push(key); return [...cells, cell(key, LOCKED)]; });
   const entry: Cell[][] = [
-    guides.map((g) => cell(g.guide.name, HEAD)),
+    [...guides.map((g) => cell(g.guide.name, HEAD)), ...(newRows.length ? [cell(ROW_KEY, HEAD)] : [])],
     ...rowIndices.map((r) => line(data.rows[r]!)),
-    ...(reserved?.ids ?? []).map((id) => line(data.headers.map((_, col) => (col === data.id ? id : '')))),
+    ...newRows,
   ];
   const cellOf = (col: number) => `$${colName(position.get(col)!)}2`;
   const term = (g: Gate): string => {
@@ -221,7 +232,7 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
 
   const sheets = [
     { name: 'Deckblatt', xml: sheet(cover, [26, 22, 20, 30, 40, 30, 40]) },
-    { name: 'Erfassung', xml: sheet(entry, guides.map(() => 22), { freeze: true, validations, shade }) },
+    { name: 'Erfassung', xml: sheet(entry, [...guides.map(() => 22), ...(newRows.length ? [10] : [])], { freeze: true, validations, shade, ...(newRows.length ? { hidden: guides.length } : {}) }) },
     { name: META_SHEET, xml: sheet(origin, [24]), hidden: true },
     ...(lists.length ? [{ name: '_Listen', xml: sheet(Array.from({ length: Math.max(...lists.map((l) => l.length)) }, (_, r) => lists.map((l) => cell(l[r] ?? ''))), lists.map(() => 22)), hidden: true }] : []),
   ];
@@ -235,8 +246,9 @@ export function delegationWorkbook(data: ProjectData, project: { uuid: string; n
     'xl/styles.xml': STYLES,
   };
   sheets.forEach((s, i) => (files[`xl/worksheets/sheet${i + 1}.xml`] = s.xml));
+  // reserved rows without a key stay recognisable by their number; only free rows depend on the key
   return {
-    file: zip(files), objects: rowIndices.map((r) => data.rows[r]![data.id]!), columns: writable.map((g) => g.guide.name),
+    fresh: blank ? fresh.slice(-blank) : [], file: zip(files), objects: rowIndices.map((r) => data.rows[r]![data.id]!), columns: writable.map((g) => g.guide.name),
     values: rowIndices.map((r) => writable.map((g) => data.rows[r]![g.col]!)),
   };
 }

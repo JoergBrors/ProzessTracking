@@ -167,7 +167,8 @@ export function extendProject(source: ProjectData, input: unknown, today: string
     if (applied.conflicts) lines.push({ kind: 'Hinweis', object: '', text: `${applied.conflicts} vorhandene Werte verletzen die neuen Regeln; sie bleiben unverändert.` });
     data = applied.data;
   }
-  const existing = new Set(source.rows.map((r) => r[source.id]!.trim()));
+  // ids of deleted objects are never handed out again by a proposal
+  const existing = new Set([...source.rows.map((r) => r[source.id]!.trim()), ...(source.trash ?? []).map((t) => t.id)]);
   const next = numbering(new Set(existing)), keys = new Map<string, string>();
   for (const t of tasks) {
     only(t, ['key', 'title', 'phase', 'days', 'dependsOn', 'resources'], 'Arbeitspaket');
