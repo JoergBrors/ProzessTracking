@@ -1,5 +1,5 @@
 {
   "platform": "win32",
-  "sourceHash": "d30dfa88448cc1a5331c2e672f3ac7ba9d1bcfa0eef1786f0a49042e2c879f7f",
+  "sourceHash": "934426145b12d5381c67d15ad69ebf18b1a5af871490bb89c61f01321f018ede",
   "note": "Von scripts/visual-baseline.mjs stamp; die Bilder entstehen im Workflow \"Prepare release\"."
 }
