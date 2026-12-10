@@ -7,7 +7,7 @@ Joerg Brors, Kontakt: support@brors.net. Stand: 8. Dezember 2026.
 Projekte, eingegebene Werte, Änderungsverlauf, Gespräche und Anforderungsdialoge des Assistenten werden auf Ihrem Computer gespeichert. Datenbank, Sicherungen und Exporte sind nicht verschlüsselt; schützen Sie sie durch Ihr Benutzerkonto und eine Datenträgerverschlüsselung. Der Herausgeber erhält diese Daten nicht, außer Sie senden sie ihm selbst. Die Anwendung sendet keine Telemetrie.
 
 ## Eigene Ordner
-Sicherungen, Kopien und Excel-Dateien werden in Ordner geschrieben, die Sie wählen. Ein synchronisierter Ordner wie OneDrive wird von dessen Anbieter übertragen. Eine exportierte .ptdb enthält auch die Fragen und Antworten des Anforderungsdialogs.
+Sicherungen, Kopien und Excel-Dateien werden in Ordner geschrieben, die Sie wählen. Ein synchronisierter Ordner wie OneDrive wird von dessen Anbieter übertragen. Eine exportierte .ptdb enthält auch die Änderungshistorie mit früheren Werten und die Fragen und Antworten des Anforderungsdialogs.
 
 ## KI-Assistent
 Freiwillig und erst nach Ihrer Einwilligung. Übertragen werden Ihre Frage, der Gesprächsverlauf, die dafür gelesenen Projektdaten und gewählte Anhänge an den von Ihnen eingerichteten Anbieter (Microsoft Foundry, OpenAI, Google Gemini oder Google Vertex AI), bei der Internetsuche die Frage, bei externen MCP-Servern die Frage oder daraus gebildete Angaben und, wenn Sie den Server mit „@“ nennen, nach Bestätigung auch Inhalte aus Projekten. Empfänger verarbeiten die Daten nach ihren eigenen Bestimmungen, möglicherweise außerhalb der EU.
@@ -36,7 +36,7 @@ Joerg Brors, contact: support@brors.net. Last updated: 8 December 2026.
 Projects, entered values, change history, and the assistant's conversations and requirement dialogs are stored on your computer. Database, backups, and exports are not encrypted; protect them with your user account and disk encryption. The publisher does not receive this data unless you send it yourself. The application sends no telemetry.
 
 ## Your folders
-Backups, copies, and Excel files are written to folders you choose. A synchronized folder such as OneDrive is transmitted by its provider. An exported .ptdb file also contains the questions and answers of the requirements dialog.
+Backups, copies, and Excel files are written to folders you choose. A synchronized folder such as OneDrive is transmitted by its provider. An exported .ptdb file also contains the change history with former values and the questions and answers of the requirements dialog.
 
 ## AI assistant
 Optional and only after your consent. Your question, the conversation history, the project data read for it, and chosen attachments are transmitted to the provider you set up (Microsoft Foundry, OpenAI, Google Gemini, or Google Vertex AI); for web search the question; for external MCP servers the question or information derived from it and, if you name a server with "@", project content after your confirmation. Recipients process data under their own terms, possibly outside the EU.

@@ -255,6 +255,8 @@ async function main() {
   await button('Ordner wählen …').nth(1).click();
   await page.locator('#status', { hasText: 'Gespeichert' }).waitFor();
   await shot('settings.png', [settingsSection('Lokaler Sicherungsordner'), settingsSection('Zusätzlicher Zielordner')]);
+  const policy = page.locator('#backup-policy');
+  await shot('backup-policy.png', [page.getByLabel('Sicherungsintervall'), policy.getByLabel('Täglich (Tage)'), button('Einstellungen speichern')], { height: 1600, clip: policy });
   await shot('appearance.png', [page.getByLabel('Farbschema'), page.getByLabel('Schriftgröße')], { clip: settingsSection('Darstellung') });
   await button('Ordner wählen …').nth(0).click();
   await page.locator('#status', { hasText: 'Gespeichert' }).waitFor();

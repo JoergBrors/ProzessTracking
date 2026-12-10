@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { constants, DatabaseSync } from 'node:sqlite';
 import type { ProjectData } from '../domain/model.js';
+import { parseHistory, type HistoryEntry } from '../domain/v2/history.js';
 import { checkDatabase, createSchema, SCHEMA_VERSION, TABLES, transaction } from './schema.js';
 import { insertProject, readData, readInfo, type ProjectInfo } from './repository.js';
 
@@ -10,7 +11,7 @@ const MAX_BYTES = 200_000_000;
 const APP_VERSION = String(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version);
 
 /** Builds a new single-project database; never copies the live file. */
-export function writePtdb(path: string, info: ProjectInfo, data: ProjectData, requirements?: string): void {
+export function writePtdb(path: string, info: ProjectInfo, data: ProjectData, requirements?: string, history?: string): void {
   const db = new DatabaseSync(path);
   try {
     db.exec('PRAGMA foreign_keys = ON');
@@ -18,7 +19,7 @@ export function writePtdb(path: string, info: ProjectInfo, data: ProjectData, re
     transaction(db, () => {
       insertProject(db, { ...info, lastBackupAt: null, backupRevision: null }, data);
       const meta = db.prepare('INSERT INTO meta VALUES (?,?)');
-      for (const [k, v] of Object.entries({ project_uuid: info.uuid, revision: String(info.revision), origin_uuid: info.originUuid ?? '', schema_version: String(SCHEMA_VERSION), app_version: APP_VERSION, exported_at: new Date().toISOString(), ...(requirements ? { requirements } : {}) })) meta.run(k, v);
+      for (const [k, v] of Object.entries({ project_uuid: info.uuid, revision: String(info.revision), origin_uuid: info.originUuid ?? '', schema_version: String(SCHEMA_VERSION), app_version: APP_VERSION, exported_at: new Date().toISOString(), ...(requirements ? { requirements } : {}), ...(history ? { ['hist:' + info.uuid]: history } : {}) })) meta.run(k, v);
     });
   } finally {
     db.close();
@@ -34,6 +35,11 @@ export function readUntrusted(path: string): ImportedProject[] {
     if (!/^[0-9a-f-]{36}$/.test(uuid)) throw Error('Ungültige Projekt-ID.');
     return { info: readInfo(db, uuid), data: readData(db, uuid) };
   }));
+}
+
+/** The change history a stored file holds for one project; empty for files of earlier versions. */
+export function storedHistory(meta: Map<string, string>, uuid: string): HistoryEntry[] {
+  try { return parseHistory(JSON.parse(meta.get('hist:' + uuid) || '[]')); } catch { return []; }
 }
 
 export function readMeta(path: string): Map<string, string> {

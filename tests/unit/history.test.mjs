@@ -31,7 +31,7 @@ test('Historie: Grenze, strenges Lesen, Blattform', () => {
   assert.equal(cut.length, HISTORY_LIMIT);
   assert.equal(cut[0].revision, 5, 'oldest dropped');
   assert.deepEqual(parseHistory([{ revision: 'x' }, null, 'a', entry(1, 'e', 'o')]).length, 1, 'malformed entries dropped, never repaired');
-  assert.equal(entry(1, 'e', 'o', 'f', 'x'.repeat(900)).before.length, 500);
+  assert.equal(entry(1, 'e', 'o', 'f', 'x'.repeat(900)).before.length, 900, 'values are stored completely');
   assert.deepEqual(historyFromRows([['3', 'Wert geändert', 'A-1'], ['', '', '']]).length, 1, 'old three-column files import, empty rows ignored');
 });
 
@@ -45,7 +45,8 @@ test('Historie: im Master-Blatt, vertragsgültig, nach Import wiederhergestellt;
   assert.equal(sheets['Historie'].length, 2);
   assert.deepEqual(checkMaster(sheets).filter((f) => f.severity === 'error' && f.code !== 'counter-behind'), []);
   const copy = s.importMaster('Kopie', sheets);
-  assert.deepEqual(s.history(copy), s.history(uuid), 'history restored from the workbook alone');
+  // the workbook is no trusted source: the mark "stored completely" does not come back from it
+  assert.deepEqual(s.history(copy), s.history(uuid).map(({ full: _full, ...e }) => e), 'history restored from the workbook alone');
   const old = structuredClone(sheets);
   old['Historie'] = old['Historie'].map((r) => r.slice(0, 3));
   assert.deepEqual(checkMaster(old).filter((f) => f.severity === 'error' && f.code !== 'counter-behind'), [], 'older three-column sheet stays valid');

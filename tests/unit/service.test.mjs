@@ -114,7 +114,7 @@ test('Ersetzen sichert vorher; Löschen behält Sicherungen; Vollbackup stellt f
   assert.equal(service.overview().projects.length, 1);
 });
 
-test('Rotation: nach sechs Tagen bleiben heute und vier Vortage; Fremddateien bleiben', async (t) => {
+test('Rotation: stündlich 24 Stunden, täglich sieben Tage; Fremddateien bleiben', async (t) => {
   const { service } = setup(t);
   const a = service.createDemo('A');
   const dir = projectDir(service.backupRoot, a);
@@ -125,8 +125,8 @@ test('Rotation: nach sechs Tagen bleiben heute und vier Vortage; Fremddateien bl
   }
   const sets = listSets(dir);
   // Crosses the European daylight saving change and a month boundary.
-  assert.deepEqual(sets.map((s) => s.manifest.day), ['2026-04-02', '2026-04-01', '2026-03-31', '2026-03-30', '2026-03-29']);
-  assert.equal(readdirSync(dir).filter((n) => n.endsWith('.ptdb')).length, 5);
+  assert.deepEqual(sets.map((s) => s.manifest.day), ['2026-04-02', '2026-04-02', '2026-04-01', '2026-03-31', '2026-03-30', '2026-03-29', '2026-03-28', '2026-03-27']);
+  assert.equal(readdirSync(dir).filter((n) => n.endsWith('.ptdb')).length, 8);
   assert.equal(readFileSync(join(dir, 'manuell.xlsx'), 'utf8'), 'bleibt');
   assert.equal(cutoffDay(new Date(2026, 3, 2)), '2026-03-29');
   // Much later: the last valid set is kept as an exception.

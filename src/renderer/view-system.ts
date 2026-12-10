@@ -4,7 +4,7 @@ import { tip } from './help.js';
 import { showPolicy } from './consent.js';
 
 const date = (iso: string) => new Date(iso).toLocaleString('de-DE');
-const PRIVACY = 'Die Datei kann personenbezogene Daten enthalten und ist nicht verschlüsselt. Exportieren?';
+const PRIVACY = 'Die Datei kann personenbezogene Daten enthalten und ist nicht verschlüsselt. Projektdatei (.ptdb) und Mastervorlage enthalten auch die Änderungshistorie mit früheren Werten. Exportieren?';
 
 export function applyAppearance(settings: { theme: string; fontScale: number }) {
   document.documentElement.dataset['theme'] = settings.theme;
@@ -20,6 +20,65 @@ function dataOverlay(info: any, v: { headers: string[]; rows: string[][]; total:
   box.addEventListener('close', () => box.remove());
   document.body.append(box);
   box.showModal();
+}
+
+/** Long values are folded; the stored text is complete (entries of earlier versions may end in „…“). */
+function longValue(v: string): string | HTMLElement {
+  return v.length > 120 ? h('details', {}, h('summary', {}, v.slice(0, 80) + '…'), h('div', {}, v)) : v || '–';
+}
+
+/** Protection and note of one stored set. Releasing the protection deletes nothing by itself. */
+function protectDialog(key: string, set: { createdAt: string; protected: boolean; description: string }) {
+  const keep = h('input', { type: 'checkbox', checked: set.protected });
+  const note = h('input', { type: 'text', maxLength: 200, value: set.description });
+  const box: HTMLDialogElement = h('dialog', { className: 'privacy', 'aria-label': 'Schutz und Beschreibung' },
+    h('h2', {}, 'Sicherung vom ' + date(set.createdAt)),
+    h('label', { className: 'check' }, keep, 'Vor der automatischen Aufbewahrung schützen'),
+    field('Beschreibung (z. B. „Projektabnahme“)', note),
+    h('p', { className: 'muted' }, 'Ohne Schutz kann eine spätere Aufbewahrungsrunde diesen Stand entfernen.'),
+    h('div', { className: 'toolbar' },
+      button('Speichern', () => run(async () => { await pt['protectBackup']!(key, set.createdAt, keep.checked, note.value); box.close(); await state.render(); }, '✓ Gespeichert'), { className: 'primary' }),
+      button('Abbrechen', () => box.close())));
+  box.addEventListener('close', () => box.remove());
+  document.body.append(box);
+  box.showModal();
+}
+
+const protection = (set: { protected: boolean; description: string }) => h('span', {}, set.protected ? pill('geschützt') : '–', set.description ? ' ' + set.description : '');
+
+/** Settings of the automatic backups. */
+function policySection(policy: any): HTMLElement {
+  const check = (label: string, on: boolean) => {
+    const box = h('input', { type: 'checkbox', checked: on });
+    return { box, row: h('div', {}, h('label', { className: 'check' }, box, label)) };
+  };
+  const onStart = check('Beim Programmstart sichern', policy.onStart), onExit = check('Beim Programmende sichern', policy.onExit);
+  const onSwitch = check('Beim Projektwechsel sichern', policy.onProjectSwitch), onlyChanged = check('Im Intervall nur bei Änderungen sichern', policy.onlyIfChanged);
+  const protect = check('Von Hand erstellte Sicherungen schützen', policy.protectManual);
+  const interval = select([[0, 'Aus'], [15, '15 Minuten'], [30, '30 Minuten'], [60, '60 Minuten'], [120, '2 Stunden'], [240, '4 Stunden']], policy.intervalMinutes);
+  const number = (value: number, min: number, max: number) => h('input', { type: 'number', min: String(min), max: String(max), value: String(value) });
+  const hours = number(policy.retention.hourlyHours, 0, 168), days = number(policy.retention.dailyDays, 5, 90);
+  const weeks = number(policy.retention.weeklyWeeks, 0, 104), months = number(policy.retention.monthlyMonths, 0, 120);
+  const store = async (next: any) => {
+    let result = await pt['setBackupSettings']!(next);
+    if (!result.saved) {
+      if (!confirm(`Mit der kürzeren Aufbewahrung werden bei den nächsten Sicherungen ${result.affected} vorhandene Stände unwiderruflich entfernt. Geschützte und die jeweils neueste Sicherung bleiben. Fortfahren?`)) return;
+      result = await pt['setBackupSettings']!(next, true);
+    }
+    await state.render();
+  };
+  const read = () => ({ version: 1, onStart: onStart.box.checked, intervalMinutes: Number(interval.value), onlyIfChanged: onlyChanged.box.checked, onExit: onExit.box.checked, onProjectSwitch: onSwitch.box.checked,
+    retention: { hourlyHours: Number(hours.value), dailyDays: Number(days.value), weeklyWeeks: Number(weeks.value), monthlyMonths: Number(months.value) }, protectManual: protect.box.checked });
+  return h('section', { id: 'backup-policy' }, h('h2', {}, 'Datensicherung ', tip('retention')),
+    h('h3', {}, 'Automatische Sicherungen'),
+    onStart.row, field('Sicherungsintervall', interval), onlyChanged.row, onExit.row, onSwitch.row,
+    h('p', { className: 'muted' }, 'Unabhängig davon wird ein geändertes Projekt spätestens 60 Sekunden später gesichert. Das Intervall gilt für das Vollbackup und nachzuholende Projektsicherungen. Vor Löschen, Ersetzen und Übernehmen wird immer gesichert. Bei geschlossener App entstehen keine Sicherungen.'),
+    h('h3', {}, 'Aufbewahrung'),
+    h('div', { className: 'toolbar' }, field('Stündlich (Stunden)', hours), field('Täglich (Tage)', days), field('Wöchentlich (Wochen)', weeks), field('Monatlich (Monate)', months)),
+    protect.row,
+    h('p', { className: 'muted' }, 'Immer erhalten bleiben die neueste gültige Sicherung, geschützte Sicherungen (auch die vor Löschen, Ersetzen und Übernehmen), Stände älterer Programmversionen und die Kopien vor einer Datenbankumstellung. Archivierte und gelöschte Projekte behalten wie bisher einen Stand je Tag der letzten fünf Tage, mindestens den neuesten.'),
+    h('div', { className: 'toolbar' }, button('Einstellungen speichern', () => run(() => store(read()), '✓ Gespeichert'), { className: 'primary' }),
+      button('Standardwerte', () => run(() => store({ version: 1, onStart: true, intervalMinutes: 60, onlyIfChanged: true, onExit: true, onProjectSwitch: false, retention: { hourlyHours: 24, dailyDays: 7, weeklyWeeks: 4, monthlyMonths: 12 }, protectManual: true }), '✓ Standardwerte übernommen'))));
 }
 
 /** What differs between a stored version and the project as it is now. */
@@ -88,14 +147,16 @@ export async function backupsView(root: HTMLElement) {
   const listBox = h('div', {});
   root.append(h('section', {}, h('h2', {}, 'Wiederherstellen ', tip('restore')),
     button('Andere .ptdb-Datei prüfen …', () => run(async () => show(await pt['previewFile']!()))),
-    h('p', { className: 'muted' }, 'Aufbewahrung: heute und vier Tage davor ', tip('retention')),
+    h('p', { className: 'muted' }, 'Aufbewahrung nach den Regeln unter „Einstellungen“ ', tip('retention')),
     projectFilter, listBox));
   const shownPoints = () => points.filter((p: any) => !projectFilter.value || p.uuid === projectFilter.value);
   const drawPoints = () => listBox.replaceChildren(
-points.length ? table(['Datum', 'Projekt', 'Revision', 'Speicherort', 'Zustand', 'Aktion'], shownPoints().map((p: any) => [
-      date(p.createdAt), p.projectName + (p.deleted ? ' (gelöscht)' : p.archived ? ' (archiviert)' : ''), p.revision, p.locations.map(shortRoot).join(' · '),
+points.length ? table(['Datum', 'Projekt', 'Revision', 'Anlass', 'Schutz', 'Speicherort', 'Zustand', 'Aktion'], shownPoints().map((p: any) => [
+      date(p.createdAt), p.projectName + (p.deleted ? ' (gelöscht)' : p.archived ? ' (archiviert)' : ''), p.revision, p.reason, protection(p), p.locations.map(shortRoot).join(' · '),
       h('span', {}, p.valid ? 'gültig' : 'beschädigt', p.reserve ? ' ' : '', p.reserve ? pill('Sicherheitsreserve, bleibt erhalten') : ''),
-      button('Version ansehen', () => run(async () => show(await pt['previewBackup']!(p.uuid, p.createdAt, p.root), p)), { disabled: !p.valid, 'aria-label': 'Sicherung ' + p.projectName + ' vom ' + date(p.createdAt) + ' prüfen' }),
+      h('div', { className: 'toolbar' },
+        button('Version ansehen', () => run(async () => show(await pt['previewBackup']!(p.uuid, p.createdAt, p.root), p)), { disabled: !p.valid, 'aria-label': 'Sicherung ' + p.projectName + ' vom ' + date(p.createdAt) + ' prüfen' }),
+        p.current && p.valid ? button('Schutz …', () => protectDialog(p.uuid, p), { 'aria-label': 'Schutz der Sicherung ' + p.projectName + ' vom ' + date(p.createdAt) }) : ''),
     ]), 'Sicherungsstände') : h('p', {}, 'Noch keine Sicherungen.'));
   projectFilter.onchange = drawPoints;
   drawPoints();
@@ -107,7 +168,7 @@ points.length ? table(['Datum', 'Projekt', 'Revision', 'Speicherort', 'Zustand',
       h('label', { className: 'check' }, former, 'Auch in früheren Sicherungsordnern löschen'),
       ...gone.map(([uuid, name]) => h('div', { className: 'toolbar' }, h('span', {}, name),
         button('Endgültig löschen …', () => {
-          if (!confirm(`Sicherungen von „${name}“ unwiderruflich löschen?\n\nDatenschutz: Vollbackups (bis zur Rotation), manuelle Exporte, weitergegebene Dateien und Versionen in OneDrive bleiben bestehen und sind gesondert zu löschen.`)) return;
+          if (!confirm(`Sicherungen von „${name}“ unwiderruflich löschen?\n\nDatenschutz: geschützte und andere Vollbackups (bis zu ihrer Entfernung), manuelle Exporte, weitergegebene Dateien und Versionen in OneDrive bleiben bestehen und sind gesondert zu löschen.`)) return;
           return run(async () => {
             const result = await pt['purgeDeleted']!(uuid, former.checked);
             await state.render();
@@ -118,15 +179,16 @@ points.length ? table(['Datum', 'Projekt', 'Revision', 'Speicherort', 'Zustand',
   }
 
   const { fullBackupError } = await pt['overview']!();
-  root.append(h('section', {}, h('h2', {}, 'Vollbackups'), fullBackupError ? h('p', { className: 'error' }, fullBackupError) : '', full.length ? table(['Datum', 'Speicherort', 'Zustand', 'Aktion'], full.map((f: any) => [date(f.createdAt), shortRoot(f.root), f.valid ? 'gültig' : 'beschädigt',
+  root.append(h('section', {}, h('h2', {}, 'Vollbackups'), fullBackupError ? h('p', { className: 'error' }, fullBackupError) : '', full.length ? table(['Datum', 'Anlass', 'Schutz', 'Speicherort', 'Zustand', 'Aktion'], full.map((f: any) => [date(f.createdAt), f.reason, protection(f), shortRoot(f.root), f.valid ? 'gültig' : 'beschädigt',
     h('div', { className: 'toolbar' },
+      f.current && f.valid ? button('Schutz …', () => protectDialog('full', f), { 'aria-label': 'Schutz des Vollbackups vom ' + date(f.createdAt) }) : '',
       button('Fehlende Projekte wiederherstellen', () => run(async () => {
         const count = await pt['restoreMissing']!(f.createdAt, f.root);
         await state.render();
         return count;
       }, '✓ Wiederherstellung ausgeführt'), { disabled: !f.valid }),
       button('Einstellungen wiederherstellen', () => run(async () => {
-        if (!confirm('Darstellung und Sicherungsordner aus diesem Vollbackup übernehmen?')) return;
+        if (!confirm('Darstellung, Sicherungseinstellungen und Sicherungsordner aus diesem Vollbackup übernehmen?')) return;
         const skipped: string[] = await pt['restoreSettings']!(f.createdAt, f.root);
         applyAppearance(await pt['settings']!());
         await state.render();
@@ -135,14 +197,14 @@ points.length ? table(['Datum', 'Projekt', 'Revision', 'Speicherort', 'Zustand',
   if (open) {
     const list: any[] = (await pt['history']!(open.uuid)).slice().reverse();
     root.append(h('section', { id: 'history' }, h('h2', {}, 'Änderungshistorie ', tip('history')),
-      list.length ? table(['Revision', 'Zeitpunkt', 'Ereignis', 'Objekt', 'Feld', 'Vorher', 'Nachher'], list.slice(0, 100).map((e) => [String(e.revision), date(e.at), e.event, e.object, e.field, e.before || '–', e.after || '–']), 'Änderungshistorie')
+      list.length ? table(['Revision', 'Zeitpunkt', 'Ereignis', 'Objekt', 'Feld', 'Vorher', 'Nachher'], list.slice(0, 100).map((e) => [String(e.revision), date(e.at), e.event, e.object, e.field, longValue(e.before), longValue(e.after)]), 'Änderungshistorie')
         : h('p', { className: 'muted' }, 'Noch keine Änderungen aufgezeichnet.'),
       list.length > 100 ? h('p', { className: 'muted' }, `Angezeigt werden die letzten 100 von ${list.length} Einträgen; die ganze Historie steht im Blatt „Historie“ der Master-Excel-Datei.`) : ''));
   }
 }
 
 export async function settingsView(root: HTMLElement) {
-  const s = await pt['settings']!();
+  const s = await pt['settings']!(), policy = await pt['backupSettings']!();
   const theme = select([['system', 'Wie System'], ['light', 'Hell'], ['dark', 'Dunkel']], s.theme);
   const scale = select([[100, '100 %'], [125, '125 %'], [150, '150 %']], s.fontScale);
   theme.onchange = scale.onchange = () => run(async () => {
@@ -154,7 +216,7 @@ export async function settingsView(root: HTMLElement) {
     h('section', {}, h('h2', {}, 'Darstellung'), h('div', { className: 'toolbar' }, field('Farbschema', theme), field('Schriftgröße', scale))),
     h('section', {}, h('h2', {}, 'Lokaler Sicherungsordner ', tip('backuproot')), h('p', {}, s.backupRoot),
       button('Ordner wählen …', () => act(() => pt['chooseBackupRoot']!())),
-      h('p', { className: 'muted' }, 'Sicherungen entstehen nur bei laufender App: spätestens 60 Sekunden nach Änderungen, beim Projektwechsel, beim Beenden und als Tagesstand (heute und vier Tage davor). Frühere Ordner bleiben unter „Sicherungen“ sichtbar.')),
+      h('p', { className: 'muted' }, 'Frühere Ordner bleiben unter „Sicherungen“ sichtbar.')),
     h('section', { id: 'master-export' }, h('h2', {}, 'Automatische Master-Excel-Datei ', tip('masterexcel')), h('p', {}, s.masterRoot ?? 'Nicht eingerichtet'),
       h('div', { className: 'toolbar' }, button('Master-Ordner wählen …', () => act(() => pt['chooseMasterRoot']!())), button('Master-Export beenden', () => act(() => pt['clearMasterRoot']!()), { disabled: !s.masterRoot }),
         button('Alle Master-Dateien jetzt aktualisieren', () => act(() => pt['exportMasterNow']!()), { disabled: !s.masterRoot })),
@@ -162,5 +224,6 @@ export async function settingsView(root: HTMLElement) {
       h('p', { className: 'muted' }, 'Je Projekt entsteht eine vollständige Excel-Datei mit gleichbleibendem Namen, die ohne ProzessTracking lesbar und wiederherstellbar ist. Sie wird kurz nach bestätigten Änderungen geschrieben, vorher geprüft und erst dann an die Stelle der alten gesetzt. Ist die Datei in Excel geöffnet, wird mehrfach versucht; gelingt es nicht, steht beim Projekt „Excel-Stand nicht aktuell“. Der Ordner darf nicht das Datenverzeichnis der App sein. Ob ein Cloud-Dienst synchronisiert hat, kann die App nicht prüfen. Dateien sind unverschlüsselt.')),
     h('section', {}, h('h2', {}, 'Zusätzlicher Zielordner (z. B. OneDrive) ', tip('mirror')), h('p', {}, s.mirrorRoot ?? 'Nicht eingerichtet'),
       h('div', { className: 'toolbar' }, button('Ordner wählen …', () => act(() => pt['chooseMirrorRoot']!())), button('Nicht mehr verwenden', () => act(() => pt['clearMirrorRoot']!()), { disabled: !s.mirrorRoot })),
-      h('p', { className: 'muted' }, 'Je Projekt gleichbleibende Dateinamen. Ob OneDrive synchronisiert hat, kann die App nicht prüfen. Dateien sind unverschlüsselt; die Versionsaufbewahrung bestimmt Ihre Organisation.')));
+      h('p', { className: 'muted' }, 'Je Projekt gleichbleibende Dateinamen. Ob OneDrive synchronisiert hat, kann die App nicht prüfen. Dateien sind unverschlüsselt; die Versionsaufbewahrung bestimmt Ihre Organisation.')),
+    policySection(policy));
 }

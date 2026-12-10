@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
+import { DEFAULT_POLICY, keptSets, protectedByDefault, type BackupPolicy, type BackupReason, type Retention } from '../domain/backup-policy.js';
 import { todayKey } from '../domain/values.js';
 import { readPtdb, writePtdb } from './ptdb.js';
 import type { Repository } from './repository.js';
@@ -11,6 +12,8 @@ import { excelRows, verifyXlsx, xlsx } from './xlsx.js';
 export interface Manifest {
   format: 1; kind: 'project' | 'full'; projectUuid: string | null; projectName: string | null; revision: number | null;
   createdAt: string; day: string; files: { name: string; sha256: string }[];
+  /** Optional, absent in sets of earlier versions. */
+  backupId?: string; reason?: BackupReason; protected?: boolean; protectedAt?: string; description?: string;
 }
 export interface BackupSet { path: string; manifest: Manifest; valid: boolean }
 
@@ -66,20 +69,41 @@ function removeExpired(dir: string): void {
   }
 }
 
-/** Keeps the newest valid set per day within the window. Touches only files named by its own intact manifests. */
-export function rotate(dir: string, now = new Date()): void {
+/** Sets that a rotation would remove. Without `retention` (archived and deleted projects) one set per day of the last five days stays. */
+export function expiring(dir: string, now = new Date(), retention?: Retention): BackupSet[] {
   const valid = listSets(dir).filter((s) => s.valid);
+  if (retention) {
+    const kept = keptSets(valid.map((s) => s.manifest), retention, now);
+    return valid.filter((_, i) => !kept[i]);
+  }
   const days = new Set<string>();
-  valid.forEach((set, i) => {
+  return valid.filter((set, i) => {
     const day = set.manifest.day;
-    const keep = i === 0 || (day >= cutoffDay(now) && !days.has(day));
+    const keep = i === 0 || !!set.manifest.protected || (day >= cutoffDay(now) && !days.has(day));
     days.add(day);
-    if (keep) return;
-    // Marked first: a partly removed set is never listed, and a locked file is removed by a later run.
-    tryCleanup(() => renameSync(set.path, set.path.replace(/\.manifest\.json$/, '.expired.json')));
+    return !keep;
   });
+}
+
+/** Removes expired sets. Touches only files named by its own intact manifests. */
+export function rotate(dir: string, now = new Date(), retention?: Retention): void {
+  // Marked first: a partly removed set is never listed, and a locked file is removed by a later run.
+  for (const set of expiring(dir, now, retention)) tryCleanup(() => renameSync(set.path, set.path.replace(/\.manifest\.json$/, '.expired.json')));
   tryCleanup(() => removeExpired(dir));
 }
+
+/** Sets or releases the protection and the note of one set. The backed up files and their checksums stay as they are. */
+export function protectSet(dir: string, createdAt: string, on: boolean, description: string, now = new Date()): void {
+  const set = listSets(dir).find((s) => s.manifest.createdAt === createdAt);
+  if (!set?.valid) throw Error('Sicherung fehlt oder ist beschädigt.');
+  const { protectedAt, description: _former, ...rest } = set.manifest;
+  const tmp = set.path + '.tmp';
+  writeFileSync(tmp, JSON.stringify({ ...rest, protected: on, ...(on ? { protectedAt: protectedAt ?? now.toISOString() } : {}), ...(description ? { description } : {}) }, null, 2));
+  flush(tmp);
+  renameSync(tmp, set.path);
+}
+
+const marks = (reason: BackupReason, policy: BackupPolicy, now: Date) => ({ backupId: randomUUID(), reason, ...(protectedByDefault(reason, policy) ? { protected: true, protectedAt: now.toISOString() } : {}) });
 
 /**
  * Removes every set of one project folder, on explicit request only. Files that were changed since their backup and
@@ -147,29 +171,32 @@ async function publish(dir: string, base: string, manifest: Omit<Manifest, 'file
 
 export const projectDir = (root: string, uuid: string) => join(root, 'projects', uuid);
 
-export async function backupProject(repo: Repository, root: string, uuid: string, now = new Date()): Promise<void> {
+export async function backupProject(repo: Repository, root: string, uuid: string, now = new Date(), reason: BackupReason = 'change', policy: BackupPolicy = DEFAULT_POLICY): Promise<void> {
   // Both reads happen synchronously, so .ptdb and .xlsx come from the same revision.
-  const info = repo.info(uuid), data = repo.data(uuid);
+  const info = repo.info(uuid), data = repo.data(uuid), history = repo.meta('hist:' + uuid) || undefined;
   const rows = excelRows(data), sheet = xlsx(rows);
   const dir = projectDir(root, uuid);
-  await publish(dir, stamp(now), { format: 1, kind: 'project', projectUuid: uuid, projectName: info.name, revision: info.revision, createdAt: now.toISOString(), day: todayKey(now) }, [
-    { ext: 'ptdb', write: (tmp) => writePtdb(tmp, info, data), verify: (tmp) => void readPtdb(tmp) },
+  await publish(dir, stamp(now), { format: 1, kind: 'project', projectUuid: uuid, projectName: info.name, revision: info.revision, createdAt: now.toISOString(), day: todayKey(now), ...marks(reason, policy, now) }, [
+    { ext: 'ptdb', write: (tmp) => writePtdb(tmp, info, data, undefined, history), verify: (tmp) => void readPtdb(tmp) },
     { ext: 'xlsx', write: (tmp) => writeFileSync(tmp, sheet), verify: (tmp) => verifyXlsx(readFileSync(tmp), rows) },
   ]);
   repo.markBackup(uuid, info.revision, now.toISOString());
-  rotate(dir, now);
+  rotate(dir, now, info.archivedAt ? undefined : policy.retention);
 }
 
 /** All projects and settings via the SQLite online backup API. */
-export async function backupAll(repo: Repository, root: string, now = new Date()): Promise<void> {
+export async function backupAll(repo: Repository, root: string, now = new Date(), reason: BackupReason = 'change', policy: BackupPolicy = DEFAULT_POLICY): Promise<void> {
   const dir = join(root, 'full');
-  await publish(dir, stamp(now), { format: 1, kind: 'full', projectUuid: null, projectName: null, revision: null, createdAt: now.toISOString(), day: todayKey(now) }, [
+  // Taken before the copy starts: whatever changes meanwhile counts as not backed up yet.
+  const state = repo.fingerprint();
+  await publish(dir, stamp(now), { format: 1, kind: 'full', projectUuid: null, projectName: null, revision: null, createdAt: now.toISOString(), day: todayKey(now), ...marks(reason, policy, now) }, [
     { ext: 'db', write: (tmp) => backup(repo.db, tmp), verify: (tmp) => {
       const db = new DatabaseSync(tmp, { readOnly: true });
       try { checkDatabase(db); } finally { db.close(); }
     } },
   ]);
-  rotate(dir, now);
+  repo.setMeta('full_fingerprint', state);
+  rotate(dir, now, policy.retention);
 }
 
 /** File name stem that stays stable per project, so OneDrive keeps a version history. */
