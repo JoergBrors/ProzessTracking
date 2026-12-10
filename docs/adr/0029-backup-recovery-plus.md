@@ -46,3 +46,27 @@ OneDrive, endgültiges Löschen und Import gelten weiter.
 ## Später
 Feld-Rollback (QW-10) braucht Objekt- und Feld-UUIDs je Eintrag. Für eine Time Machine gehört die Historie in eine
 eigene Tabelle statt in ein JSON-Feld.
+
+## Nachtrag Etappe P1 (10.12.2026)
+
+**Historiengrenze** 2000, 5000, 10000 oder 20000, Standard **5000** statt der vorgeschlagenen 10000. Messung auf dem
+Entwicklungsrechner (Windows 11, Demoprojekt, volle Historie, Median einer Eingabe):
+
+| Einträge | kurze Werte: Eingabe / Vollbackup / JSON | je 2000 Zeichen: Eingabe / Vollbackup / JSON |
+|---:|---|---|
+| 2000 | 8 ms / 27 ms / 0,4 MB | 118 ms / 135 ms / 8 MB |
+| 5000 | 19 ms / 34 ms / 0,9 MB | 325 ms / 329 ms / 21 MB |
+| 10000 | 37 ms / 50 ms / 1,8 MB | 616 ms / 632 ms / 41 MB |
+| 20000 | 82 ms / 84 ms / 3,7 MB | 1260 ms / 1513 ms / 83 MB |
+
+Die Ursache ist das JSON-Feld, das bei jeder Eingabe ganz gelesen und geschrieben wird. Eine kleinere Grenze wird erst
+nach Bestätigung und geschützter Sicherung angewendet.
+
+**Zurücksetzen** nur für Einträge mit `local`, `full`, Objekt- und Feld-UUID, ohne späteren Schreibzugriff auf dieselbe
+Zelle und ohne spätere Sperrmarke (`barrier`: Werte umgestellt, Projekt ersetzt, Demo zurückgesetzt); Werte aus
+Dateien verlieren `local` und die UUIDs. Danach heutige Regelprüfung, geschützte Sicherung, erneute Prüfung, eine
+Transaktion. Nach „Fehlende Projekte wiederherstellen“ sind die UUIDs neu; alte Einträge sind dann nicht zurücksetzbar.
+Wer zwischendurch eine ältere Programmversion benutzt, erzeugt Einträge ohne `full`, die frühere sperren.
+
+**Komprimierung (QW-12)** ist verschoben: Sie ändert Manifest, Prüfung, Spiegelung und Wiederherstellung, und ältere
+Versionen könnten die Sicherungen nicht mehr lesen.

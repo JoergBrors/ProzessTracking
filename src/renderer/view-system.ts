@@ -2,6 +2,7 @@ import { pt, run, state } from './context.js';
 import { button, field, h, pill, select, table } from './dom.js';
 import { tip } from './help.js';
 import { showPolicy } from './consent.js';
+import { historyPanel } from './view-history.js';
 
 const date = (iso: string) => new Date(iso).toLocaleString('de-DE');
 const PRIVACY = 'Die Datei kann personenbezogene Daten enthalten und ist nicht verschlüsselt. Projektdatei (.ptdb) und Mastervorlage enthalten auch die Änderungshistorie mit früheren Werten. Exportieren?';
@@ -22,9 +23,26 @@ function dataOverlay(info: any, v: { headers: string[]; rows: string[][]; total:
   box.showModal();
 }
 
-/** Long values are folded; the stored text is complete (entries of earlier versions may end in „…“). */
-function longValue(v: string): string | HTMLElement {
-  return v.length > 120 ? h('details', {}, h('summary', {}, v.slice(0, 80) + '…'), h('div', {}, v)) : v || '–';
+const mb = (bytes: number | null) => (bytes === null ? 'unbekannt' : (bytes / 1_000_000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' MB');
+
+/** Whether the data is backed up, when, where, and how much room it takes. */
+function statusSection(s: any): HTMLElement {
+  return h('section', { id: 'backup-status' }, h('h2', {}, 'Sicherungsstatus'),
+    h('p', {}, h('strong', {}, s.state), ' · Ihre Eingaben sind unabhängig davon sofort gespeichert.'),
+    s.lastError ? h('p', { className: 'error' }, s.lastError) : '',
+    ...s.warnings.map((w: string) => h('p', { className: 'error' }, w)),
+    table(['Angabe', 'Wert'], [
+      ['Letzte erfolgreiche Sicherung', s.lastOk ? date(s.lastOk) : 'noch keine'],
+      ['Nächste geplante Sicherung', s.next ? date(s.next) : 'Intervall ist ausgeschaltet'],
+      ['Projekte mit ungesicherten Änderungen', String(s.unsaved)],
+      ['Sicherungsziel', s.target],
+      ['Zusätzlicher Zielordner', s.mirror ? (s.mirrorPending ? `${s.mirrorPending} Projekte noch nicht kopiert` : 'kopiert (Cloud-Synchronisierung nicht prüfbar)') : 'nicht eingerichtet'],
+      ['Datenbank / Zwischendatei (WAL)', `${mb(s.databaseBytes)} / ${mb(s.walBytes)}`],
+      ['Gespeicherte Stände', `${s.sets}, davon ${s.protectedSets} geschützt, ${mb(s.backupBytes)}`],
+      ['Frei am Sicherungsziel', mb(s.freeBytes)],
+      ...(s.history ? [['Historie des geöffneten Projekts', `${s.history.entries} Einträge, etwa ${mb(s.history.bytesEstimate)} (Schätzung)` + (s.history.oldest ? `, ${date(s.history.oldest)} bis ${date(s.history.newest)}` : '')]] : []),
+    ], 'Sicherungsstatus'),
+    h('div', { className: 'toolbar' }, button('Alle Projekte und Einstellungen sichern', () => run(async () => { await pt['backupNow']!('full'); await state.render(); }, '✓ Vollsicherung erstellt'))));
 }
 
 /** Protection and note of one stored set. Releasing the protection deletes nothing by itself. */
@@ -55,6 +73,8 @@ function policySection(policy: any): HTMLElement {
   const onStart = check('Beim Programmstart sichern', policy.onStart), onExit = check('Beim Programmende sichern', policy.onExit);
   const onSwitch = check('Beim Projektwechsel sichern', policy.onProjectSwitch), onlyChanged = check('Im Intervall nur bei Änderungen sichern', policy.onlyIfChanged);
   const protect = check('Von Hand erstellte Sicherungen schützen', policy.protectManual);
+  const limit = select([[2000, '2000'], [5000, '5000'], [10000, '10000'], [20000, '20000']], policy.historyLimit);
+  const warning = select([[0, 'Aus'], [1000, '1 GB'], [2000, '2 GB'], [5000, '5 GB'], [10000, '10 GB']], policy.storageWarningMB);
   const interval = select([[0, 'Aus'], [15, '15 Minuten'], [30, '30 Minuten'], [60, '60 Minuten'], [120, '2 Stunden'], [240, '4 Stunden']], policy.intervalMinutes);
   const number = (value: number, min: number, max: number) => h('input', { type: 'number', min: String(min), max: String(max), value: String(value) });
   const hours = number(policy.retention.hourlyHours, 0, 168), days = number(policy.retention.dailyDays, 5, 90);
@@ -62,13 +82,14 @@ function policySection(policy: any): HTMLElement {
   const store = async (next: any) => {
     let result = await pt['setBackupSettings']!(next);
     if (!result.saved) {
-      if (!confirm(`Mit der kürzeren Aufbewahrung werden bei den nächsten Sicherungen ${result.affected} vorhandene Stände unwiderruflich entfernt. Geschützte und die jeweils neueste Sicherung bleiben. Fortfahren?`)) return;
+      const lost = [result.affected ? `Bei den nächsten Sicherungen werden ${result.affected} vorhandene Stände entfernt; geschützte und die jeweils neueste bleiben.` : '', result.entries ? `${result.entries} ältere Historieneinträge werden entfernt; vorher entsteht eine geschützte Sicherung.` : ''].filter(Boolean).join(' ');
+      if (!confirm(lost + ' Das lässt sich nicht rückgängig machen. Fortfahren?')) return;
       result = await pt['setBackupSettings']!(next, true);
     }
     await state.render();
   };
   const read = () => ({ version: 1, onStart: onStart.box.checked, intervalMinutes: Number(interval.value), onlyIfChanged: onlyChanged.box.checked, onExit: onExit.box.checked, onProjectSwitch: onSwitch.box.checked,
-    retention: { hourlyHours: Number(hours.value), dailyDays: Number(days.value), weeklyWeeks: Number(weeks.value), monthlyMonths: Number(months.value) }, protectManual: protect.box.checked });
+    retention: { hourlyHours: Number(hours.value), dailyDays: Number(days.value), weeklyWeeks: Number(weeks.value), monthlyMonths: Number(months.value) }, protectManual: protect.box.checked, historyLimit: Number(limit.value), storageWarningMB: Number(warning.value) });
   return h('section', { id: 'backup-policy' }, h('h2', {}, 'Datensicherung ', tip('retention')),
     h('h3', {}, 'Automatische Sicherungen'),
     onStart.row, field('Sicherungsintervall', interval), onlyChanged.row, onExit.row, onSwitch.row,
@@ -77,8 +98,11 @@ function policySection(policy: any): HTMLElement {
     h('div', { className: 'toolbar' }, field('Stündlich (Stunden)', hours), field('Täglich (Tage)', days), field('Wöchentlich (Wochen)', weeks), field('Monatlich (Monate)', months)),
     protect.row,
     h('p', { className: 'muted' }, 'Immer erhalten bleiben die neueste gültige Sicherung, geschützte Sicherungen (auch die vor Löschen, Ersetzen und Übernehmen), Stände älterer Programmversionen und die Kopien vor einer Datenbankumstellung. Archivierte und gelöschte Projekte behalten wie bisher einen Stand je Tag der letzten fünf Tage, mindestens den neuesten.'),
+    h('h3', {}, 'Änderungshistorie und Speicher'),
+    h('div', { className: 'toolbar' }, field('Historieneinträge je Projekt', limit), field('Warnen ab Größe der Sicherungen', warning)),
+    h('p', { className: 'muted' }, 'Neue Werte werden vollständig gespeichert. Einträge früherer Versionen können gekürzt sein und lassen sich nicht zurücksetzen. Bei erreichter Grenze entfallen die ältesten Einträge.'),
     h('div', { className: 'toolbar' }, button('Einstellungen speichern', () => run(() => store(read()), '✓ Gespeichert'), { className: 'primary' }),
-      button('Standardwerte', () => run(() => store({ version: 1, onStart: true, intervalMinutes: 60, onlyIfChanged: true, onExit: true, onProjectSwitch: false, retention: { hourlyHours: 24, dailyDays: 7, weeklyWeeks: 4, monthlyMonths: 12 }, protectManual: true }), '✓ Standardwerte übernommen'))));
+      button('Standardwerte', () => run(() => store({ version: 1, onStart: true, intervalMinutes: 60, onlyIfChanged: true, onExit: true, onProjectSwitch: false, retention: { hourlyHours: 24, dailyDays: 7, weeklyWeeks: 4, monthlyMonths: 12 }, protectManual: true, historyLimit: 5000, storageWarningMB: 2000 }), '✓ Standardwerte übernommen'))));
 }
 
 /** What differs between a stored version and the project as it is now. */
@@ -87,8 +111,9 @@ function compareView(info: any): HTMLElement {
   if (!c) return h('p', { className: 'muted' }, 'Kein aktuelles Projekt mit dieser ID vorhanden: Die Version kann nur als Kopie importiert werden.');
   const list = (title: string, ids: string[]) => (ids.length ? h('p', {}, h('strong', {}, title + ': '), ids.join(', ')) : '');
   return h('div', {}, h('h3', {}, 'Vergleich mit dem aktuellen Stand (Revision ' + c.revision + ')'),
-    h('p', {}, `Jetzt ${c.objects} Objekte, in dieser Version ${info.objects}. ${c.changedCells} Werte in ${c.changedObjects.length} Objekten weichen ab; seit dieser Version neu: ${c.added.length}, seitdem entfernt: ${c.removed.length}. Beim Ersetzen gehen die Änderungen seit dieser Version verloren (vorher wird gesichert).`),
-    list('Seitdem neu', c.added), list('In dieser Version, jetzt entfernt', c.removed),
+    h('p', {}, `Jetzt ${c.objects} Objekte, in dieser Version ${info.objects}. ${c.changedCells} Werte in ${c.changedCount} Objekten weichen ab; seit dieser Version neu: ${c.addedCount}, seitdem entfernt: ${c.removedCount}. Beim Ersetzen gehen die Änderungen seit dieser Version verloren (vorher wird gesichert).`),
+    list('Seitdem neu', c.added), list('In dieser Version, jetzt entfernt', c.removed), list('Felder seitdem neu', c.newFields), list('Felder nur in dieser Version', c.goneFields),
+    c.values.length ? h('details', {}, h('summary', {}, `Alte und aktuelle Werte (${c.values.length} von ${c.changedCells})`), table(['Objekt', 'Feld', 'In dieser Version', 'Aktuell'], c.values, 'Wertvergleich')) : '',
     c.changedObjects.length ? table(['Objekt', 'Abweichende Felder'], c.changedObjects.map((o: any) => [o.id, o.fields.join(', ')]), 'Abweichungen zum aktuellen Stand') : '');
 }
 
@@ -107,8 +132,19 @@ export async function backupsView(root: HTMLElement) {
     }
     box.append(h('h3', {}, 'Prüfung'),
       h('p', {}, `${info.name} · Revision ${info.revision} · Stand ${date(info.updatedAt)} · ${info.objects} Objekte, ${info.steps} Schritte · Integrität und Schema geprüft`),
+      h('p', {}, from ? `Gesichert ${date(from.createdAt)} · Anlass: ${from.reason} · ${from.protected ? 'geschützt' : 'nicht geschützt'}${from.description ? ' · ' + from.description : ''} · ${mb(from.bytes)} · ${from.locations.join(', ')}` : `Datei: ${info.path} · ${mb(info.bytes)}`),
+      h('p', {}, `Historie in dieser Version: ${info.history.entries} Einträge` + (info.history.entries ? `, ${date(info.history.oldest)} bis ${date(info.history.newest)}` : '')),
       compareView(info),
       h('div', { className: 'toolbar' },
+        button('Historie ansehen …', () => {
+          const box: HTMLDialogElement = h('dialog', { className: 'privacy version-data', 'aria-label': 'Historie der Version' },
+            h('div', { className: 'toolbar' }, h('h2', {}, `Historie aus der Sicherung: ${info.name} · Revision ${info.revision}`), h('span', { className: 'spacer' }), button('Schließen', () => box.close())),
+            h('p', { className: 'muted' }, 'Nur lesen. Einzelne Einträge ergeben nicht den ganzen Projektstand zu jeder Revision.'),
+            historyPanel((filter) => pt['previewedHistory']!(filter), null, 'Sicherung ' + info.name));
+          box.addEventListener('close', () => box.remove());
+          document.body.append(box);
+          box.showModal();
+        }),
         button('Daten ansehen …', () => run(async () => dataOverlay(info, await pt['previewedRows']!()))),
         button('Als ZIP speichern …', () => run(async () => {
           if (!confirm(PRIVACY)) return;
@@ -194,12 +230,10 @@ points.length ? table(['Datum', 'Projekt', 'Revision', 'Anlass', 'Schutz', 'Spei
         await state.render();
         if (skipped.length) throw Error(skipped.join('\n'));
       }, '✓ Einstellungen übernommen'), { disabled: !f.valid }))]), 'Vollbackups') : h('p', {}, 'Noch kein Vollbackup.')));
+  root.append(statusSection(await pt['backupStatus']!(open?.uuid)));
   if (open) {
-    const list: any[] = (await pt['history']!(open.uuid)).slice().reverse();
     root.append(h('section', { id: 'history' }, h('h2', {}, 'Änderungshistorie ', tip('history')),
-      list.length ? table(['Revision', 'Zeitpunkt', 'Ereignis', 'Objekt', 'Feld', 'Vorher', 'Nachher'], list.slice(0, 100).map((e) => [String(e.revision), date(e.at), e.event, e.object, e.field, longValue(e.before), longValue(e.after)]), 'Änderungshistorie')
-        : h('p', { className: 'muted' }, 'Noch keine Änderungen aufgezeichnet.'),
-      list.length > 100 ? h('p', { className: 'muted' }, `Angezeigt werden die letzten 100 von ${list.length} Einträgen; die ganze Historie steht im Blatt „Historie“ der Master-Excel-Datei.`) : ''));
+      historyPanel((filter) => pt['listHistory']!(open.uuid, filter), open.uuid, open.name)));
   }
 }
 

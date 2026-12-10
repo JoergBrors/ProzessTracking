@@ -277,7 +277,7 @@ export class Repository {
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM project WHERE uuid = ?').run(uuid);
       this.db.prepare('DELETE FROM status_event WHERE project_uuid = ?').run(uuid);
-      this.db.prepare('DELETE FROM meta WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?)').run('help:' + uuid, 'entry:' + uuid, 'defs:' + uuid, 'rel:' + uuid, 'iss:' + uuid, 'hist:' + uuid, 'master_base:' + uuid, 'master_origin:' + uuid);
+      this.db.prepare('DELETE FROM meta WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?)').run('hist_cut:' + uuid, 'help:' + uuid, 'entry:' + uuid, 'defs:' + uuid, 'rel:' + uuid, 'iss:' + uuid, 'hist:' + uuid, 'master_base:' + uuid, 'master_origin:' + uuid);
       this.db.prepare('DELETE FROM meta WHERE key = ?').run('exports:' + uuid);
     });
   }

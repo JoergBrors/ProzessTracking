@@ -123,6 +123,11 @@ export const INVENTORY: Record<string, Availability> = {
   tick: excluded(INTERNAL),
   backupSettings: excluded('Einstellung der Anwendung.'),
   setBackupSettings: excluded('Einstellung der Anwendung.'),
+  backupStatus: excluded('Zustand und Speicherorte der Sicherungen.'),
+  listHistory: planned('read'),
+  backupHistory: excluded('Liest eine Datei von einem beliebigen Pfad.'),
+  previewRollback: excluded('Nur der Benutzer setzt Werte zurück.'),
+  rollbackValue: excluded('Nur der Benutzer setzt Werte zurück.'),
   protectBackup: excluded('Entscheidet, was die Rotation löschen darf.'),
   close: excluded(INTERNAL),
 };

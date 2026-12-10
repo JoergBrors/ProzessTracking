@@ -1,7 +1,7 @@
 // Kanban flow figures, calculated only from recorded status changes. Nothing is derived from the current state alone.
 import type { ProjectData } from '../model.js';
 import { isoWeek } from './capacity.js';
-import { HISTORY_LIMIT, type HistoryEntry } from './history.js';
+import { HISTORY_LIMITS, type HistoryEntry } from './history.js';
 
 export interface FlowRow {
   object: string;
@@ -57,5 +57,5 @@ export function flowOf(data: ProjectData, history: FlowEvent[], now: string): Fl
     rows.push({ object, first, started, finished, leadDays: finished ? days(first, finished) : null, cycleDays: finished && started ? days(started, finished) : null,
       blockedDays: Math.round(blockedDays * 10) / 10, reopened, ageDays: !finished && started ? days(started, now) : null });
   }
-  return { rows, throughput: [...weeks].sort(), averageLead: average(rows.map((r) => r.leadDays)), averageCycle: average(rows.map((r) => r.cycleDays)), truncated: history.length >= HISTORY_LIMIT, gaps };
+  return { rows, throughput: [...weeks].sort(), averageLead: average(rows.map((r) => r.leadDays)), averageCycle: average(rows.map((r) => r.cycleDays)), truncated: HISTORY_LIMITS.includes(history.length), gaps };
 }

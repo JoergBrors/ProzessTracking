@@ -260,10 +260,23 @@ async function main() {
   await shot('appearance.png', [page.getByLabel('Farbschema'), page.getByLabel('Schriftgröße')], { clip: settingsSection('Darstellung') });
   await button('Ordner wählen …').nth(0).click();
   await page.locator('#status', { hasText: 'Gespeichert' }).waitFor();
+  // one entered value, so that the history shows an entry that can be taken back
+  await page.evaluate(async () => {
+    const { projects } = await window.pt.overview();
+    for (const p of projects) {
+      const { data } = await window.pt.open(p.uuid);
+      const col = data.headers.indexOf('Straße');
+      if (col >= 0) await window.pt.setValue(p.uuid, 0, col, 'Lindenallee');
+    }
+  });
   await nav('Sicherungen');
   await shot('share.png', [button('Jetzt sichern'), button('Teilen als .ptdb …'), button('Excel exportieren …')], { clip: page.locator('#main section').first() });
   await page.getByRole('region', { name: 'Sicherungsstände' }).evaluate((e) => (e.style.maxHeight = '16rem'));
   await shot('restore.png', [page.locator('#roots'), button('Andere .ptdb-Datei prüfen …'), page.getByRole('region', { name: 'Sicherungsstände' })], { height: 1000 });
+
+  const history = page.locator('#history');
+  await history.getByRole('button', { name: /zurücksetzen$/ }).first().waitFor();
+  await shot('history.png', [history.getByLabel('Suchbegriff'), history.getByRole('button', { name: /zurücksetzen$/ }).first()], { height: 1000, clip: history });
 
   await nav('Hilfe & Anleitung');
   await shot('help.png', [page.getByLabel('Hilfe durchsuchen'), page.getByRole('navigation', { name: 'Kapitel' })]);
