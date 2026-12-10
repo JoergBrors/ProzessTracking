@@ -185,7 +185,7 @@ Nicht geprüft: Developer-ID-Signatur und Notarisierung, Upload in den Microsoft
 
 **Version 3.0.2 (09.12.2026):** Datumseingabe per Tastatur mit Datumspicker, Versionsprüfung der Sicherungen im Seitenfenster (Vergleich, Datenvorschau, ZIP), Korrektur der Einführung (#27). Der visuelle Vergleich der CI meldet alle veralteten Referenzbilder (`expect.soft`) und nutzt neue, auf den CI-Runnern erzeugte Referenzen (Windows x64, macOS arm64). Die zwischenzeitlichen Tags v3.0.2 und v3.0.3 wurden gelöscht und nie veröffentlicht. Vorbereitet; Tag und Veröffentlichung nur nach Freigabe des Eigentümers.
 
-**Version 3.1.0 (10.12.2026):** Objektverwaltung mit Papierkorb, neue Objekte per Delegation (ADR 0030), einstellbare Sicherung und Historie (ADR 0029). Tag `v3.1.0` auf Anordnung des Eigentümers; der Release ist ein **Entwurf** und nicht veröffentlicht, keine Store-Einreichung. CI ARM64 mit einem Testfehler, siehe `test-report.md`.
+**Version 3.1.0 (10.12.2026):** Objektverwaltung mit Papierkorb, neue Objekte per Delegation (ADR 0030), einstellbare Sicherung und Historie (ADR 0029). Tag `v3.1.0` auf Anordnung des Eigentümers; der Release ist ein **Entwurf** und nicht veröffentlicht, keine Store-Einreichung. CI ARM64 beim ersten Versuch mit einem Testfehler, beim zweiten erfolgreich, siehe `test-report.md`.
 
 **Backup & Recovery Plus, Etappe P0 (10.12.2026, Epic #39, ADR 0029, nicht veröffentlicht):**
 

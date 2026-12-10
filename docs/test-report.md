@@ -59,5 +59,7 @@ CI zum Tag `v3.1.0` (Läufe vom 10.12.2026):
 - CI x64: erfolgreich. **CI ARM64: fehlgeschlagen**, 84 End-to-End bestanden, 1 Fehler: `help.spec.cjs` „Abhängigkeiten sichtbar“ –
   nach „Demo B anlegen“ stand nach 5 s noch „Beispiele & Vorlagen“ da. Dieselbe Suite lief auf ARM64 beim selben Commit in den
   Läufen Release und Store durch. Vermutlich ein Zeitproblem des Runners; nicht nachgestellt.
+- CI ARM64, zweiter Versuch (nur dieser Job neu gestartet): erfolgreich, einschließlich `npm test`, Paketbau, Smoke-, Migrations-
+  sowie Installations- und Upgrade-Test.
 
 **Nicht geprüft:** Installation und Upgrade von Hand, ausgefüllte Delegationsdatei aus Excel zurück in die App von Hand, macOS.
