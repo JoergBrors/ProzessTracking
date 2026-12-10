@@ -119,5 +119,10 @@ export const INVENTORY: Record<string, Availability> = {
   setExcelProfile: excluded('Einstellung der Anwendung.'),
   retryMirror: excluded(INTERNAL),
   flush: excluded(INTERNAL),
+  startup: excluded(INTERNAL),
+  tick: excluded(INTERNAL),
+  backupSettings: excluded('Einstellung der Anwendung.'),
+  setBackupSettings: excluded('Einstellung der Anwendung.'),
+  protectBackup: excluded('Entscheidet, was die Rotation löschen darf.'),
   close: excluded(INTERNAL),
 };

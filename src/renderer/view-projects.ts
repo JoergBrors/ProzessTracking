@@ -79,7 +79,7 @@ function saveView(view: ProjectView) {
 export async function switchTo(uuid: string) {
   await run(async () => {
     if (state.open && state.open.uuid !== uuid) {
-      const failed: string[] = await pt['flush']!();
+      const failed: string[] = await pt['flush']!('project-switch');
       if (failed.length) throw Error(failed.join('\n'));
     }
   });

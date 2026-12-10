@@ -17,7 +17,8 @@ import { canonical, kindOf, todayKey } from '../domain/values.js';
 import { DEMOS, practiceSheets, type DemoKey } from '../domain/demos.js';
 import { delegationWorkbook, type Mode, type Reserved } from './delegate.js';
 import { format as formatNumber, reserve as reserveNumbers } from '../domain/v2/numbering.js';
-import { backupAll, backupProject, cutoffDay, listSets, mirrorSet, projectDir, purgeMirror, purgeSets, rotate } from './backup.js';
+import { backupAll, backupProject, cutoffDay, expiring, listSets, mirrorSet, projectDir, protectSet, purgeMirror, purgeSets, rotate } from './backup.js';
+import { parsePolicy, REASON_TEXT, validatePolicy, type BackupReason } from '../domain/backup-policy.js';
 import { masterFileName, publishMaster } from './master-export.js';
 import { EXCEL_PROFILES, type ExcelProfile } from '../domain/v2/excelview.js';
 import { verifyMasterFile } from './master-check.js';
@@ -26,7 +27,7 @@ import { catalogDemo, CATALOG } from '../domain/v2/catalog.js';
 import { append, entry, parseHistory, type HistoryEntry } from '../domain/v2/history.js';
 import { planMerge, type MergeBase } from '../domain/v2/merge.js';
 import { explain } from './errors.js';
-import { readMeta, readPtdb, readUntrusted, writePtdb } from './ptdb.js';
+import { readMeta, readPtdb, readUntrusted, storedHistory, writePtdb } from './ptdb.js';
 import { PORTFOLIO_HEAD, portfolioCells, portfolioRow, reportOf } from '../domain/v2/reporting.js';
 import { moveProblem } from '../domain/v2/agile.js';
 import { validateRelations } from '../domain/v2/relations.js';
@@ -71,6 +72,9 @@ export class AppService {
   private readonly defaultRoot: string;
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private queue: Promise<unknown> = Promise.resolve();
+  /** When the interval last ran (or the app started) and when the ten-minute upkeep last ran. */
+  private periodicAt = Date.now();
+  private upkeepAt = Date.now();
   /** Test hook: called at the interruption points of publishing a delegation file; a thrown error simulates a failure there. */
   fault?: (point: 'after-file' | 'after-prepare' | 'after-publish' | 'apply-inside' | 'value-inside') => void;
   private readonly debounceMs: number;
@@ -149,8 +153,9 @@ export class AppService {
   /** Backup and master workbook state of one project, shown on every view. */
   health(uuid: unknown) {
     const id = text(uuid, 36), info = this.repo.info(id), error = this.error(id), master = this.masterState(id);
-    const backup = error ? '⚠ Sicherung fehlgeschlagen: ' + error : info.backupRevision === info.revision ? 'Sicherung aktuell' : 'Sicherung: Änderungen noch nicht gesichert';
-    return { backup, backupFailed: !!error, master: master.enabled ? 'Master-Excel: ' + master.text : '', masterFailed: master.enabled && !!master.error };
+    const full = this.error('full');
+    const backup = error ? '⚠ Sicherung fehlgeschlagen: ' + error : full ? '⚠ Vollbackup fehlgeschlagen: ' + full : info.backupRevision === info.revision ? 'Sicherung aktuell' : 'Sicherung: Änderungen noch nicht gesichert';
+    return { backup, backupFailed: !!(error || full), master: master.enabled ? 'Master-Excel: ' + master.text : '', masterFailed: master.enabled && !!master.error };
   }
 
   /** State of the automatic master workbook of one project. A local save is never reported as a confirmed cloud synchronisation. */
@@ -356,7 +361,7 @@ export class AppService {
     const key = this.repo.meta('demo:' + id);
     if (!key) throw Error('Nur Demoprojekte können zurückgesetzt werden.');
     const demo = this.demo(key);
-    await this.backup(id);
+    await this.backup(id, 'pre-replace');
     this.repo.replace(id, demo.name, demo.data(todayKey()));
     this.changed(id);
   }
@@ -398,7 +403,7 @@ export class AppService {
   /** Deletion happens only after a successful backup of the current state. */
   async remove(uuid: unknown) {
     const id = text(uuid, 36);
-    await this.backup(id);
+    await this.backup(id, 'pre-delete');
     this.cancel(id);
     this.repo.remove(id);
     // Only deletions recorded here are ever cleaned up: a shared backup folder may hold other computers' projects.
@@ -476,7 +481,7 @@ export class AppService {
   /** Applies a previewed plan completely or not at all. Only the user can trigger this: no model has a tool for it. */
   async applyChanges(uuid: unknown, revision: unknown, changes: unknown) {
     const id = text(uuid, 36), expected = index(revision);
-    await this.backup(id);
+    await this.backup(id, 'pre-import');
     const plan = this.planChanges(id, changes), data = this.repo.data(id);
     if (plan.revision !== expected) throw Error('Das Projekt wurde inzwischen geändert. Bitte den Vorschlag neu erstellen lassen.');
     if (plan.lines.some((l) => !l.ok)) throw Error('Der Vorschlag enthält unzulässige Änderungen und wird nicht übernommen.');
@@ -502,7 +507,7 @@ export class AppService {
   /** Applies previewed additions completely or not at all. Only the user can trigger this. */
   async applyExtension(uuid: unknown, revision: unknown, input: unknown) {
     const id = text(uuid, 36), expected = index(revision);
-    await this.backup(id);
+    await this.backup(id, 'pre-import');
     const plan = this.planExtension(id, input);
     if (plan.revision !== expected) throw Error('Das Projekt wurde inzwischen geändert. Bitte den Vorschlag neu erstellen lassen.');
     this.repo.replace(id, plan.name, plan.data, expected, (next) => {
@@ -836,7 +841,7 @@ export class AppService {
     const id = text(uuid, 36);
     if (!Array.isArray(accept) || accept.some((k) => typeof k !== 'string')) throw Error('Ungültige Eingabe.');
     const given = this.returned(id, input);
-    await this.backup(id);
+    await this.backup(id, 'pre-import');
     const info = this.repo.info(id), data = this.repo.data(id);
     const { returned, result, handout, hash, modified } = this.compare(data, given, accept as string[]);
     const taken = result.changes.filter((c) => accept.includes(c.key) && c.state !== 'rejected');
@@ -912,15 +917,17 @@ export class AppService {
 
   private cancel(key: string) { clearTimeout(this.timers.get(key)); this.timers.delete(key); }
 
-  /** Debounced from the first unsaved change, so continuous typing cannot postpone the backup. */
+  /**
+   * A changed project is backed up shortly after, debounced from the first unsaved change, so continuous typing cannot
+   * postpone it. The full backup follows the configured interval, program start and end.
+   */
   private changed(uuid?: string) {
-    if (uuid && this.masterRoot) this.scheduleMaster(uuid);
-    for (const key of uuid ? [uuid, 'full'] : ['full']) {
-      if (this.timers.has(key)) continue;
-      const timer = setTimeout(() => { this.timers.delete(key); void this.backup(key).catch(() => {}); }, this.debounceMs);
-      timer.unref();
-      this.timers.set(key, timer);
-    }
+    if (!uuid) return;
+    if (this.masterRoot) this.scheduleMaster(uuid);
+    if (this.timers.has(uuid)) return;
+    const timer = setTimeout(() => { this.timers.delete(uuid); void this.backup(uuid).catch(() => {}); }, this.debounceMs);
+    timer.unref();
+    this.timers.set(uuid, timer);
   }
 
   // --- automatic master workbook ---------------------------------------------
@@ -1061,7 +1068,7 @@ export class AppService {
       if (!seen || seen.content !== hashOf(Buffer.from(JSON.stringify(sheets))) || seen.revision !== this.repo.info(id).revision || seen.target !== this.targetHash(id)) throw Error('Projekt oder Datei wurden seit der Vorschau geändert. Bitte die Vorschau neu öffnen.');
     };
     current();
-    await this.backup(id);
+    await this.backup(id, 'pre-import');
     current(); // the backup takes time; nothing may have moved meanwhile
     const info = this.repo.info(id), data = this.repo.data(id);
     const plan = planMerge(data, input.base, input.rows, accept as string[]);
@@ -1095,13 +1102,14 @@ export class AppService {
   }
 
   /** Runs backups one after another and records failures so they stay visible. */
-  backup(key: unknown): Promise<void> {
+  backup(key: unknown, reason: BackupReason = 'change'): Promise<void> {
     const id = text(key, 36);
+    if (!Object.hasOwn(REASON_TEXT, reason)) throw Error('Ungültige Eingabe.');
     const run = this.queue.then(async () => {
       this.cancel(id);
       try {
-        if (id === 'full') await backupAll(this.repo, this.backupRoot);
-        else await backupProject(this.repo, this.backupRoot, id);
+        if (id === 'full') await backupAll(this.repo, this.backupRoot, new Date(), reason, this.policy());
+        else await backupProject(this.repo, this.backupRoot, id, new Date(), reason, this.policy());
         this.setError(id, null);
         if (id !== 'full') this.mirror(id);
       } catch (e) {
@@ -1141,19 +1149,93 @@ export class AppService {
     }
   }
 
-  /** On project switch, quit and periodically: backs up what changed and creates the daily restore point. */
-  async flush(): Promise<string[]> {
+  private policy() { return parsePolicy(this.repo.meta('backup_policy')); }
+  backupSettings() { return this.policy(); }
+
+  /** A shorter retention is only stored after the user confirmed how many sets the next rotation will remove. */
+  setBackupSettings(input: unknown, confirmed?: unknown): { saved: boolean; affected: number } {
+    const next = validatePolicy(input), now = new Date();
+    const dirs = [join(this.backupRoot, 'full'), ...this.repo.list().filter((p) => !p.archivedAt).map((p) => projectDir(this.backupRoot, p.uuid))];
+    const former = this.policy().retention;
+    const affected = dirs.reduce((n, dir) => n + Math.max(0, expiring(dir, now, next.retention).length - expiring(dir, now, former).length), 0);
+    if (affected && confirmed !== true) return { saved: false, affected };
+    this.repo.setMeta('backup_policy', JSON.stringify(next));
+    return { saved: true, affected };
+  }
+
+  /** Protection and note of a set in the current folder; former folders are only read. */
+  protectBackup(key: unknown, createdAt: unknown, on: unknown, description: unknown) {
+    const id = text(key, 36);
+    if (id !== 'full' && !UUID.test(id)) throw Error('Ungültige Eingabe.');
+    protectSet(id === 'full' ? join(this.backupRoot, 'full') : projectDir(this.backupRoot, id), text(createdAt, 40), on === true, text(description, 200).trim());
+  }
+
+  private newest(key: string) {
+    return listSets(key === 'full' ? join(this.backupRoot, 'full') : projectDir(this.backupRoot, key)).find((s) => s.valid)?.manifest;
+  }
+  private fullDirty() { return this.repo.meta('full_fingerprint') !== this.repo.fingerprint(); }
+
+  private async run(keys: string[], reason: BackupReason): Promise<string[]> {
+    const failed: string[] = [];
+    for (const key of keys) await this.backup(key, reason).catch((e) => failed.push((e as Error).message));
+    return failed;
+  }
+
+  /** Mirror and master workbook retries and the rotation of idle projects. Independent of the backup settings. */
+  private async upkeep() {
     this.retryMirror();
     if (this.masterRoot) for (const p of this.repo.list()) if (this.repo.meta('master_rev:' + p.uuid) !== String(p.revision)) await this.exportMaster(p.uuid).catch(() => {});
     this.applyRetention();
+  }
+
+  /** Projects with changes that are not backed up and what has no restore point of today yet. */
+  private pending(): string[] {
     const today = todayKey();
     const stale = (at: string | null) => !at || todayKey(new Date(at)) !== today;
     const keys = this.repo.list()
       .filter((p) => p.backupRevision !== p.revision || (!p.archivedAt && stale(p.lastBackupAt)))
       .map((p) => p.uuid);
-    if (keys.length || this.timers.has('full') || stale(listSets(join(this.backupRoot, 'full'))[0]?.manifest.createdAt ?? null)) keys.push('full');
+    if (stale(this.newest('full')?.createdAt ?? null)) keys.push('full');
+    return keys;
+  }
+
+  /** On quit and on project switch (if configured) and on request: backs up what changed and creates the daily restore point. */
+  async flush(event?: 'shutdown' | 'project-switch'): Promise<string[]> {
+    await this.upkeep();
+    const policy = this.policy();
+    if ((event === 'shutdown' && !policy.onExit) || (event === 'project-switch' && !policy.onProjectSwitch)) return [];
+    const keys = this.pending();
+    if (!keys.includes('full') && this.fullDirty()) keys.push('full');
+    return this.run(keys, event ?? 'change');
+  }
+
+  /** After the start of the app. With the setting off, only what is overdue anyway is made up for. */
+  async startup(now = Date.now()): Promise<string[]> {
+    this.periodicAt = this.upkeepAt = now;
+    await this.upkeep();
+    if (!this.policy().onStart) return this.run(this.pending(), 'daily');
+    // Several starts in a row: a start copy of exactly this state, younger than ten minutes, is enough.
+    const recent = (key: string) => { const m = this.newest(key); return m?.reason === 'startup' && now - Date.parse(m.createdAt) < 600_000 ? m : null; };
+    const keys = this.repo.list().filter((p) => !p.archivedAt || p.backupRevision !== p.revision).filter((p) => recent(p.uuid)?.revision !== p.revision).map((p) => p.uuid);
+    if (!recent('full') || this.fullDirty()) keys.push('full');
+    return this.run(keys, 'startup');
+  }
+
+  /** The one clock of the automatic backups, called every minute. After standby it makes up for missed runs once. */
+  async tick(now = Date.now()): Promise<string[]> {
     const failed: string[] = [];
-    for (const key of keys) await this.backup(key).catch((e) => failed.push((e as Error).message));
+    if (now - this.upkeepAt >= 600_000) {
+      this.upkeepAt = now;
+      await this.upkeep();
+      failed.push(...await this.run(this.pending(), 'daily'));
+    }
+    const { intervalMinutes, onlyIfChanged } = this.policy();
+    if (intervalMinutes && now - this.periodicAt >= intervalMinutes * 60_000) {
+      this.periodicAt = now;
+      const keys = this.repo.list().filter((p) => (onlyIfChanged ? p.backupRevision !== p.revision : !p.archivedAt)).map((p) => p.uuid);
+      if (!onlyIfChanged || this.fullDirty()) keys.push('full');
+      failed.push(...await this.run(keys, 'periodic'));
+    }
     return failed;
   }
 
@@ -1234,14 +1316,15 @@ export class AppService {
             const idle = project ? !!project.archivedAt : !!this.repo.meta('deleted:' + uuid);
             points.set(key, {
               uuid, deleted: !project, archived: !!project?.archivedAt, createdAt: m.createdAt, revision: m.revision, projectName: m.projectName,
-              valid: set.valid, root, current, locations: [root],
+              valid: set.valid, root, current, locations: [root], reason: m.reason ? REASON_TEXT[m.reason] ?? m.reason : 'ältere Version', protected: !!m.protected, description: m.description ?? '',
               reserve: current && idle && set === newest && m.day < cutoffDay(new Date()),
             });
           }
         }
         for (const set of listSets(join(root, 'full'))) {
           damaged ||= !set.valid;
-          full.push({ createdAt: set.manifest.createdAt, valid: set.valid, root, current });
+          const m = set.manifest;
+          full.push({ createdAt: m.createdAt, valid: set.valid, root, current, reason: m.reason ? REASON_TEXT[m.reason] ?? m.reason : 'ältere Version', protected: !!m.protected, description: m.description ?? '' });
         }
         roots.push({ path: root, current, state: damaged ? 'beschädigt' : 'erreichbar' });
       } catch {
@@ -1273,13 +1356,21 @@ export class AppService {
   /** Adds projects from a full backup that no longer exist. Existing projects are never touched. */
   restoreMissing(createdAt: unknown, root?: unknown) {
     const known = new Set(this.repo.list().map((p) => p.uuid));
-    const missing = readUntrusted(this.setFile(join(this.knownRoot(root), 'full'), createdAt, '.db')).filter((p) => !known.has(p.info.uuid));
+    const file = this.setFile(join(this.knownRoot(root), 'full'), createdAt, '.db');
+    const missing = readUntrusted(file).filter((p) => !known.has(p.info.uuid));
+    const meta = missing.length ? readMeta(file) : new Map<string, string>();
     for (const p of missing) {
       this.repo.restore(p.info, p.data);
+      this.keepHistory(p.info.uuid, storedHistory(meta, p.info.uuid));
       this.repo.setMeta('deleted:' + p.info.uuid, '');
       this.changed(p.info.uuid);
     }
     return missing.length;
+  }
+
+  /** The history of a restored project, as stored: nothing is cut here. */
+  private keepHistory(uuid: string, list: HistoryEntry[]) {
+    if (list.length) this.repo.setMeta('hist:' + uuid, JSON.stringify(list));
   }
 
   /**
@@ -1369,6 +1460,7 @@ export class AppService {
     const { info, data } = readPtdb(path);
     const uuid = this.repo.create((info.name + ' (Import)').slice(0, 120), data, info.uuid).uuid;
     this.importRequirements(path, uuid);
+    this.keepHistory(uuid, storedHistory(readMeta(path), info.uuid));
     return this.created(uuid);
   }
 
@@ -1376,9 +1468,15 @@ export class AppService {
   async restoreReplace(path: string) {
     const { info, data } = readPtdb(path);
     if (this.repo.list().some((p) => p.uuid === info.uuid)) {
-      await this.backup(info.uuid);
-      // Re-read: rotation may have removed the chosen same-day set, the content is already in memory.
-      this.repo.replace(info.uuid, info.name, data);
+      // Read before the safety copy: its rotation may remove the chosen set.
+      const stored = storedHistory(readMeta(path), info.uuid);
+      await this.backup(info.uuid, 'pre-replace');
+      // Nothing recorded since that version is lost: both histories are kept, and the replacement is noted.
+      const here = this.history(info.uuid), have = new Set(here.map((e) => JSON.stringify(e)));
+      const merged = [...stored.filter((e) => !have.has(JSON.stringify(e))), ...here].sort((a, b) => a.at.localeCompare(b.at));
+      this.repo.replace(info.uuid, info.name, data, undefined, (next) => {
+        this.repo.setMeta('hist:' + info.uuid, JSON.stringify(append(merged, [entry(next.revision, 'Sicherung wiederhergestellt', info.name, 'Revision', '', String(info.revision))])));
+      });
     } else throw Error('Kein Projekt mit dieser ID vorhanden. Bitte als Kopie importieren.');
     this.changed(info.uuid);
     return info.uuid;
@@ -1396,7 +1494,7 @@ export class AppService {
     try {
       if (format === 'ptdb') {
         const dialogs = this.storedDialogs().filter((d) => d.project === id);
-        writePtdb(tmp, info, data, dialogs.length ? JSON.stringify(dialogs.map((d) => ({ ...d, drafts: [] }))) : undefined);
+        writePtdb(tmp, info, data, dialogs.length ? JSON.stringify(dialogs.map((d) => ({ ...d, drafts: [] }))) : undefined, this.repo.meta('hist:' + id) || undefined);
       }
       else if (format === 'master') {
         const sheets = masterSheets(data, { id: info.uuid, name: info.name, revision: info.revision, identities: this.repo.identities(info.uuid) }, this.history(info.uuid));
@@ -1492,6 +1590,8 @@ export class AppService {
     const skipped: string[] = [];
     const theme = meta.get('theme'), scale = Number(meta.get('font_scale') ?? 100);
     if (theme) this.setAppearance(theme, scale);
+    const policy = meta.get('backup_policy');
+    if (policy) this.repo.setMeta('backup_policy', JSON.stringify(parsePolicy(policy)));
     for (const [key, label] of [['backup_root', 'Sicherungsordner'], ['mirror_root', 'Zielordner']] as const) {
       const path = meta.get(key);
       if (!path) continue;

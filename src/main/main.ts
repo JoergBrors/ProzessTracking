@@ -94,7 +94,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
     return previewed;
   };
   const forward = ['settings', 'setAppearance', 'overview', 'health', 'open', 'createDemo', 'createFromImport', 'rename', 'duplicate', 'archive', 'remove',
-    'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'restorePoints', 'restoreMissing', 'restoreSettings',
+    'setValue', 'addObject', 'addColumn', 'renameFields', 'setLayout', 'saveRules', 'flush', 'backupSettings', 'setBackupSettings', 'protectBackup', 'restorePoints', 'restoreMissing', 'restoreSettings',
     'createExample', 'resetExample', 'practiceWorkbook', 'removeBackupRoot', 'purgeDeleted', 'setHelp', 'setEntry', 'setDefinitions', 'setRelations', 'requirementMatrix', 'moveCard', 'portfolio', 'importMaster', 'resolveMaster', 'closeReservation', 'createTemplate', 'delegations', 'selectForDelegation', 'setDelegationStatus', 'previewDelegation', 'applyDelegation'];
   const handlers: Record<string, (...a: any[]) => unknown> = Object.fromEntries(forward.map((m) => [m, (...a: unknown[]) => service(m, ...a)]));
   Object.assign(handlers, {
@@ -145,7 +145,7 @@ function registerIpc(service: ReturnType<typeof startService>) {
       else await service('ai:write', id, path, pdf);
       return true;
     },
-    backupNow: (key: string) => service('backup', key),
+    backupNow: (key: string) => service('backup', key, 'manual'),
     importJson: async (name: string) => {
       const path = await pickOpen('json', 'JSON-Backup aus der Browser-Version', ['json']);
       return path ? service('importJson', path, name) : null;
@@ -356,17 +356,19 @@ else {
     registerIpc(service);
     buildMenu();
     // Windows ends the session without 'before-quit': back up what is pending, as far as the time allows.
-    app.on('browser-window-created', (_e, w) => w.on('session-end', () => void service('flush').catch(() => {})));
+    app.on('browser-window-created', (_e, w) => w.on('session-end', () => void service('flush', 'shutdown').catch(() => {})));
     createWindow();
     started = true;
-    setTimeout(() => void service('flush').catch(() => {}), 5_000);
-    setInterval(() => void service('flush').catch(() => {}), 10 * 60_000);
+    // Failures are stored by the service and shown in every view; only a crashed service call is logged here.
+    const background = (method: string) => void service(method).catch((e) => console.error('Sicherung:', (e as Error).message));
+    setTimeout(() => background('startup'), 5_000);
+    setInterval(() => background('tick'), 60_000);
 
     app.on('before-quit', (event) => {
       if (quitting) return;
       event.preventDefault();
       void (async () => {
-        const failed: string[] = await service('flush').catch((e) => [(e as Error).message]);
+        const failed: string[] = await service('flush', 'shutdown').catch((e) => [(e as Error).message]);
         if (failed.length && !testDialogs) {
           const r = await dialog.showMessageBox({ type: 'warning', buttons: ['Trotzdem beenden', 'Abbrechen'], defaultId: 1, cancelId: 1, message: 'Sicherung fehlgeschlagen', detail: failed.join('\n') });
           // Closing the last window triggers quitting: after "Abbrechen" there must be a window again.

@@ -184,3 +184,17 @@ Nicht geprüft: Developer-ID-Signatur und Notarisierung, Upload in den Microsoft
 **Version 3.0.1 (08.12.2026):** Datenschutz und Einwilligung (#22), Store-Medienpaket (#24). Der Eigentümer hat Tag und Veröffentlichung angeordnet; unsignierte Windows-Installer, keine Store-Einreichung.
 
 **Version 3.0.2 (09.12.2026):** Datumseingabe per Tastatur mit Datumspicker, Versionsprüfung der Sicherungen im Seitenfenster (Vergleich, Datenvorschau, ZIP), Korrektur der Einführung (#27). Der visuelle Vergleich der CI meldet alle veralteten Referenzbilder (`expect.soft`) und nutzt neue, auf den CI-Runnern erzeugte Referenzen (Windows x64, macOS arm64). Die zwischenzeitlichen Tags v3.0.2 und v3.0.3 wurden gelöscht und nie veröffentlicht. Vorbereitet; Tag und Veröffentlichung nur nach Freigabe des Eigentümers.
+
+**Backup & Recovery Plus, Etappe P0 (10.12.2026, Epic #39, ADR 0029, nicht veröffentlicht):**
+
+| Anforderung | Stand | Nachweis | Offen |
+|---|---|---|---|
+| QW-01 Sicherung beim Start | umgesetzt | `backup-plus.test.mjs` | Blockadezeit nicht gemessen |
+| QW-02 Intervall | umgesetzt | `backup-plus.test.mjs` | Standby nur mit Testuhr geprüft |
+| QW-03 nur bei Änderungen | umgesetzt | `backup-plus.test.mjs` | – |
+| QW-04 Aufbewahrung | umgesetzt | `backup-plus`, `retention`, `service` | Vorschau nennt nur die Anzahl |
+| QW-05 geschützte Sicherungen | umgesetzt | `backup-plus.test.mjs` | – |
+| QW-06 Historie in Sicherungen | umgesetzt | `backup-plus.test.mjs` | Hinweis auf nicht rekonstruierbare Alteinträge nur in der Hilfe |
+| QW-07 vollständige Werte | umgesetzt | `backup-plus`, `history` | Speicher- und Zeitbedarf bei langen Werten nicht gemessen |
+| QW-14 ADR, Doku, Tests | umgesetzt | ADR 0029, Hilfe | Leistungsmessungen (Abschnitt 26) nicht ausgeführt |
+| QW-08 bis QW-13 | offen | – | spätere Etappe |

@@ -1,5 +1,5 @@
 # ADR 0013 – Sicherung und Dateiformat `.ptdb`
-Status: angenommen · 05.12.2026
+Status: angenommen · 05.12.2026 · Zeitpunkte und Aufbewahrung aktiver Projekte ersetzt durch ADR 0029
 
 ## Format
 `.ptdb` ist eine SQLite-Datei mit genau einem Projekt, `application_id` zur Erkennung, `user_version` als

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { Gate, Issued, ProjectData, Step } from '../domain/model.js';
@@ -305,6 +305,16 @@ export class Repository {
 
   markBackup(uuid: string, revision: number, at: string) {
     this.db.prepare('UPDATE project SET last_backup_at = ?, backup_revision = ? WHERE uuid = ?').run(at, revision, uuid);
+  }
+
+  /** Everything a full backup is made for. Bookkeeping of backups and exports is left out, so it never causes a new backup. */
+  fingerprint(): string {
+    const hash = createHash('sha256');
+    hash.update(JSON.stringify(this.db.prepare('SELECT uuid, name, revision, archived_at FROM project ORDER BY uuid').all()));
+    for (const row of this.db.prepare('SELECT key, value FROM meta ORDER BY key').all()) {
+      if (!/^(error:|mirror:|master_(rev|at|hash|next|base|file):|exports:|full_fingerprint$)/.test(String(row['key']))) hash.update(JSON.stringify([row['key'], row['value']]));
+    }
+    return hash.digest('hex');
   }
 
   meta(key: string): string | null {
