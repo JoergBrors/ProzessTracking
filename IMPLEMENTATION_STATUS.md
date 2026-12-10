@@ -1,7 +1,13 @@
 # Implementierungsstatus
-Stand 09.12.2026 · Version 3.0.2 (PR #27 und #28 gemergt; Tag und Veröffentlichung stehen aus)
+Stand 10.12.2026 · Version 3.1.0 (Tag und Veröffentlichung stehen aus)
 
 [Soll-Ist](docs/soll-ist.md) · [Testbericht](docs/test-report.md) · [Checkliste](docs/abnahme-checkliste.md)
+
+## Neu in 3.1.0
+- **Objektverwaltung (ADR 0030):** Löschen einzeln, per Auswahl oder alle, mit Anzeige der Auswirkungen; Papierkorb je Projekt; alte Dateien legen Gelöschtes nicht neu an.
+- **Delegation:** neue Objekte über leere oder beliebig viele Zeilen; wiederholtes Zurücklesen ohne Dubletten; Profil speichern behoben.
+- **Sicherung (ADR 0029):** einstellbare Zeitpunkte und Aufbewahrung, vollständige Änderungshistorie mit Filter und Zurücksetzen einzelner Werte.
+- Grenzen: [Delegation und Objektverwaltung](docs/v3/delegation-objektverwaltung.md), [Sicherung](docs/v3/backup-abschlussbericht.md).
 
 ## Neu in 3.0.2
 - **Datumseingabe:** Datumsfelder sind Textfelder mit `TT.MM.JJJJ` (auch `11.10.26`, `111026`, `11.10.`); zusätzlich Datumspicker über das Kalendersymbol oder F4. Gespeichert wird ISO.
